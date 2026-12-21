@@ -140,45 +140,50 @@
   </section>
 
   <section id="screen-battle" class="screen">
-    <div class="battle">
-      <header class="battle-top">
-        <div>
-          <strong id="foe-name">相手</strong>
-          <span id="foe-meta"></span>
-        </div>
-        <div class="battle-tools">
-          <span id="turn-label"></span>
-          <button class="btn small" id="btn-concede">投了</button>
-        </div>
-      </header>
+    <div class="battle-shell">
+      <aside class="log-panel">
+        <h2>記録</h2>
+        <div class="log" id="battle-log"></div>
+      </aside>
+      <div class="battle">
+        <header class="battle-top">
+          <div class="side-status">
+            <strong id="foe-name">相手</strong>
+            <span id="foe-meta"></span>
+          </div>
+          <div class="battle-tools">
+            <span id="turn-label"></span>
+            <button class="btn small" id="btn-concede">投了</button>
+          </div>
+        </header>
 
-      <div class="hand foe-hand" id="foe-hand"></div>
+        <div class="hand foe-hand" id="foe-hand"></div>
 
-      <div class="lane foe">
-        <div class="slot leader-slot" id="foe-leader"></div>
-        <div class="row units" id="foe-units"></div>
+        <div class="lane foe">
+          <div class="slot leader-slot" id="foe-leader"></div>
+          <div class="row units" id="foe-units"></div>
+        </div>
+
+        <div class="field-lane" id="field-slot"></div>
+
+        <div class="lane me">
+          <div class="row units" id="me-units"></div>
+          <div class="slot leader-slot" id="me-leader"></div>
+        </div>
+
+        <div class="hand me-hand" id="me-hand"></div>
+
+        <footer class="battle-bottom">
+          <div class="side-status">
+            <strong id="me-name">自分</strong>
+            <span id="me-meta"></span>
+          </div>
+          <div class="battle-tools">
+            <button class="btn" id="btn-cancel" hidden>選択をやめる</button>
+            <button class="btn primary" id="btn-end-turn">ターン終了</button>
+          </div>
+        </footer>
       </div>
-
-      <div class="field-lane" id="field-slot"></div>
-
-      <div class="lane me">
-        <div class="row units" id="me-units"></div>
-        <div class="slot leader-slot" id="me-leader"></div>
-      </div>
-
-      <div class="hand me-hand" id="me-hand"></div>
-
-      <footer class="battle-bottom">
-        <div>
-          <strong id="me-name">自分</strong>
-          <span id="me-meta"></span>
-        </div>
-        <div class="battle-tools">
-          <button class="btn" id="btn-cancel" hidden>選択をやめる</button>
-          <button class="btn primary" id="btn-end-turn">ターン終了</button>
-        </div>
-      </footer>
-      <aside class="log" id="battle-log"></aside>
     </div>
     <div class="overlay" id="counter-overlay" hidden>
       <div class="panel">
