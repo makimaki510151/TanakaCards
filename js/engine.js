@@ -716,6 +716,30 @@ function strike(state, attackerInfo, targetInfo) {
   return dealt;
 }
 
+function applyFirstStrike(state, attackerInfo, targetInfo) {
+  if (attackerInfo.kind !== 'unit' || !unitHasKeyword(attackerInfo.unit, 'first')) return;
+  if (targetInfo.kind === 'unit') {
+    if (targetInfo.unit.hp <= 0) return;
+    targetInfo.unit.attacksUsed = Math.max(targetInfo.unit.attacksUsed || 0, maxAttacks(targetInfo.unit, 'unit'));
+    log(
+      state,
+      `${getCard(attackerInfo.unit.cardId).name}の先制で${getCard(targetInfo.unit.cardId).name}はこのターン攻撃できない`,
+      [attackerInfo.unit.cardId, targetInfo.unit.cardId],
+    );
+    return;
+  }
+  if (targetInfo.kind === 'leader') {
+    const extra = dealDamage(state, targetInfo, 1);
+    if (extra > 0) {
+      log(
+        state,
+        `${getCard(attackerInfo.unit.cardId).name}の先制で相手リーダーに${extra}ダメージ`,
+        [attackerInfo.unit.cardId],
+      );
+    }
+  }
+}
+
 function attack(state, seat, attackerUid, targetUid) {
   if (state.phase !== 'main' || state.active !== seat) {
     return { ok: false, error: '今は攻撃できません' };
@@ -747,6 +771,7 @@ function attack(state, seat, attackerUid, targetUid) {
   );
 
   const dealt = strike(state, attacker, target);
+  applyFirstStrike(state, attacker, target);
   if (attacker.kind === 'leader') {
     applyLeaderEffects(state, seat, 'after_attack', {
       targetKind: target.kind,
