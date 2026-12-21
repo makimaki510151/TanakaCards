@@ -12,6 +12,98 @@ export const TIMING_LABELS = {
   counter: 'カウンター',
 };
 
+/** 人物に載せる汎用効果。数値付きのものは n を持つ。 */
+export const KEYWORDS = {
+  rush: {
+    id: 'rush',
+    name: '速攻',
+    text: '出したターンでも攻撃できる。',
+  },
+  block: {
+    id: 'block',
+    name: 'ブロック',
+    text: 'この人物が場にいる限り、自軍リーダーは攻撃されない。',
+  },
+  multi: {
+    id: 'multi',
+    name: '複撃',
+    text: (n) => `1ターンに${n}回攻撃できる。`,
+  },
+  first: {
+    id: 'first',
+    name: '先制',
+    text: '戦闘で相手より先にダメージを与える。相手が退場したら反撃を受けない。',
+  },
+  pierce: {
+    id: 'pierce',
+    name: '貫通',
+    text: '人物を攻撃したとき、余ったダメージを相手リーダーに与える。',
+  },
+  drain: {
+    id: 'drain',
+    name: '吸収',
+    text: 'この人物が戦闘で与えたダメージと同じだけ、自軍リーダーの体力を回復する。',
+  },
+  stealth: {
+    id: 'stealth',
+    name: '潜伏',
+    text: '攻撃するまで、相手はこの人物を攻撃できない。',
+  },
+  sturdy: {
+    id: 'sturdy',
+    name: '堅牢',
+    text: '受けるダメージが1減る。',
+  },
+  regen: {
+    id: 'regen',
+    name: '再生',
+    text: (n) => `自分のターン終了時、自身の体力を${n}回復する。`,
+  },
+  intimidate: {
+    id: 'intimidate',
+    name: '威圧',
+    text: 'この人物が場にいる間、相手の人物の攻撃力を1下げる。',
+  },
+};
+
+export function normalizeKeywords(list) {
+  return (list || []).map((kw) => (typeof kw === 'string' ? { id: kw } : { ...kw }));
+}
+
+export function keywordLabel(kw) {
+  const def = KEYWORDS[kw?.id];
+  if (!def) return kw?.id || '';
+  if (kw.n != null && (kw.id === 'multi' || kw.id === 'regen')) return `${def.name}${kw.n}`;
+  return def.name;
+}
+
+export function keywordText(kw) {
+  const def = KEYWORDS[kw?.id];
+  if (!def) return '';
+  return typeof def.text === 'function' ? def.text(kw.n || 1) : def.text;
+}
+
+export function cardKeywordEntries(card) {
+  return normalizeKeywords(card?.keywords);
+}
+
+export function hasCardKeyword(card, id) {
+  return cardKeywordEntries(card).some((kw) => kw.id === id);
+}
+
+export function cardKeywordValue(card, id) {
+  const found = cardKeywordEntries(card).find((kw) => kw.id === id);
+  if (!found) return 0;
+  return found.n || 1;
+}
+
+export function keywordSummary(card) {
+  return cardKeywordEntries(card)
+    .filter((kw) => KEYWORDS[kw.id])
+    .map((kw) => keywordLabel(kw))
+    .join('・');
+}
+
 function character(def) {
   return {
     type: 'character',
@@ -21,6 +113,7 @@ function character(def) {
     effects: [],
     keywords: [],
     ...def,
+    keywords: normalizeKeywords(def.keywords),
   };
 }
 
@@ -48,6 +141,7 @@ function equipment(def) {
     leaderAtk: 0,
     keywords: [],
     ...def,
+    keywords: normalizeKeywords(def.keywords),
   };
 }
 
@@ -70,7 +164,8 @@ export const CARDS = [
     cost: 2,
     atk: 2,
     hp: 3,
-    text: '癖のない標準的な人物。',
+    keywords: [{ id: 'rush' }],
+    text: '出したその日から動ける標準的な人物。',
   }),
   character({
     id: 'sato',
@@ -78,7 +173,8 @@ export const CARDS = [
     cost: 3,
     atk: 3,
     hp: 4,
-    text: '攻守のバランスがよい。',
+    keywords: [{ id: 'sturdy' }],
+    text: '受けが固い中堅。',
   }),
   character({
     id: 'suzuki',
@@ -86,15 +182,16 @@ export const CARDS = [
     cost: 1,
     atk: 1,
     hp: 2,
-    text: '序盤のつなぎ役。',
+    text: '効果はないが、序盤のつなぎになる。',
   }),
   character({
     id: 'takahashi',
     name: '高橋さん',
     cost: 4,
-    atk: 4,
-    hp: 5,
-    text: '中盤の主力。',
+    atk: 3,
+    hp: 4,
+    keywords: [{ id: 'multi', n: 2 }],
+    text: '手数で押す主力。',
   }),
   character({
     id: 'ito',
@@ -102,8 +199,7 @@ export const CARDS = [
     cost: 2,
     atk: 1,
     hp: 4,
-    keywords: ['guard'],
-    effects: [{ name: '受付', text: '相手はこの人物を先に攻撃しなければならない。' }],
+    keywords: [{ id: 'block' }],
   }),
   character({
     id: 'watanabe',
@@ -111,6 +207,7 @@ export const CARDS = [
     cost: 5,
     atk: 5,
     hp: 5,
+    keywords: [{ id: 'pierce' }],
     text: '前線を押し上げる。',
   }),
   character({
@@ -125,10 +222,18 @@ export const CARDS = [
     id: 'nakamura',
     name: '中村さん',
     cost: 6,
-    atk: 6,
+    atk: 5,
     hp: 6,
     rarity: 'uncommon',
-    text: '盤面を支える大型。',
+    keywords: [{ id: 'block' }],
+    effects: [{
+      name: '統率',
+      text: '登場したとき、味方の人物すべての体力を永続で+1する。',
+      trigger: 'on_play',
+      op: 'buff_ally_units',
+      hp: 1,
+      duration: 'permanent',
+    }],
   }),
   character({
     id: 'kobayashi',
@@ -136,6 +241,7 @@ export const CARDS = [
     cost: 2,
     atk: 3,
     hp: 2,
+    keywords: [{ id: 'stealth' }],
     text: '攻撃寄り。打たれ弱い。',
   }),
   character({
@@ -144,17 +250,17 @@ export const CARDS = [
     cost: 4,
     atk: 2,
     hp: 6,
-    keywords: ['guard'],
-    effects: [{ name: '門番', text: '相手はこの人物を先に攻撃しなければならない。' }],
+    keywords: [{ id: 'block' }, { id: 'sturdy' }],
   }),
   character({
     id: 'yoshida',
     name: '吉田さん',
     cost: 7,
-    atk: 7,
-    hp: 7,
+    atk: 6,
+    hp: 6,
     rarity: 'rare',
-    text: '終盤の決定力。',
+    keywords: [{ id: 'pierce' }],
+    effects: [{ name: '根回し', text: '登場したとき、カードを2枚引く。', trigger: 'on_play', op: 'draw', value: 2 }],
   }),
   character({
     id: 'yamada',
@@ -162,6 +268,7 @@ export const CARDS = [
     cost: 1,
     atk: 2,
     hp: 1,
+    keywords: [{ id: 'rush' }],
     text: '安いが、すぐに倒れる。',
   }),
   character({
@@ -170,7 +277,7 @@ export const CARDS = [
     cost: 3,
     atk: 2,
     hp: 4,
-    effects: [{ name: '休憩', text: '自分のターン終了時、自身の体力を1回復する。', trigger: 'end_turn', op: 'heal_self', value: 1 }],
+    keywords: [{ id: 'regen', n: 1 }],
   }),
   character({
     id: 'yamaguchi',
@@ -178,15 +285,17 @@ export const CARDS = [
     cost: 5,
     atk: 4,
     hp: 6,
+    keywords: [{ id: 'drain' }],
     text: '粘り強い中堅。',
   }),
   character({
     id: 'matsumoto',
     name: '松本さん',
     cost: 8,
-    atk: 8,
-    hp: 8,
+    atk: 7,
+    hp: 7,
     rarity: 'rare',
+    keywords: [{ id: 'intimidate' }],
     effects: [{ name: '一喝', text: '登場したとき、相手リーダーに2ダメージ。', trigger: 'on_play', op: 'damage_enemy_leader', value: 2 }],
   }),
   character({
@@ -195,8 +304,7 @@ export const CARDS = [
     cost: 3,
     atk: 3,
     hp: 2,
-    keywords: ['charge'],
-    effects: [{ name: '即応', text: '出したターンでも攻撃できる。' }],
+    keywords: [{ id: 'rush' }],
   }),
   character({
     id: 'kimura',
@@ -213,7 +321,15 @@ export const CARDS = [
     atk: 2,
     hp: 2,
     needsTarget: 'ally_unit',
-    effects: [{ name: '声かけ', text: '登場したとき、味方の人物1体に+1/+1。', trigger: 'on_play', op: 'buff_target', atk: 1, hp: 1 }],
+    effects: [{
+      name: '声かけ',
+      text: '登場したとき、味方の人物1体の攻撃力と体力を永続で+1する。',
+      trigger: 'on_play',
+      op: 'buff_target',
+      atk: 1,
+      hp: 1,
+      duration: 'permanent',
+    }],
   }),
   character({
     id: 'saito',
@@ -222,17 +338,24 @@ export const CARDS = [
     atk: 4,
     hp: 7,
     rarity: 'uncommon',
-    keywords: ['guard'],
-    effects: [{ name: '防壁', text: '相手はこの人物を先に攻撃しなければならない。' }],
+    keywords: [{ id: 'block' }],
+    effects: [{ name: '防壁', text: '登場したとき、自分のリーダーを3回復する。', trigger: 'on_play', op: 'heal_leader', value: 3 }],
   }),
   character({
     id: 'shimizu',
     name: '清水さん',
     cost: 9,
     atk: 8,
-    hp: 9,
+    hp: 8,
     rarity: 'rare',
-    text: 'コストは重いが、盤面を制圧する。',
+    keywords: [{ id: 'pierce' }, { id: 'first' }],
+    effects: [{
+      name: '制圧',
+      text: '登場したとき、相手の人物すべてに3ダメージ。',
+      trigger: 'on_play',
+      op: 'damage_enemy_units',
+      value: 3,
+    }],
   }),
   character({
     id: 'mori',
@@ -250,7 +373,13 @@ export const CARDS = [
     atk: 3,
     hp: 5,
     rarity: 'uncommon',
-    effects: [{ name: '号令', text: '自分の他の人物の攻撃力を+1する。', trigger: 'aura', op: 'aura_ally_atk', value: 1 }],
+    effects: [{
+      name: '号令',
+      text: 'この人物が場にいる間、自分の他の人物の攻撃力を+1する。',
+      trigger: 'aura',
+      op: 'aura_ally_atk',
+      value: 1,
+    }],
   }),
   character({
     id: 'ikeda',
@@ -258,7 +387,7 @@ export const CARDS = [
     cost: 1,
     atk: 1,
     hp: 3,
-    text: '小さくても残る。',
+    text: '効果はないが、小さくても残る。',
   }),
   character({
     id: 'hashimoto',
@@ -266,6 +395,7 @@ export const CARDS = [
     cost: 3,
     atk: 4,
     hp: 2,
+    keywords: [{ id: 'first' }],
     text: '一撃は重いが、受けは弱い。',
   }),
   character({
@@ -282,6 +412,7 @@ export const CARDS = [
     cost: 4,
     atk: 4,
     hp: 3,
+    keywords: [{ id: 'pierce' }],
     effects: [{ name: '置き土産', text: '退場したとき、相手リーダーに2ダメージ。', trigger: 'death', op: 'damage_enemy_leader', value: 2 }],
   }),
   character({
@@ -291,14 +422,16 @@ export const CARDS = [
     atk: 5,
     hp: 8,
     rarity: 'uncommon',
+    keywords: [{ id: 'regen', n: 1 }],
     effects: [{ name: '見回り', text: '自分のターン終了時、自分のリーダーを2回復する。', trigger: 'end_turn', op: 'heal_leader', value: 2 }],
   }),
   character({
     id: 'fujita',
     name: '藤田さん',
     cost: 5,
-    atk: 6,
+    atk: 5,
     hp: 3,
+    keywords: [{ id: 'rush' }, { id: 'pierce' }],
     text: '突破力はあるが、長くは持たない。',
   }),
   character({
@@ -313,11 +446,11 @@ export const CARDS = [
     id: 'okada',
     name: '岡田さん',
     cost: 6,
-    atk: 7,
+    atk: 6,
     hp: 4,
     rarity: 'uncommon',
-    keywords: ['charge'],
-    effects: [{ name: '突撃', text: '出したターンでも攻撃できる。' }],
+    keywords: [{ id: 'rush' }],
+    effects: [{ name: '号砲', text: '登場したとき、相手リーダーに2ダメージ。', trigger: 'on_play', op: 'damage_enemy_leader', value: 2 }],
   }),
 
   speech({
@@ -343,7 +476,42 @@ export const CARDS = [
     name: 'お疲れ様です',
     cost: 2,
     needsTarget: 'ally_unit',
-    effects: [{ name: 'ねぎらい', text: '味方の人物1体に+1/+2。', op: 'buff_target', atk: 1, hp: 2 }],
+    effects: [{
+      name: 'ねぎらい',
+      text: '味方の人物1体の攻撃力を永続で+1、体力を永続で+2する。',
+      op: 'buff_target',
+      atk: 1,
+      hp: 2,
+      duration: 'permanent',
+    }],
+  }),
+  speech({
+    id: 'isoide',
+    name: '急いで',
+    cost: 1,
+    needsTarget: 'ally_unit',
+    effects: [{
+      name: '急かし',
+      text: '味方の人物1体の攻撃力をこのターンの間+2する。',
+      op: 'buff_target',
+      atk: 2,
+      hp: 0,
+      duration: 'turn',
+    }],
+  }),
+  speech({
+    id: 'nemawashi',
+    name: '根回し',
+    cost: 2,
+    needsTarget: 'ally_unit',
+    effects: [{
+      name: '根回し',
+      text: '味方の人物1体の攻撃力と体力を2ターンの間+1する。',
+      op: 'buff_target',
+      atk: 1,
+      hp: 1,
+      duration: 2,
+    }],
   }),
   speech({
     id: 'shitsurei',
@@ -425,14 +593,14 @@ export const CARDS = [
     name: '名刺',
     cost: 1,
     atk: 1,
-    effects: [{ name: '肩書き', text: '装備者の攻撃力+1。' }],
+    effects: [{ name: '肩書き', text: '装備している間、装備者の攻撃力を+1する。' }],
   }),
   equipment({
     id: 'shainsho',
     name: '社員証',
     cost: 1,
     hp: 2,
-    effects: [{ name: '身分', text: '装備者の体力+2。' }],
+    effects: [{ name: '身分', text: '装備している間、装備者の体力を+2する。' }],
   }),
   equipment({
     id: 'suit',
@@ -440,21 +608,21 @@ export const CARDS = [
     cost: 2,
     atk: 1,
     hp: 1,
-    effects: [{ name: '正装', text: '装備者に+1/+1。' }],
+    effects: [{ name: '正装', text: '装備している間、装備者の攻撃力と体力を+1する。' }],
   }),
   equipment({
     id: 'kasa',
     name: '傘',
     cost: 2,
-    keywords: ['first_block'],
-    effects: [{ name: '防御', text: '装備者が受ける最初のダメージを無効にする。' }],
+    keywords: [{ id: 'first_block' }],
+    effects: [{ name: '防御', text: '装備している間、装備者が受ける最初のダメージを無効にする。' }],
   }),
   equipment({
     id: 'techo',
     name: '手帳',
     cost: 3,
     atk: 2,
-    effects: [{ name: '段取り', text: '装備者の攻撃力+2。' }],
+    effects: [{ name: '段取り', text: '装備している間、装備者の攻撃力を+2する。' }],
   }),
   equipment({
     id: 'necktie',
@@ -462,28 +630,28 @@ export const CARDS = [
     cost: 2,
     atk: 1,
     leaderAtk: 2,
-    effects: [{ name: '締め', text: '装備者がリーダーなら攻撃力+2、人物なら攻撃力+1。' }],
+    effects: [{ name: '締め', text: '装備している間、装備者がリーダーなら攻撃力+2、人物なら攻撃力+1。' }],
   }),
   equipment({
     id: 'helmet',
     name: 'ヘルメット',
     cost: 2,
     hp: 3,
-    effects: [{ name: '保護', text: '装備者の体力+3。' }],
+    effects: [{ name: '保護', text: '装備している間、装備者の体力を+3する。' }],
   }),
   equipment({
     id: 'watch',
     name: '腕時計',
     cost: 3,
-    keywords: ['charge'],
-    effects: [{ name: '時間厳守', text: '装備した人物は、出したターンでも攻撃できる。' }],
+    keywords: [{ id: 'rush' }],
+    effects: [{ name: '時間厳守', text: '装備している間、装備した人物は出したターンでも攻撃できる。' }],
   }),
   equipment({
     id: 'bag',
     name: 'かばん',
     cost: 1,
     hp: 1,
-    effects: [{ name: '携行', text: '装備者の体力+1。' }],
+    effects: [{ name: '携行', text: '装備している間、装備者の体力を+1する。' }],
   }),
   equipment({
     id: 'glasses',
@@ -491,7 +659,7 @@ export const CARDS = [
     cost: 2,
     atk: 1,
     hp: 1,
-    effects: [{ name: '観察', text: '装備者に+1/+1。' }],
+    effects: [{ name: '観察', text: '装備している間、装備者の攻撃力と体力を+1する。' }],
   }),
 
   field({
@@ -499,7 +667,7 @@ export const CARDS = [
     name: '会議室',
     cost: 2,
     unitHp: 1,
-    effects: [{ name: '着席', text: 'すべての人物の体力+1。' }],
+    effects: [{ name: '着席', text: 'このフィールドがある間、すべての人物の体力を+1する。' }],
   }),
   field({
     id: 'kyukei',
@@ -512,14 +680,14 @@ export const CARDS = [
     name: '繁忙期',
     cost: 3,
     unitAtk: 1,
-    effects: [{ name: '繁忙', text: 'すべての人物の攻撃力+1。' }],
+    effects: [{ name: '繁忙', text: 'このフィールドがある間、すべての人物の攻撃力を+1する。' }],
   }),
   field({
     id: 'ame',
     name: '雨の日',
     cost: 2,
     unitAtk: -1,
-    effects: [{ name: '足元', text: 'すべての人物の攻撃力-1（最低0）。' }],
+    effects: [{ name: '足元', text: 'このフィールドがある間、すべての人物の攻撃力を-1する（最低0）。' }],
   }),
   field({
     id: 'chorei',
@@ -556,10 +724,22 @@ export function cardsByType(type) {
 
 export function effectSummary(card) {
   if (!card) return '';
-  if (card.effects?.length) {
-    return card.effects.map((e) => `${e.name}：${e.text}`).join(' ');
+  const parts = [];
+  for (const kw of cardKeywordEntries(card)) {
+    if (kw.id === 'first_block') continue;
+    parts.push(`${keywordLabel(kw)}：${keywordText(kw)}`);
   }
-  return card.text || '';
+  for (const effect of card.effects || []) {
+    parts.push(`${effect.name}：${effect.text}`);
+  }
+  if (!parts.length) return card.text || '';
+  return parts.join(' ');
+}
+
+export function cardLogRef(cardOrId) {
+  const card = typeof cardOrId === 'string' ? getCard(cardOrId) : cardOrId;
+  if (!card) return null;
+  return { id: card.id, name: card.name };
 }
 
 export const STARTER_DECKS = [
@@ -584,6 +764,7 @@ export const STARTER_DECKS = [
       'sumimasen', 'sumimasen',
       'onegai',
       'honki',
+      'isoide',
       'matte', 'matte',
       'meishi', 'meishi',
       'suit',
@@ -608,6 +789,7 @@ export const STARTER_DECKS = [
       'tasukaru',
       'honto', 'honto',
       'chigau',
+      'nemawashi',
       'shainsho', 'shainsho',
       'helmet',
       'kasa',

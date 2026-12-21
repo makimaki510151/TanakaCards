@@ -1,7 +1,7 @@
 /** CPU の簡易思考。合法手を順に試し、攻撃してからターンを終える。 */
 
 import { getCard } from './cards.js';
-import { applyAction, canUnitAttack, listLegalTargets } from './engine.js';
+import { applyAction, canUnitAttack, legalAttackTargets, listLegalTargets } from './engine.js';
 
 function pick(list, rng) {
   if (!list.length) return null;
@@ -49,13 +49,13 @@ export function chooseMainAction(state, seat, rng = Math.random) {
   }
 
   const attackers = [p.leader, ...p.board].filter((u) => canUnitAttack(state, seat, u.uid));
-  if (attackers.length) {
+  for (const attacker of attackers) {
+    const targetUids = legalAttackTargets(state, seat, attacker.uid);
+    if (!targetUids.length) continue;
     const foe = state.players[seat === 0 ? 1 : 0];
-    const guards = foe.board.filter((u) => getCard(u.cardId)?.keywords?.includes('guard'));
-    const targets = guards.length ? guards : [...foe.board, foe.leader];
-    const attacker = attackers[0];
-    const target = targets.find((t) => t.hp <= (attacker.atk || 0)) || targets[0];
-    return { type: 'attack', attackerUid: attacker.uid, targetUid: target.uid };
+    const pool = [foe.leader, ...foe.board].filter((unit) => targetUids.includes(unit.uid));
+    const target = pool.find((unit) => unit.hp <= (attacker.atk || 0)) || pool[0];
+    if (target) return { type: 'attack', attackerUid: attacker.uid, targetUid: target.uid };
   }
 
   return { type: 'end_turn' };

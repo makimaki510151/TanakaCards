@@ -49,13 +49,16 @@
       <h3>盤面</h3>
       <ul>
         <li>リーダーは開始時からいます。</li>
-        <li>人物は各最大5体。出したターンは基本攻撃できません。</li>
+        <li>人物は各最大5体。出したターンは基本攻撃できません。速攻を持つ人物は出したターンでも攻撃できます。</li>
         <li>リーダーと各人物に装備は原則1つ。壊されるまで残ります。</li>
         <li>フィールドは全体で1枚。後から出したカードで上書きされます。</li>
       </ul>
       <h3>カード</h3>
       <ul>
-        <li>人物：攻撃力と体力、リーダー時の体力を持ちます。効果があるカードもあります。</li>
+        <li>人物：攻撃力と体力、リーダー時の体力を持ちます。多くは汎用効果か固有効果を持ちます。</li>
+        <li>汎用効果：速攻、ブロック、複撃n、先制、貫通、吸収、潜伏、堅牢、再生n、威圧。</li>
+        <li>攻撃力や体力が上がる効果には、このターンの間、2ターンの間、永続、装備している間、場にいる間、のいずれかを書いています。</li>
+        <li>記録のカード名をクリックすると効果を確認できます。カードを右クリックすると拡大表示します。</li>
         <li>発言：効果だけが書かれています。自分のターン用と、相手の発言へのカウンターがあります。</li>
         <li>装備：対象を強化します。</li>
         <li>フィールド：自分と相手で共有します。</li>
@@ -214,6 +217,16 @@
     </div>
   </section>
 
+  <div class="overlay" id="inspect-overlay" hidden>
+    <div class="inspect-panel">
+      <div id="inspect-card"></div>
+      <div class="inspect-copy">
+        <h2 id="inspect-title">カード</h2>
+        <div id="inspect-effects"></div>
+        <button class="btn" id="btn-inspect-close">閉じる</button>
+      </div>
+    </div>
+  </div>
   <div class="toast" id="toast" hidden></div>
   <script type="module" src="./js/main.js"></script>
 </body>
