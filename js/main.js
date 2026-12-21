@@ -8,6 +8,10 @@ import {
   characterCards,
   effectSummary,
   getCard,
+  keywordLabel,
+  keywordSummary,
+  keywordText,
+  cardKeywordEntries,
 } from './cards.js';
 import {
   UNLOCK_ALL,
@@ -75,6 +79,16 @@ function playerName() {
   return name;
 }
 
+function cardFaceText(card, extra = {}) {
+  const keywords = keywordSummary(card);
+  const effects = card.effects || [];
+  if (extra.inspect) return effects[0]?.name || card.text || '';
+  if (extra.compact) return effects[0]?.name || '';
+  if (keywords && effects[0]) return effects[0].text;
+  if (keywords) return card.text || '';
+  return effects[0]?.text || card.text || effectSummary(card) || '';
+}
+
 function cardEl(card, extra = {}) {
   const btn = document.createElement('button');
   btn.type = 'button';
@@ -85,18 +99,115 @@ function cardEl(card, extra = {}) {
     return btn;
   }
   const effects = card.effects || [];
+  const keywords = keywordSummary(card);
+  const face = cardFaceText(card, extra);
+  btn.dataset.cardId = card.id;
   btn.innerHTML = `
     <div class="card-top"><span>${card.cost}</span><span>${extra.role === 'leader' ? 'リーダー' : CARD_TYPES[card.type]}</span></div>
     <div class="card-name">${escapeHtml(card.name)}</div>
-    ${extra.compact ? '' : (effects[0] ? `<div class="card-effect-name">${escapeHtml(effects[0].name)}</div>` : '')}
-    <div class="${effects[0] ? 'card-effect-text' : 'card-plain'}">${escapeHtml(extra.compact ? (effects[0]?.name || card.text || '') : (effects[0]?.text || card.text || effectSummary(card) || ''))}</div>
+    ${keywords ? `<div class="card-keywords">${escapeHtml(keywords)}</div>` : ''}
+    ${extra.compact || extra.inspect ? '' : (effects[0] ? `<div class="card-effect-name">${escapeHtml(effects[0].name)}</div>` : '')}
+    <div class="${effects[0] || keywords ? 'card-effect-text' : 'card-plain'}">${escapeHtml(face)}</div>
     <div class="card-bottom">
       ${card.type === 'character' ? `<span class="stat-atk">${extra.atk ?? card.atk}</span><span class="stat-hp">${extra.hp ?? card.hp}/${extra.maxHp ?? card.hp}</span>` : '<span></span>'}
       ${card.type === 'character' && extra.role !== 'leader' && extra.showLeaderHp ? `<span>L${card.leaderHp}</span>` : ''}
     </div>
     ${extra.equipName ? `<div class="equip-line">装備：${escapeHtml(extra.equipName)}</div>` : ''}
   `;
+  if (!extra.inspect) bindCardInspect(btn, card.id, extra);
   return btn;
+}
+
+function bindCardInspect(el, cardId, extra = {}) {
+  el.addEventListener('contextmenu', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    openCardInspect(cardId, extra);
+  });
+}
+
+function openCardInspect(cardId, extra = {}) {
+  const card = getCard(cardId);
+  if (!card) return;
+  const overlay = $('#inspect-overlay');
+  const holder = $('#inspect-card');
+  holder.replaceChildren(cardEl(card, {
+    ...extra,
+    inspect: true,
+    compact: false,
+    showLeaderHp: card.type === 'character',
+  }));
+  $('#inspect-title').textContent = card.name;
+  const box = $('#inspect-effects');
+  box.replaceChildren();
+  const rows = [];
+  for (const kw of cardKeywordEntries(card)) {
+    if (kw.id === 'first_block') continue;
+    rows.push({ name: keywordLabel(kw), text: keywordText(kw) });
+  }
+  for (const effect of card.effects || []) rows.push(effect);
+  if (!rows.length) {
+    const p = document.createElement('p');
+    p.textContent = card.text || '効果はありません。';
+    box.append(p);
+  } else {
+    for (const row of rows) {
+      const div = document.createElement('div');
+      div.className = 'inspect-effect';
+      div.innerHTML = `<strong>${escapeHtml(row.name)}</strong><span>${escapeHtml(row.text)}</span>`;
+      box.append(div);
+    }
+    if (card.text) {
+      const note = document.createElement('p');
+      note.className = 'hint';
+      note.textContent = card.text;
+      box.append(note);
+    }
+  }
+  overlay.hidden = false;
+}
+
+function closeCardInspect() {
+  $('#inspect-overlay').hidden = true;
+}
+
+function renderLog(entries) {
+  const logEl = $('#battle-log');
+  logEl.replaceChildren();
+  for (const entry of entries) {
+    const row = document.createElement('div');
+    appendLogText(row, entry);
+    logEl.append(row);
+  }
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+function appendLogText(row, entry) {
+  const cards = entry.cards || [];
+  if (!cards.length) {
+    row.textContent = entry.text || '';
+    return;
+  }
+  let rest = String(entry.text || '');
+  while (rest) {
+    let best = null;
+    for (const card of cards) {
+      const index = rest.indexOf(card.name);
+      if (index >= 0 && (!best || index < best.index)) best = { index, card };
+    }
+    if (!best) {
+      row.append(rest);
+      break;
+    }
+    if (best.index > 0) row.append(rest.slice(0, best.index));
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'log-card';
+    btn.textContent = best.card.name;
+    btn.onclick = () => openCardInspect(best.card.id);
+    row.append(btn);
+    rest = rest.slice(best.index + best.card.name.length);
+  }
 }
 
 function escapeHtml(s) {
@@ -213,10 +324,7 @@ function renderBattle() {
   const hiddenCount = theirs.handCount ?? theirs.hand.length;
   for (let i = 0; i < hiddenCount; i++) foeHand.append(cardEl(null));
 
-  const logEl = $('#battle-log');
-  const entries = [...(state.log || [])].reverse();
-  logEl.innerHTML = entries.map((l) => `<div>${escapeHtml(l.text)}</div>`).join('');
-  logEl.scrollTop = logEl.scrollHeight;
+  renderLog([...(state.log || [])].reverse());
   $('#btn-end-turn').disabled = !(canControl() && state.phase === 'main' && state.active === me);
   $('#btn-cancel').hidden = !(app.selectedHandUid || app.selectedAttacker || app.pendingPlay);
 
@@ -877,6 +985,13 @@ function bind() {
     app.game = null;
     showScreen('screen-title');
   };
+  $('#btn-inspect-close').onclick = closeCardInspect;
+  $('#inspect-overlay').addEventListener('click', (event) => {
+    if (event.target === $('#inspect-overlay')) closeCardInspect();
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') closeCardInspect();
+  });
 }
 
 bind();

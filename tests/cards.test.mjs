@@ -1,0 +1,53 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  KEYWORDS,
+  characterCards,
+  effectSummary,
+  getCard,
+  keywordSummary,
+} from '../js/cards.js';
+
+const DURATION_MARKERS = ['永続', 'このターンの間', 'ターンの間', '装備している間', '場にいる間', 'フィールドがある間'];
+
+test('汎用効果の定義がある', () => {
+  for (const id of ['rush', 'block', 'multi', 'first', 'pierce', 'drain', 'stealth', 'sturdy', 'regen', 'intimidate']) {
+    assert.ok(KEYWORDS[id], id);
+  }
+});
+
+test('効果のない人物は少数にとどめる', () => {
+  const chars = characterCards();
+  const blank = chars.filter((card) => !(card.keywords || []).length && !(card.effects || []).length);
+  assert.ok(blank.length <= 3, blank.map((c) => c.name).join(','));
+  assert.ok(chars.length - blank.length >= 24);
+});
+
+test('高コスト人物は特殊効果を持つ', () => {
+  for (const card of characterCards().filter((c) => c.cost >= 6)) {
+    assert.ok((card.effects || []).length > 0, card.name);
+  }
+});
+
+test('傘の内部キーワード名は表示しない', () => {
+  assert.equal(keywordSummary(getCard('kasa')), '');
+  assert.equal(effectSummary(getCard('kasa')).includes('first_block'), false);
+});
+
+test('数値上昇の効果文に持続を書く', () => {
+  const cards = [
+    getCard('hayashi'),
+    getCard('otsukare'),
+    getCard('isoide'),
+    getCard('nemawashi'),
+    getCard('meishi'),
+    getCard('kaigi'),
+    getCard('hanbo'),
+    getCard('abe'),
+    getCard('nakamura'),
+  ];
+  for (const card of cards) {
+    const text = effectSummary(card);
+    assert.ok(DURATION_MARKERS.some((mark) => text.includes(mark)), `${card.name}: ${text}`);
+  }
+});

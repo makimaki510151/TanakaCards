@@ -112,6 +112,7 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
   font-size: 0.78rem;
   color: var(--muted);
   white-space: nowrap;
+  flex: 0 0 auto;
 }
 .card-name {
   font-size: 1.15rem;
@@ -123,6 +124,15 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
   font-size: 0.78rem;
   color: #3d3832;
   flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.card-bottom { margin-top: auto; flex: 0 0 auto; }
+.hand .card-effect-text,
+.hand .card-plain {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
 }
 .stat-atk { color: var(--stamp); font-weight: 700; }
 .stat-hp { color: var(--ok); font-weight: 700; }
@@ -247,10 +257,45 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
   border-bottom: 1px solid var(--line);
   padding-bottom: 0.2rem;
 }
+.log-card {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--stamp);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.card-keywords {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--foe);
+}
+.battle .card-keywords { font-size: 0.62rem; }
+.inspect-panel {
+  width: min(720px, 100%);
+  background: var(--card);
+  border: 1px solid var(--line-strong);
+  padding: 1rem;
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+.inspect-panel .card {
+  width: 240px;
+  pointer-events: none;
+}
+.inspect-copy { display: grid; gap: 0.7rem; align-content: start; }
+.inspect-effect { border-top: 1px solid var(--line); padding-top: 0.45rem; }
+.inspect-effect strong { display: block; margin-bottom: 0.15rem; }
+@media (max-width: 800px) {
+  .inspect-panel { grid-template-columns: 1fr; justify-items: center; }
+}
 .side-status { display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: baseline; }
 .overlay {
   position: fixed;
   inset: 0;
+  z-index: 20;
   background: rgba(31, 28, 24, 0.45);
   display: grid;
   place-items: center;
@@ -261,6 +306,7 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
   position: fixed;
   left: 50%;
   bottom: 1rem;
+  z-index: 30;
   transform: translateX(-50%);
   background: var(--ink);
   color: #fff;

@@ -135,44 +135,105 @@ test('相手視点では手札が隠される', () => {
   assert.ok(view.players[0].deckCount > 0);
 });
 
-test('守護がいるときの攻撃対象は守護だけ', () => {
-  const state = match();
-  state.players[1].board = [{
-    uid: 'guard1',
-    cardId: 'ito',
-    atk: 1,
-    hp: 4,
-    maxHp: 4,
+function boardUnit(uid, cardId, extra = {}) {
+  const card = getCard(cardId);
+  return {
+    uid,
+    cardId,
+    atk: card.atk,
+    hp: card.hp,
+    maxHp: card.hp,
     bonusAtk: 0,
     bonusHp: 0,
+    tempBuffs: [],
     equip: null,
     sick: false,
-    attacked: false,
+    attacksUsed: 0,
     firstBlock: false,
-  }];
-  const targets = legalAttackTargets(state, 0, state.players[0].leader.uid);
-  assert.deepEqual(targets, ['guard1']);
-});
+    stealthBroken: false,
+    ...extra,
+  };
+}
 
-test('守護がいるとリーダーを直接攻撃できない', () => {
-  let state = match();
-  state.players[1].board = [{
-    uid: 'guard1',
-    cardId: 'ito',
-    atk: 1,
-    hp: 4,
-    maxHp: 4,
-    bonusAtk: 0,
-    bonusHp: 0,
-    equip: null,
-    sick: false,
-    attacked: false,
-    firstBlock: false,
-  }];
-  const result = applyAction(state, 0, {
+test('ブロックがいるとリーダーを攻撃できず、他の人物は攻撃できる', () => {
+  const state = match();
+  state.players[1].board = [
+    boardUnit('block1', 'ito'),
+    boardUnit('other1', 'suzuki'),
+  ];
+  const targets = legalAttackTargets(state, 0, state.players[0].leader.uid);
+  assert.deepEqual(targets, ['block1', 'other1']);
+  const blocked = applyAction(state, 0, {
     type: 'attack',
     attackerUid: state.players[0].leader.uid,
     targetUid: state.players[1].leader.uid,
   });
-  assert.equal(result.ok, false);
+  assert.equal(blocked.ok, false);
+  const hit = applyAction(state, 0, {
+    type: 'attack',
+    attackerUid: state.players[0].leader.uid,
+    targetUid: 'other1',
+  });
+  assert.equal(hit.ok, true);
+});
+
+test('速攻は出したターンに攻撃できる', () => {
+  let state = match();
+  state.players[0].cost = 10;
+  state.players[0].hand = [{ uid: 'hand-tanaka', cardId: 'inoue' }];
+  state = applyAction(state, 0, { type: 'play', uid: 'hand-tanaka' }).state;
+  const uid = state.players[0].board[0].uid;
+  assert.equal(canUnitAttack(state, 0, uid), true);
+});
+
+test('複撃2は同じターンに2回攻撃できる', () => {
+  let state = match();
+  state.players[0].board = [boardUnit('atk1', 'takahashi')];
+  state.players[1].leader.hp = 30;
+  const first = applyAction(state, 0, {
+    type: 'attack',
+    attackerUid: 'atk1',
+    targetUid: state.players[1].leader.uid,
+  });
+  assert.equal(first.ok, true);
+  state = first.state;
+  assert.equal(canUnitAttack(state, 0, 'atk1'), true);
+  const second = applyAction(state, 0, {
+    type: 'attack',
+    attackerUid: 'atk1',
+    targetUid: state.players[1].leader.uid,
+  });
+  assert.equal(second.ok, true);
+  assert.equal(canUnitAttack(second.state, 0, 'atk1'), false);
+});
+
+test('このターンの攻撃力上昇はターン終了で消える', () => {
+  let state = match();
+  state.players[0].cost = 10;
+  state.players[0].board = [boardUnit('ally1', 'suzuki')];
+  state.players[0].hand = [{ uid: 'sp-isoide', cardId: 'isoide' }];
+  const before = state.players[0].board[0].atk;
+  state = applyAction(state, 0, { type: 'play', uid: 'sp-isoide', targetUid: 'ally1' }).state;
+  if (state.phase === 'counter') state = applyAction(state, 1, { type: 'pass_counter' }).state;
+  assert.equal(state.players[0].board[0].atk, before + 2);
+  state = applyAction(state, 0, { type: 'end_turn' }).state;
+  assert.equal(state.players[0].board[0].atk, before);
+});
+
+test('潜伏中の人物は攻撃されない', () => {
+  const state = match();
+  state.players[1].board = [boardUnit('stealth1', 'kobayashi')];
+  const targets = legalAttackTargets(state, 0, state.players[0].leader.uid);
+  assert.equal(targets.includes('stealth1'), false);
+  assert.equal(targets.includes(state.players[1].leader.uid), true);
+});
+
+test('使用カードの記録にカードIDが残る', () => {
+  let state = match();
+  state.players[0].cost = 10;
+  state.players[0].hand = [{ uid: 'hand-suzuki', cardId: 'suzuki' }];
+  state = applyAction(state, 0, { type: 'play', uid: 'hand-suzuki' }).state;
+  const line = state.log.find((entry) => entry.text.includes('鈴木さんを出した'));
+  assert.ok(line);
+  assert.equal(line.cards.some((card) => card.id === 'suzuki'), true);
 });
