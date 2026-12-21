@@ -86,13 +86,12 @@ function cardEl(card, extra = {}) {
   }
   const effects = card.effects || [];
   btn.innerHTML = `
-    <div class="card-top"><span>${card.cost}</span><span>${CARD_TYPES[card.type]}</span></div>
+    <div class="card-top"><span>${card.cost}</span><span>${extra.role === 'leader' ? 'リーダー' : CARD_TYPES[card.type]}</span></div>
     <div class="card-name">${escapeHtml(card.name)}</div>
     ${extra.compact ? '' : (effects[0] ? `<div class="card-effect-name">${escapeHtml(effects[0].name)}</div>` : '')}
     <div class="${effects[0] ? 'card-effect-text' : 'card-plain'}">${escapeHtml(extra.compact ? (effects[0]?.name || card.text || '') : (effects[0]?.text || card.text || effectSummary(card) || ''))}</div>
     <div class="card-bottom">
       ${card.type === 'character' ? `<span class="stat-atk">${extra.atk ?? card.atk}</span><span class="stat-hp">${extra.hp ?? card.hp}/${extra.maxHp ?? card.hp}</span>` : '<span></span>'}
-      ${card.type === 'character' && extra.role === 'leader' ? '<span>リーダー</span>' : ''}
       ${card.type === 'character' && extra.role !== 'leader' && extra.showLeaderHp ? `<span>L${card.leaderHp}</span>` : ''}
     </div>
     ${extra.equipName ? `<div class="equip-line">装備：${escapeHtml(extra.equipName)}</div>` : ''}
@@ -185,11 +184,11 @@ function renderBattle() {
   const field = $('#field-slot');
   field.replaceChildren();
   if (state.field) {
-    field.append(cardEl(getCard(state.field.cardId)));
+    field.append(cardEl(getCard(state.field.cardId), { compact: true }));
   } else {
     const empty = document.createElement('div');
     empty.className = 'empty-slot';
-    empty.textContent = 'フィールドなし';
+    empty.innerHTML = 'フィールド<br>なし';
     field.append(empty);
   }
 
@@ -214,7 +213,10 @@ function renderBattle() {
   const hiddenCount = theirs.handCount ?? theirs.hand.length;
   for (let i = 0; i < hiddenCount; i++) foeHand.append(cardEl(null));
 
-  $('#battle-log').innerHTML = (state.log || []).slice(0, 12).map((l) => `<div>${escapeHtml(l.text)}</div>`).join('');
+  const logEl = $('#battle-log');
+  const entries = [...(state.log || [])].reverse();
+  logEl.innerHTML = entries.map((l) => `<div>${escapeHtml(l.text)}</div>`).join('');
+  logEl.scrollTop = logEl.scrollHeight;
   $('#btn-end-turn').disabled = !(canControl() && state.phase === 'main' && state.active === me);
   $('#btn-cancel').hidden = !(app.selectedHandUid || app.selectedAttacker || app.pendingPlay);
 
