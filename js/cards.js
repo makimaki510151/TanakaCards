@@ -108,10 +108,12 @@ function character(def) {
   return {
     type: 'character',
     leaderHp: 30,
+    leaderAtk: 2,
     rarity: 'common',
     pack: 'starter',
     effects: [],
     keywords: [],
+    leaderEffects: [],
     ...def,
     keywords: normalizeKeywords(def.keywords),
   };
@@ -704,6 +706,47 @@ export const CARDS = [
   }),
 ];
 
+const LEADER_KITS = {
+  tanaka: { leaderAtk: 2, leaderEffects: [{ name: 'まとめ', text: '自分のターン開始時、味方の人物が1体以上いればカードを1枚引く。', trigger: 'start_turn', op: 'draw_if_ally', value: 1 }] },
+  sato: { leaderAtk: 2, leaderEffects: [{ name: '受け身', text: 'リーダーが受けるダメージを1減らす。', trigger: 'passive', op: 'leader_guard', value: 1 }] },
+  suzuki: { leaderAtk: 2, leaderEffects: [{ name: '早出', text: '自分のターン開始時、コストを1回復する。', trigger: 'start_turn', op: 'gain_cost', value: 1 }] },
+  takahashi: { leaderAtk: 3, leaderEffects: [{ name: '采配', text: '自分のターン終了時、このターンに人物を2体以上出していればカードを1枚引く。', trigger: 'end_turn', op: 'draw_if_played', value: 2 }] },
+  ito: { leaderAtk: 2, leaderEffects: [{ name: '受付', text: '自分のターン開始時、リーダーを1回復する。', trigger: 'start_turn', op: 'heal_leader', value: 1 }] },
+  watanabe: { leaderAtk: 3, leaderEffects: [{ name: '押し上げ', text: 'リーダーが人物を攻撃して退場させたとき、相手リーダーに1ダメージ。', trigger: 'after_attack', op: 'damage_if_kill_unit', value: 1 }] },
+  yamamoto: { leaderAtk: 2, leaderEffects: [{ name: '報告', text: '自分のターン開始時、手札が4枚以下ならカードを1枚引く。', trigger: 'start_turn', op: 'draw_if_hand_at_most', value: 4 }] },
+  nakamura: { leaderAtk: 3, leaderEffects: [{ name: 'まとめ役', text: 'リーダーである間、味方の人物の体力を+1する。', trigger: 'aura', op: 'aura_ally_hp', value: 1 }] },
+  kobayashi: { leaderAtk: 2, leaderEffects: [{ name: '不意', text: 'リーダーが人物を攻撃したとき、追加で1ダメージ。', trigger: 'after_attack', op: 'bonus_vs_unit', value: 1 }] },
+  kato: { leaderAtk: 2, leaderEffects: [{ name: '門番', text: '味方にブロックを持つ人物がいる間、自分のターン終了時にリーダーを1回復する。', trigger: 'end_turn', op: 'heal_if_block', value: 1 }] },
+  yoshida: { leaderAtk: 3, leaderEffects: [{ name: '根回し', text: '自分のターン開始時、手札が3枚以下ならカードを1枚引く。', trigger: 'start_turn', op: 'draw_if_hand_at_most', value: 3 }] },
+  yamada: { leaderAtk: 2, leaderEffects: [{ name: '先走り', text: 'リーダーの攻撃力を+1する。', trigger: 'passive', op: 'leader_atk', value: 1 }] },
+  sasaki: { leaderAtk: 2, leaderEffects: [{ name: '休憩', text: '自分のターン終了時、リーダーを1回復する。', trigger: 'end_turn', op: 'heal_leader', value: 1 }] },
+  yamaguchi: { leaderAtk: 3, leaderEffects: [{ name: '粘り', text: 'リーダーが攻撃してダメージを与えたとき、リーダーを1回復する。', trigger: 'after_attack', op: 'heal_if_dealt', value: 1 }] },
+  matsumoto: { leaderAtk: 3, leaderEffects: [{ name: '一喝', text: '自分のターン終了時、相手リーダーに1ダメージ。', trigger: 'end_turn', op: 'damage_enemy_leader', value: 1 }] },
+  inoue: { leaderAtk: 2, leaderEffects: [{ name: '即応', text: 'リーダーの攻撃力を+1する。', trigger: 'passive', op: 'leader_atk', value: 1 }] },
+  kimura: { leaderAtk: 2, leaderEffects: [{ name: '引き継ぎ', text: '味方の人物が退場したとき、カードを1枚引く。', trigger: 'ally_death', op: 'draw', value: 1 }] },
+  hayashi: { leaderAtk: 2, leaderEffects: [{ name: '声かけ', text: '人物を出したとき、その人物の体力を永続で+1する。', trigger: 'ally_play', op: 'buff_played_hp', value: 1 }] },
+  saito: { leaderAtk: 2, leaderEffects: [{ name: '防壁', text: '自分のターン終了時、リーダーを1回復する。', trigger: 'end_turn', op: 'heal_leader', value: 1 }] },
+  shimizu: { leaderAtk: 3, leaderEffects: [{ name: '睨み', text: '自分のターン終了時、相手の人物が3体以上なら相手の人物すべてに1ダメージ。', trigger: 'end_turn', op: 'damage_enemy_units_if', value: 3 }] },
+  mori: { leaderAtk: 2, leaderEffects: [{ name: '指摘', text: '自分のターン終了時、相手の人物1体に1ダメージ。', trigger: 'end_turn', op: 'damage_enemy_unit', value: 1 }] },
+  abe: { leaderAtk: 3, leaderEffects: [{ name: '号令', text: 'リーダーである間、味方の人物の攻撃力を+1する。', trigger: 'aura', op: 'aura_ally_atk', value: 1 }] },
+  ikeda: { leaderAtk: 2, leaderEffects: [{ name: '居残り', text: '自分のターン終了時、リーダーを1回復する。', trigger: 'end_turn', op: 'heal_leader', value: 1 }] },
+  hashimoto: { leaderAtk: 2, leaderEffects: [{ name: '一撃', text: 'リーダーが人物を攻撃したとき、追加で1ダメージ。', trigger: 'after_attack', op: 'bonus_vs_unit', value: 1 }] },
+  yamashita: { leaderAtk: 2, leaderEffects: [{ name: '小言', text: '自分のターン開始時、相手リーダーに1ダメージ。', trigger: 'start_turn', op: 'damage_enemy_leader', value: 1 }] },
+  ishikawa: { leaderAtk: 3, leaderEffects: [{ name: '置き土産', text: '味方の人物が退場したとき、相手リーダーに1ダメージ。', trigger: 'ally_death', op: 'damage_enemy_leader', value: 1 }] },
+  maeda: { leaderAtk: 2, leaderEffects: [{ name: '見回り', text: '自分のターン終了時、リーダーを1回復する。', trigger: 'end_turn', op: 'heal_leader', value: 1 }] },
+  fujita: { leaderAtk: 3, leaderEffects: [{ name: '突破', text: 'リーダーが相手リーダーを攻撃したとき、追加で1ダメージ。', trigger: 'after_attack', op: 'bonus_vs_leader', value: 1 }] },
+  goto: { leaderAtk: 2, leaderEffects: [{ name: '手当', text: '自分のターン開始時、リーダーを2回復する。', trigger: 'start_turn', op: 'heal_leader', value: 2 }] },
+  okada: { leaderAtk: 3, leaderEffects: [{ name: '号砲', text: '自分のターン開始時、相手リーダーに1ダメージ。', trigger: 'start_turn', op: 'damage_enemy_leader', value: 1 }] },
+};
+
+for (const card of CARDS) {
+  if (card.type !== 'character') continue;
+  const kit = LEADER_KITS[card.id];
+  if (!kit) continue;
+  card.leaderAtk = kit.leaderAtk;
+  card.leaderEffects = kit.leaderEffects;
+}
+
 const BY_ID = new Map(CARDS.map((c) => [c.id, c]));
 
 export function getCard(id) {
@@ -731,6 +774,9 @@ export function effectSummary(card) {
   }
   for (const effect of card.effects || []) {
     parts.push(`${effect.name}：${effect.text}`);
+  }
+  for (const effect of card.leaderEffects || []) {
+    parts.push(`リーダー時・${effect.name}：${effect.text}`);
   }
   if (!parts.length) return card.text || '';
   return parts.join(' ');

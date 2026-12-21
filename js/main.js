@@ -16,12 +16,17 @@ import {
 import {
   UNLOCK_ALL,
   getActiveDeck,
+  getFoeDeck,
   loadActiveDeckId,
   loadCollection,
   loadDecks,
+  loadFoeDeckId,
+  loadPlayerName,
   ownedCount,
   saveActiveDeckId,
   saveDecks,
+  saveFoeDeckId,
+  savePlayerName,
   validateDeck,
 } from './collection.js';
 import {
@@ -39,7 +44,6 @@ import {
 import { nextAiAction } from './ai.js';
 import { isMuted, playSfx, setMuted, unlockSfx } from './sfx.js';
 
-const NAME_KEY = 'tanaka.playerName';
 const REJOIN_KEY = 'tanaka.rejoin';
 
 const $ = (sel) => document.querySelector(sel);
@@ -60,9 +64,6 @@ const app = {
   deckFilter: 'all',
   editingDeck: null,
   aiTimer: null,
-  confirmTimer: null,
-  confirmTick: null,
-  confirmDeadline: 0,
   hotseatReady: true,
 };
 
@@ -97,7 +98,7 @@ function showScreen(id) {
 
 function playerName() {
   const name = ($('#player-name').value || '').trim() || 'プレイヤー';
-  localStorage.setItem(NAME_KEY, name);
+  savePlayerName(name === 'プレイヤー' && !($('#player-name').value || '').trim() ? '' : name);
   app.localName = name;
   return name;
 }
@@ -133,7 +134,7 @@ function cardEl(card, extra = {}) {
     <div class="${effects[0] || keywords ? 'card-effect-text' : 'card-plain'}">${escapeHtml(face)}</div>
     <div class="card-bottom">
       ${card.type === 'character' ? `<span class="stat-atk">${extra.atk ?? card.atk}</span><span class="stat-hp">${extra.hp ?? card.hp}/${extra.maxHp ?? card.hp}</span>` : '<span></span>'}
-      ${card.type === 'character' && extra.role !== 'leader' && extra.showLeaderHp ? `<span>L${card.leaderHp}</span>` : ''}
+      ${card.type === 'character' && extra.role !== 'leader' && extra.showLeaderHp ? `<span>L${card.leaderHp} 攻${card.leaderAtk ?? card.atk}</span>` : ''}
     </div>
     ${extra.equipName ? `<div class="equip-line">装備：${escapeHtml(extra.equipName)}</div>` : ''}
   `;
@@ -169,6 +170,15 @@ function openCardInspect(cardId, extra = {}) {
     rows.push({ name: keywordLabel(kw), text: keywordText(kw) });
   }
   for (const effect of card.effects || []) rows.push(effect);
+  for (const effect of card.leaderEffects || []) {
+    rows.push({ name: `リーダー時・${effect.name}`, text: effect.text });
+  }
+  if (card.type === 'character') {
+    rows.push({
+      name: 'リーダー時の数値',
+      text: `攻撃力${card.leaderAtk ?? card.atk}、体力${card.leaderHp}。`,
+    });
+  }
   if (!rows.length) {
     const p = document.createElement('p');
     p.textContent = card.text || '効果はありません。';
@@ -369,11 +379,13 @@ function renderBattle() {
     const card = getCard(held.cardId);
     const el = cardEl(card);
     el.dataset.uid = held.uid;
-    const playable = canControl() && card && mine.cost >= card.cost && (
+    const affordable = card && mine.cost >= card.cost;
+    const playable = canControl() && affordable && (
       (state.phase === 'main' && state.active === me && card.timing !== 'counter')
       || (state.phase === 'confirm' && canUseCounterNow(state, me) && card.timing === 'counter')
     );
     if (playable) el.classList.add('playable');
+    else if (card && !affordable) el.classList.add('unaffordable');
     if (app.selectedHandUid === held.uid) el.classList.add('selected');
     el.onclick = () => onHandClick(held);
     meHand.append(el);
@@ -410,17 +422,12 @@ function renderCounter(state) {
   const mine = app.viewingSeat;
   const need = state.phase === 'confirm' && state.pending?.responder === mine && canControl();
   overlay.hidden = !need;
-  if (!need) {
-    $('#confirm-timer').textContent = '';
-    return;
-  }
+  if (!need) return;
   const top = state.pending.stack?.at(-1);
   const topCard = top ? getCard(top.cardId) : null;
   $('#counter-text').textContent = topCard
     ? `${state.pending.notice || '相手の行動'}。カウンターできる発言があれば使えます。`
     : (state.pending.notice || '相手の行動を確認してください。');
-  const left = Math.max(0, Math.ceil((app.confirmDeadline - Date.now()) / 1000));
-  $('#confirm-timer').textContent = app.confirmDeadline ? `確認時間 残り${left}秒` : '';
   const box = $('#counter-cards');
   box.replaceChildren();
   if (!canUseCounterNow(state, mine) && !(state.pending.stack || []).length) return;
@@ -429,8 +436,10 @@ function renderCounter(state) {
     const card = getCard(held.cardId);
     if (card?.timing !== 'counter') continue;
     const el = cardEl(card);
-    const usable = canUseCounterNow(state, mine) && state.players[mine].cost >= card.cost;
+    const affordable = state.players[mine].cost >= card.cost;
+    const usable = canUseCounterNow(state, mine) && affordable;
     if (usable) el.classList.add('playable');
+    else if (!affordable) el.classList.add('unaffordable');
     el.onclick = () => {
       if (!usable) {
         toast('今はこのカウンターを使えません');
@@ -602,28 +611,7 @@ function scheduleAi() {
   }, app.game.phase === 'confirm' ? 900 : 450);
 }
 
-function humanMustConfirm() {
-  if (!app.game || app.game.phase !== 'confirm') return false;
-  const responder = app.game.pending?.responder;
-  if (app.mode === 'cpu') return responder === 0;
-  if (app.mode === 'local') return app.hotseatReady;
-  if (app.mode === 'host' || app.mode === 'guest') return responder === app.localSeat;
-  return false;
-}
-
 function scheduleConfirm() {
-  clearTimeout(app.confirmTimer);
-  clearInterval(app.confirmTick);
-  app.confirmDeadline = 0;
-  if (!humanMustConfirm()) return;
-  const ms = (app.game.pending?.stack || []).length ? 8000 : 4500;
-  app.confirmDeadline = Date.now() + ms;
-  app.confirmTick = setInterval(() => {
-    if (app.game?.phase === 'confirm') renderCounter(currentView());
-  }, 250);
-  app.confirmTimer = setTimeout(() => {
-    if (humanMustConfirm()) sendAction({ type: 'pass_confirm' });
-  }, ms);
   renderCounter(currentView());
 }
 
@@ -721,7 +709,7 @@ function fillLeaderSelect() {
   for (const card of characterCards()) {
     const opt = document.createElement('option');
     opt.value = card.id;
-    opt.textContent = card.name;
+    opt.textContent = `${card.name}（攻${card.leaderAtk ?? card.atk}）`;
     sel.append(opt);
   }
   sel.value = app.editingDeck.leaderId;
@@ -804,8 +792,47 @@ function saveEditingDeck() {
   else decks.push(app.editingDeck);
   saveDecks(decks);
   saveActiveDeckId(app.editingDeck.id);
+  fillDeckSelect(decks);
+  fillTitleDeckSelects();
   toast('デッキを保存しました');
   renderDeckEditor();
+}
+
+function fillTitleDeckSelects() {
+  const decks = currentDecks();
+  const fill = (sel, selected) => {
+    sel.replaceChildren();
+    for (const deck of decks) {
+      const opt = document.createElement('option');
+      opt.value = deck.id;
+      opt.textContent = deck.name;
+      sel.append(opt);
+    }
+    if (decks.some((d) => d.id === selected)) sel.value = selected;
+    else if (decks[0]) sel.value = decks[0].id;
+  };
+  fill($('#title-deck'), loadActiveDeckId());
+  fill($('#title-foe-deck'), loadFoeDeckId());
+}
+
+function deleteEditingDeck() {
+  const decks = currentDecks();
+  if (decks.length <= 1) {
+    toast('最後のデッキは削除できません');
+    return;
+  }
+  const next = decks.filter((d) => d.id !== app.editingDeck.id);
+  if (next.length === decks.length) {
+    toast('保存していないデッキです');
+    return;
+  }
+  saveDecks(next);
+  if (loadActiveDeckId() === app.editingDeck.id) saveActiveDeckId(next[0].id);
+  if (loadFoeDeckId() === app.editingDeck.id) saveFoeDeckId(next[0].id);
+  app.editingDeck = structuredClone(next[0]);
+  fillDeckSelect(next);
+  renderDeckEditor();
+  toast('デッキを削除しました');
 }
 
 function requireDeck() {
@@ -1006,15 +1033,29 @@ function handleNetEvent({ from, data }) {
 
 function bind() {
   $('#app-version-label').textContent = `v${APP_VERSION}`;
-  $('#player-name').value = localStorage.getItem(NAME_KEY) || '';
+  $('#player-name').value = loadPlayerName();
+  fillTitleDeckSelects();
+  $('#player-name').addEventListener('input', () => {
+    savePlayerName($('#player-name').value);
+  });
+  $('#title-deck').onchange = () => {
+    saveActiveDeckId($('#title-deck').value);
+  };
+  $('#title-foe-deck').onchange = () => {
+    saveFoeDeckId($('#title-foe-deck').value);
+  };
 
   $('#btn-howto').onclick = () => showScreen('screen-howto');
   $('#btn-howto-back').onclick = () => showScreen('screen-title');
   $('#btn-collection').onclick = () => { renderCollection(); showScreen('screen-collection'); };
   $('#btn-collection-back').onclick = () => showScreen('screen-title');
   $('#btn-deck').onclick = openDeckEditor;
-  $('#btn-deck-back').onclick = () => showScreen('screen-title');
+  $('#btn-deck-back').onclick = () => {
+    fillTitleDeckSelects();
+    showScreen('screen-title');
+  };
   $('#btn-deck-save').onclick = saveEditingDeck;
+  $('#btn-deck-delete').onclick = deleteEditingDeck;
   $('#btn-deck-new').onclick = () => {
     app.editingDeck = {
       id: `deck-${Date.now()}`,
@@ -1031,6 +1072,12 @@ function bind() {
     app.editingDeck = structuredClone(deck);
     renderDeckEditor();
   };
+  $('#deck-name').addEventListener('input', () => {
+    if (!app.editingDeck) return;
+    app.editingDeck.name = $('#deck-name').value;
+    const opt = [...$('#deck-select').options].find((item) => item.value === app.editingDeck.id);
+    if (opt) opt.textContent = app.editingDeck.name || 'デッキ';
+  });
   $('#deck-leader').onchange = () => {
     app.editingDeck.leaderId = $('#deck-leader').value;
     app.editingDeck.cards = app.editingDeck.cards.filter((id) => id !== app.editingDeck.leaderId);
@@ -1040,7 +1087,7 @@ function bind() {
   $('#btn-cpu').onclick = () => {
     const deck = requireDeck();
     if (!deck) return;
-    const foe = currentDecks().find((d) => d.id !== deck.id) || currentDecks()[0];
+    const foe = getFoeDeck();
     startMatch({
       mode: 'cpu',
       players: [
@@ -1052,7 +1099,7 @@ function bind() {
   $('#btn-local').onclick = () => {
     const deck = requireDeck();
     if (!deck) return;
-    const other = currentDecks().find((d) => d.id !== deck.id) || deck;
+    const other = getFoeDeck();
     startMatch({
       mode: 'local',
       players: [
@@ -1117,9 +1164,8 @@ function bind() {
   };
   $('#btn-result-title').onclick = () => {
     clearTimeout(app.aiTimer);
-    clearTimeout(app.confirmTimer);
-    clearInterval(app.confirmTick);
     app.game = null;
+    fillTitleDeckSelects();
     showScreen('screen-title');
   };
   document.addEventListener('pointerdown', () => unlockSfx(), { once: true });

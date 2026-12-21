@@ -88,7 +88,7 @@ test('先行の1ターン目はリーダーで攻撃できない', () => {
 test('リーダーを0以下にすると勝利', () => {
   let state = match();
   state.turn = 2;
-  state.players[1].leader.hp = 2;
+  state.players[1].leader.hp = 1;
   state.players[0].leader.atk = 2;
   const result = applyAction(state, 0, {
     type: 'attack',
@@ -131,7 +131,7 @@ test('装備は破壊されるまで残る', () => {
   const result = applyAction(state, 0, { type: 'play', uid: 'eq1', targetUid: leaderUid });
   assert.equal(result.ok, true);
   assert.equal(result.state.players[0].leader.equip.cardId, 'meishi');
-  assert.equal(result.state.players[0].leader.atk, getCard('tanaka').atk + 1);
+  assert.equal(result.state.players[0].leader.atk, getCard('tanaka').leaderAtk + 1);
 });
 
 test('カウンターで発言を無効にできる', () => {
@@ -153,6 +153,8 @@ test('カウンターで発言を無効にできる', () => {
 
 test('カウンターへの確認中にもカウンターできる', () => {
   let state = match();
+  state.players[1].leaderId = 'tanaka';
+  state.players[1].leader.cardId = 'tanaka';
   state.players[0].cost = 10;
   state.players[1].cost = 10;
   state.players[0].hand = [
@@ -278,6 +280,47 @@ test('潜伏中の人物は攻撃されない', () => {
   const targets = legalAttackTargets(state, 0, state.players[0].leader.uid);
   assert.equal(targets.includes('stealth1'), false);
   assert.equal(targets.includes(state.players[1].leader.uid), true);
+});
+
+test('高コストのリーダー攻撃力は人物時より低い', () => {
+  const shimizu = getCard('shimizu');
+  assert.ok(shimizu.leaderAtk < shimizu.atk);
+  const state = createMatch({
+    players: [
+      { name: '先手', deck: { ...STARTER_DECKS[0], leaderId: 'shimizu', cards: STARTER_DECKS[0].cards.map((id) => (id === 'shimizu' ? 'tanaka' : id)) } },
+      { name: '後手', deck: STARTER_DECKS[1] },
+    ],
+    rng: seqRng(3),
+    firstSeat: 0,
+  });
+  assert.equal(state.players[0].leader.atk, shimizu.leaderAtk);
+});
+
+test('鈴木さんのリーダー時効果で開始コストが増える', () => {
+  const state = createMatch({
+    players: [
+      { name: '先手', deck: { ...STARTER_DECKS[0], leaderId: 'suzuki', cards: STARTER_DECKS[0].cards.map((id) => (id === 'suzuki' ? 'tanaka' : id)) } },
+      { name: '後手', deck: STARTER_DECKS[1] },
+    ],
+    rng: seqRng(3),
+    firstSeat: 0,
+  });
+  assert.equal(state.players[0].maxCost, 1);
+  assert.equal(state.players[0].cost, 2);
+});
+
+test('佐藤さんのリーダーは受けるダメージを1減らす', () => {
+  let state = match();
+  state.turn = 2;
+  state.players[0].leader.atk = 2;
+  const hp = state.players[1].leader.hp;
+  const result = applyAction(state, 0, {
+    type: 'attack',
+    attackerUid: state.players[0].leader.uid,
+    targetUid: state.players[1].leader.uid,
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.state.players[1].leader.hp, hp - 1);
 });
 
 test('使用カードの記録にカードIDが残る', () => {

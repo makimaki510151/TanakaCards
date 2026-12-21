@@ -22,6 +22,14 @@
         名前
         <input id="player-name" maxlength="12" autocomplete="nickname" />
       </label>
+      <label class="field">
+        使用デッキ
+        <select id="title-deck"></select>
+      </label>
+      <label class="field">
+        相手デッキ
+        <select id="title-foe-deck"></select>
+      </label>
       <div class="stack">
         <button class="btn primary" id="btn-cpu">CPUと対戦</button>
         <button class="btn" id="btn-local">同じ画面で対戦</button>
@@ -45,7 +53,7 @@
         <li>最大コストが1増え（上限10）、コストが全回復し、カードを1枚引きます。</li>
         <li>人物の配置、発言、装備、フィールド、攻撃ができます。先行の1ターン目はリーダーで攻撃できません。</li>
         <li>攻撃した側だけがダメージを与えます。相手から殴り返されません。</li>
-        <li>相手の行動のあと、確認の時間があります。発言やカウンターには、そのあいだにカウンターできます。</li>
+        <li>相手の行動のあと、確認の時間があります。確認を押すまで進みません。発言やカウンターには、そのあいだにカウンターできます。</li>
         <li>ターン終了時の効果を処理し、相手の番になります。まだ攻撃できる人物やリーダーがいても、注意だけ出してターンは終わります。</li>
       </ol>
       <h3>盤面</h3>
@@ -57,7 +65,9 @@
       </ul>
       <h3>カード</h3>
       <ul>
-        <li>人物：攻撃力と体力、リーダー時の体力を持ちます。多くは汎用効果か固有効果を持ちます。</li>
+        <li>人物：攻撃力と体力、リーダー時の攻撃力と体力を持ちます。すべての人物に、リーダーにしたときだけ働く特殊効果があります。</li>
+        <li>手札のうち、今のコストで使えるカードは枠が緑、足りないカードは薄く表示されます。</li>
+        <li>名前と構築したデッキは、この端末に保存されます。</li>
         <li>汎用効果：速攻、ブロック、複撃n、先制、貫通、吸収、潜伏、堅牢、再生n、威圧。</li>
         <li>攻撃力や体力が上がる効果には、このターンの間、2ターンの間、永続、装備している間、場にいる間、のいずれかを書いています。</li>
         <li>記録のカード名をクリックすると効果を確認できます。カードを右クリックすると拡大表示します。装備中なら、装備カードの効果も見られます。</li>
@@ -119,6 +129,7 @@
       </div>
       <div class="row-actions">
         <button class="btn" id="btn-deck-new">新規</button>
+        <button class="btn" id="btn-deck-delete">削除</button>
         <button class="btn primary" id="btn-deck-save">保存して使う</button>
         <button class="btn ghost" id="btn-deck-back">戻る</button>
       </div>
@@ -197,7 +208,7 @@
       <div class="panel">
         <h2>確認</h2>
         <p id="counter-text"></p>
-        <p class="hint" id="confirm-timer"></p>
+        <p class="hint">確認を押すまで、この画面は閉じません。</p>
         <div class="card-grid compact" id="counter-cards"></div>
         <div class="row-actions">
           <button class="btn primary" id="btn-pass-counter">確認</button>

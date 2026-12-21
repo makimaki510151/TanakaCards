@@ -102,6 +102,15 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
   color: var(--muted);
 }
 .card.playable { outline: 2px solid var(--ok); }
+.card.unaffordable {
+  opacity: 0.42;
+  filter: grayscale(0.45);
+  background: #e4ddd2;
+}
+.card.unaffordable .card-top span:first-child {
+  color: var(--stamp);
+  font-weight: 700;
+}
 .card.selected { outline: 2px solid var(--stamp); }
 .card.ready { outline: 2px solid var(--foe); }
 .card.targetable { outline: 2px dashed var(--stamp); }
