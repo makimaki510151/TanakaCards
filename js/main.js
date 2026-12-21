@@ -43,6 +43,7 @@ import {
 } from './engine.js';
 import { nextAiAction } from './ai.js';
 import { isMuted, playSfx, setMuted, unlockSfx } from './sfx.js';
+import { playBattleFx } from './fx.js';
 
 const REJOIN_KEY = 'tanaka.rejoin';
 
@@ -65,6 +66,9 @@ const app = {
   editingDeck: null,
   aiTimer: null,
   hotseatReady: true,
+  inspectIds: [],
+  inspectIndex: 0,
+  inspectExtra: {},
 };
 
 function toast(msg) {
@@ -150,7 +154,29 @@ function bindCardInspect(el, cardId, extra = {}) {
   });
 }
 
+function inspectableIds(filter = 'all') {
+  return CARDS.filter((card) => filter === 'all' || card.type === filter).map((card) => card.id);
+}
+
 function openCardInspect(cardId, extra = {}) {
+  const ids = extra.inspectIds?.length ? extra.inspectIds : [cardId];
+  const index = Math.max(0, ids.indexOf(cardId));
+  app.inspectIds = ids;
+  app.inspectIndex = index;
+  app.inspectExtra = extra;
+  renderInspect();
+}
+
+function stepInspect(delta) {
+  if ($('#inspect-overlay').hidden || app.inspectIds.length < 2) return;
+  const next = (app.inspectIndex + delta + app.inspectIds.length) % app.inspectIds.length;
+  app.inspectIndex = next;
+  renderInspect();
+}
+
+function renderInspect() {
+  const cardId = app.inspectIds[app.inspectIndex];
+  const extra = app.inspectExtra || {};
   const card = getCard(cardId);
   if (!card) return;
   const overlay = $('#inspect-overlay');
@@ -226,6 +252,11 @@ function openCardInspect(cardId, extra = {}) {
       box.append(block);
     }
   }
+  const many = app.inspectIds.length > 1;
+  $('#inspect-nav').hidden = !many;
+  $('#inspect-pos').textContent = many ? `${app.inspectIndex + 1} / ${app.inspectIds.length}` : '';
+  $('#btn-inspect-prev').disabled = !many;
+  $('#btn-inspect-next').disabled = !many;
   overlay.hidden = false;
 }
 
@@ -266,7 +297,7 @@ function appendLogText(row, entry) {
     btn.type = 'button';
     btn.className = 'log-card';
     btn.textContent = best.card.name;
-    btn.onclick = () => openCardInspect(best.card.id);
+    btn.onclick = () => openCardInspect(best.card.id, { inspectIds: cards.map((card) => card.id) });
     row.append(btn);
     rest = rest.slice(best.index + best.card.name.length);
   }
@@ -555,6 +586,7 @@ function applyLocalAction(seat, action) {
     return;
   }
   playActionSfx(action, result.state);
+  const prev = app.game;
   app.game = result.state;
   app.selectedHandUid = null;
   app.selectedAttacker = null;
@@ -562,6 +594,7 @@ function applyLocalAction(seat, action) {
   if (app.mode === 'local') maybeHandoff();
   syncHostState();
   renderBattle();
+  playBattleFx(prev, app.game, action);
   scheduleAi();
   scheduleConfirm();
 }
@@ -574,7 +607,9 @@ function playActionSfx(action, state) {
   } else if (action?.type === 'end_turn') playSfx('turn');
   else if (action?.type === 'pass_confirm' || action?.type === 'pass_counter') playSfx('confirm');
   const last = state.log?.[0]?.text || '';
-  if (last.includes('ダメージ') || last.includes('退場')) playSfx('damage');
+  if (last.includes('退場')) playSfx('death');
+  else if (last.includes('ダメージ')) playSfx('damage');
+  else if (last.includes('回復')) playSfx('heal');
 }
 
 function maybeHandoff() {
@@ -667,7 +702,9 @@ function renderCollection() {
   grid.replaceChildren();
   for (const card of CARDS) {
     if (app.collectionFilter !== 'all' && card.type !== app.collectionFilter) continue;
-    const el = cardEl(card, { showLeaderHp: card.type === 'character' });
+    const ids = inspectableIds(app.collectionFilter);
+    const el = cardEl(card, { showLeaderHp: card.type === 'character', inspectIds: ids });
+    el.onclick = () => openCardInspect(card.id, { inspectIds: ids, showLeaderHp: card.type === 'character' });
     const count = document.createElement('div');
     count.className = 'hint';
     count.textContent = `所持 ${ownedCount(collection, card.id)}`;
@@ -734,30 +771,113 @@ function renderDeckEditor() {
 
   const catalog = $('#deck-catalog');
   catalog.replaceChildren();
+  const catalogIds = inspectableIds(app.deckFilter);
   for (const card of CARDS) {
     if (app.deckFilter !== 'all' && card.type !== app.deckFilter) continue;
-    const el = cardEl(card, { showLeaderHp: card.type === 'character' });
+    const el = cardEl(card, { showLeaderHp: card.type === 'character', inspectIds: catalogIds });
     el.onclick = () => addToDeck(card.id);
     catalog.append(el);
   }
 
-  const list = $('#deck-list');
-  list.replaceChildren();
+  renderDeckContents();
+}
+
+function deckEffectTags(card) {
+  const tags = [];
+  for (const kw of card.keywords || []) {
+    if (kw.id === 'first_block') continue;
+    tags.push(keywordLabel(kw));
+  }
+  for (const effect of card.effects || []) tags.push(effect.name);
+  return tags;
+}
+
+function renderDeckContents() {
+  const leader = getCard(app.editingDeck.leaderId);
+  const leaderBox = $('#deck-leader-card');
+  leaderBox.replaceChildren();
+  if (leader) {
+    const ids = [leader.id, ...new Set(app.editingDeck.cards)];
+    const el = cardEl(leader, { showLeaderHp: true, inspectIds: ids });
+    leaderBox.append(el);
+  }
+
   const counts = {};
   for (const id of app.editingDeck.cards) counts[id] = (counts[id] || 0) + 1;
-  for (const [id, n] of Object.entries(counts)) {
-    const li = document.createElement('li');
-    li.innerHTML = `<span>${escapeHtml(getCard(id).name)} ×${n}</span>`;
-    const rm = document.createElement('button');
-    rm.textContent = '外す';
-    rm.onclick = () => {
+  const uniqueIds = Object.keys(counts);
+  const grid = $('#deck-cards');
+  grid.replaceChildren();
+  for (const id of uniqueIds) {
+    const card = getCard(id);
+    const wrap = document.createElement('div');
+    wrap.className = 'deck-card';
+    const el = cardEl(card, {
+      showLeaderHp: card.type === 'character',
+      inspectIds: uniqueIds,
+    });
+    el.title = 'クリックで1枚外す';
+    el.onclick = () => {
       const idx = app.editingDeck.cards.lastIndexOf(id);
       if (idx >= 0) app.editingDeck.cards.splice(idx, 1);
       renderDeckEditor();
     };
-    li.append(rm);
-    list.append(li);
+    const badge = document.createElement('div');
+    badge.className = 'deck-count';
+    badge.textContent = `×${counts[id]}`;
+    wrap.append(el, badge);
+    grid.append(wrap);
   }
+
+  const summary = $('#deck-summary');
+  summary.replaceChildren();
+  const typeCounts = { character: 0, speech: 0, equipment: 0, field: 0 };
+  const curve = Array.from({ length: 10 }, () => 0);
+  const tagCounts = {};
+  for (const id of app.editingDeck.cards) {
+    const card = getCard(id);
+    if (!card) continue;
+    typeCounts[card.type] = (typeCounts[card.type] || 0) + 1;
+    curve[Math.min(9, card.cost || 0)] += 1;
+    for (const tag of deckEffectTags(card)) tagCounts[tag] = (tagCounts[tag] || 0) + 1;
+  }
+  const types = document.createElement('p');
+  types.className = 'hint';
+  types.textContent = `人物${typeCounts.character} 発言${typeCounts.speech} 装備${typeCounts.equipment} フィールド${typeCounts.field}`;
+  summary.append(types);
+
+  const curveEl = document.createElement('div');
+  curveEl.className = 'cost-curve';
+  const max = Math.max(1, ...curve);
+  curve.forEach((n, cost) => {
+    const col = document.createElement('div');
+    col.className = 'cost-curve-col';
+    const bar = document.createElement('span');
+    bar.style.height = `${Math.round((n / max) * 42)}px`;
+    bar.title = `コスト${cost}: ${n}枚`;
+    const label = document.createElement('small');
+    label.textContent = String(cost);
+    col.append(bar, label);
+    curveEl.append(col);
+  });
+  summary.append(curveEl);
+
+  const tags = document.createElement('div');
+  tags.className = 'deck-tags';
+  const ranked = Object.entries(tagCounts).sort((a, b) => b[1] - a[1]).slice(0, 12);
+  if (!ranked.length) {
+    const empty = document.createElement('span');
+    empty.className = 'hint';
+    empty.textContent = '効果のあるカードはまだありません。';
+    tags.append(empty);
+  } else {
+    for (const [name, n] of ranked) {
+      const chip = document.createElement('span');
+      chip.className = 'deck-tag';
+      chip.textContent = `${name} ${n}`;
+      tags.append(chip);
+    }
+  }
+  summary.append(tags);
 }
 
 function addToDeck(cardId) {
@@ -1016,8 +1136,10 @@ function handleNetEvent({ from, data }) {
     return;
   }
   if (data.type === 'state') {
+    const prev = app.game;
     app.game = restoreState(data.state);
     renderBattle();
+    playBattleFx(prev, app.game);
     scheduleConfirm();
     return;
   }
@@ -1173,11 +1295,22 @@ function bind() {
     if (event.target.closest('button')) playSfx('click');
   });
   $('#btn-inspect-close').onclick = closeCardInspect;
+  $('#btn-inspect-prev').onclick = () => stepInspect(-1);
+  $('#btn-inspect-next').onclick = () => stepInspect(1);
   $('#inspect-overlay').addEventListener('click', (event) => {
     if (event.target === $('#inspect-overlay')) closeCardInspect();
   });
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') closeCardInspect();
+    if ($('#inspect-overlay').hidden) return;
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      stepInspect(-1);
+    }
+    if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      stepInspect(1);
+    }
   });
 }
 

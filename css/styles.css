@@ -148,10 +148,110 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
 .equip-line { font-size: 0.75rem; color: var(--muted); }
 
 .deck-toolbar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.6rem; }
-.deck-cols { display: grid; grid-template-columns: 1.4fr 0.8fr; gap: 1rem; }
-.deck-list { margin: 0; padding-left: 1.2rem; max-height: 62vh; overflow: auto; }
-.deck-list li { display: flex; justify-content: space-between; gap: 0.5rem; padding: 0.15rem 0; }
-.deck-list button { border: 0; background: transparent; color: var(--stamp); }
+.deck-cols { display: grid; grid-template-columns: 1.15fr 0.95fr; gap: 1rem; }
+.deck-leader-card { width: 132px; margin-bottom: 0.4rem; }
+.deck-card { position: relative; }
+.deck-count {
+  position: absolute;
+  right: 0.3rem;
+  top: 0.3rem;
+  background: var(--ink);
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 0.05rem 0.35rem;
+}
+.deck-summary { display: grid; gap: 0.45rem; margin: 0.4rem 0 0.7rem; }
+.cost-curve {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 0.2rem;
+  align-items: end;
+  min-height: 58px;
+}
+.cost-curve-col { display: grid; justify-items: center; gap: 0.15rem; }
+.cost-curve-col span {
+  display: block;
+  width: 100%;
+  min-height: 2px;
+  background: var(--foe);
+}
+.cost-curve-col small { color: var(--muted); font-size: 0.7rem; }
+.deck-tags { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.deck-tag {
+  border: 1px solid var(--line-strong);
+  background: #fff;
+  padding: 0.1rem 0.4rem;
+  font-size: 0.78rem;
+}
+.inspect-nav {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.fx-float {
+  position: fixed;
+  z-index: 40;
+  transform: translate(-50%, -50%);
+  font-weight: 700;
+  font-size: 1.35rem;
+  pointer-events: none;
+  animation: fx-rise 0.85s ease-out forwards;
+  text-shadow: 0 1px 0 #fff;
+}
+.fx-float.damage { color: var(--stamp); }
+.fx-float.heal { color: var(--ok); }
+.fx-float.death { color: var(--ink); font-size: 1rem; }
+.fx-slash {
+  position: fixed;
+  z-index: 39;
+  width: 78px;
+  height: 8px;
+  margin-left: -39px;
+  margin-top: -4px;
+  background: linear-gradient(90deg, transparent, #fff, var(--stamp), transparent);
+  transform: rotate(-28deg);
+  pointer-events: none;
+  animation: fx-slash 0.38s ease-out forwards;
+}
+.card.fx-lunge { animation: fx-lunge 0.38s ease-out; }
+.card.fx-hit { animation: fx-hit 0.38s ease-out; }
+.card.fx-heal { outline: 2px solid var(--ok); }
+.battle.fx-shake { animation: fx-shake 0.3s ease-out; }
+.battle.fx-play { animation: fx-play 0.28s ease-out; }
+@keyframes fx-rise {
+  from { opacity: 1; transform: translate(-50%, -40%); }
+  to { opacity: 0; transform: translate(-50%, -120%); }
+}
+@keyframes fx-slash {
+  from { opacity: 0; transform: rotate(-28deg) scaleX(0.3); }
+  40% { opacity: 1; }
+  to { opacity: 0; transform: rotate(-28deg) scaleX(1.15); }
+}
+@keyframes fx-lunge {
+  0% { transform: translateY(0); }
+  40% { transform: translateY(-10px) scale(1.04); }
+  100% { transform: translateY(0); }
+}
+@keyframes fx-hit {
+  0%, 100% { transform: translateX(0); filter: none; }
+  30% { transform: translateX(5px); filter: brightness(1.25); }
+  60% { transform: translateX(-4px); }
+}
+@keyframes fx-shake {
+  0%, 100% { transform: translateX(0); }
+  30% { transform: translateX(-4px); }
+  60% { transform: translateX(4px); }
+}
+@keyframes fx-play {
+  from { filter: brightness(1.08); }
+  to { filter: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fx-float, .fx-slash, .card.fx-lunge, .card.fx-hit, .battle.fx-shake, .battle.fx-play {
+    animation: none;
+  }
+}
 
 .lobby-players { list-style: none; padding: 0; margin: 0.8rem 0; }
 .lobby-players li { border-bottom: 1px solid var(--line); padding: 0.4rem 0; }
@@ -350,6 +450,8 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
 
 @media (max-width: 800px) {
   .deck-toolbar, .deck-cols { grid-template-columns: 1fr; }
+  .deck-cols { display: flex; flex-direction: column; }
+  .deck-cols > div:last-child { order: -1; }
   #screen-battle.active { height: auto; overflow: visible; }
   .battle-shell { grid-template-columns: 1fr; height: auto; }
   .log-panel { max-height: 180px; }

@@ -52,8 +52,8 @@ test('初期デッキは合法', () => {
 test('開始時にリーダーが置かれ、先手はコスト1でドローする', () => {
   const state = match();
   assert.equal(state.players[0].leader.cardId, 'tanaka');
-  assert.equal(state.players[0].leader.hp, 30);
-  assert.equal(state.players[1].leader.hp, 30);
+  assert.equal(state.players[0].leader.hp, getCard('tanaka').leaderHp);
+  assert.equal(state.players[1].leader.hp, getCard('sato').leaderHp);
   assert.equal(state.players[0].maxCost, 1);
   assert.equal(state.players[0].cost, 1);
   assert.equal(state.players[0].hand.length, 4);
@@ -155,6 +155,8 @@ test('カウンターへの確認中にもカウンターできる', () => {
   let state = match();
   state.players[1].leaderId = 'tanaka';
   state.players[1].leader.cardId = 'tanaka';
+  state.players[1].leader.hp = getCard('tanaka').leaderHp;
+  state.players[1].leader.maxHp = getCard('tanaka').leaderHp;
   state.players[0].cost = 10;
   state.players[1].cost = 10;
   state.players[0].hand = [
@@ -244,7 +246,7 @@ test('速攻は出したターンに攻撃できる', () => {
 test('複撃2は同じターンに2回攻撃できる', () => {
   let state = match();
   state.players[0].board = [boardUnit('atk1', 'takahashi')];
-  state.players[1].leader.hp = 30;
+  state.players[1].leader.hp = getCard('sato').leaderHp;
   const first = applyAction(state, 0, {
     type: 'attack',
     attackerUid: 'atk1',
@@ -321,6 +323,15 @@ test('佐藤さんのリーダーは受けるダメージを1減らす', () => {
   });
   assert.equal(result.ok, true);
   assert.equal(result.state.players[1].leader.hp, hp - 1);
+});
+
+test('先制で攻撃された人物はそのターン攻撃できない', () => {
+  let state = match();
+  state.players[0].board = [boardUnit('atk1', 'hashimoto')];
+  state.players[1].board = [boardUnit('def1', 'watanabe')];
+  state = settle(applyAction(state, 0, { type: 'attack', attackerUid: 'atk1', targetUid: 'def1' }).state);
+  assert.equal(canUnitAttack(state, 1, 'def1'), false);
+  assert.ok(state.players[1].board[0].hp > 0);
 });
 
 test('使用カードの記録にカードIDが残る', () => {

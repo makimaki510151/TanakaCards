@@ -42,8 +42,13 @@ const PATTERNS = {
     tone({ freq: 420, dur: 0.08, type: 'triangle', gain: 0.04 });
     setTimeout(() => tone({ freq: 640, dur: 0.09, type: 'triangle', gain: 0.035 }), 50);
   },
-  attack: () => tone({ freq: 180, dur: 0.12, type: 'sawtooth', gain: 0.045, slide: -80 }),
+  attack: () => {
+    tone({ freq: 240, dur: 0.08, type: 'sawtooth', gain: 0.04, slide: -90 });
+    setTimeout(() => tone({ freq: 120, dur: 0.14, type: 'square', gain: 0.05, slide: -40 }), 70);
+  },
   damage: () => tone({ freq: 140, dur: 0.16, type: 'square', gain: 0.04, slide: -60 }),
+  heal: () => tone({ freq: 520, dur: 0.12, type: 'sine', gain: 0.035, slide: 80 }),
+  death: () => tone({ freq: 200, dur: 0.18, type: 'triangle', gain: 0.04, slide: -120 }),
   turn: () => tone({ freq: 520, dur: 0.14, type: 'sine', gain: 0.035 }),
   counter: () => {
     tone({ freq: 760, dur: 0.07, type: 'square', gain: 0.035 });

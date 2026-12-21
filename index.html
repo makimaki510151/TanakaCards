@@ -45,7 +45,7 @@
   <section id="screen-howto" class="screen">
     <div class="panel wide">
       <h2>遊び方</h2>
-      <p>相手リーダーの体力を0以下にしたら勝ちです。リーダーの初期体力は30です。</p>
+      <p>相手リーダーの体力を0以下にしたら勝ちです。リーダーの体力は人物ごとに20〜40です。</p>
       <h3>デッキ</h3>
       <p>リーダー1枚と、メインデッキ30〜40枚。同じカードは3枚まで。リーダーと同じカードはメインに入れません。</p>
       <h3>ターン</h3>
@@ -71,6 +71,8 @@
         <li>汎用効果：速攻、ブロック、複撃n、先制、貫通、吸収、潜伏、堅牢、再生n、威圧。</li>
         <li>攻撃力や体力が上がる効果には、このターンの間、2ターンの間、永続、装備している間、場にいる間、のいずれかを書いています。</li>
         <li>記録のカード名をクリックすると効果を確認できます。カードを右クリックすると拡大表示します。装備中なら、装備カードの効果も見られます。</li>
+        <li>カード一覧では、カードをクリックしても拡大できます。拡大中は左右のボタンか矢印キーで前後のカードへ進めます。</li>
+        <li>デッキ構築では、入れたカードをカードのまま表示します。枚数、コストの分布、効果の種類も一緒に見られます。</li>
         <li>発言：効果だけが書かれています。自分のターン用と、相手の発言へのカウンターがあります。</li>
         <li>装備：対象を強化します。</li>
         <li>フィールド：自分と相手で共有します。</li>
@@ -123,8 +125,12 @@
           <div class="card-grid compact" id="deck-catalog"></div>
         </div>
         <div>
+          <h3>リーダー</h3>
+          <div id="deck-leader-card" class="deck-leader-card"></div>
           <h3>メインデッキ <span id="deck-count">0</span>枚</h3>
-          <ol class="deck-list" id="deck-list"></ol>
+          <p class="hint">カードをクリックすると1枚外れます。右クリックで拡大します。</p>
+          <div id="deck-summary" class="deck-summary"></div>
+          <div class="card-grid compact" id="deck-cards"></div>
         </div>
       </div>
       <div class="row-actions">
@@ -240,6 +246,11 @@
       <div class="inspect-copy">
         <h2 id="inspect-title">カード</h2>
         <div id="inspect-effects"></div>
+        <div class="inspect-nav" id="inspect-nav" hidden>
+          <button class="btn" id="btn-inspect-prev">前のカード</button>
+          <span id="inspect-pos"></span>
+          <button class="btn" id="btn-inspect-next">次のカード</button>
+        </div>
         <button class="btn" id="btn-inspect-close">閉じる</button>
       </div>
     </div>

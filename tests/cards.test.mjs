@@ -29,6 +29,17 @@ test('高コスト人物は特殊効果を持つ', () => {
   }
 });
 
+test('リーダー体力は20から40の範囲', () => {
+  for (const card of characterCards()) {
+    assert.ok(card.leaderHp >= 20 && card.leaderHp <= 40, `${card.name}:${card.leaderHp}`);
+  }
+});
+
+test('先制の説明は攻撃後の効果を書く', () => {
+  assert.match(KEYWORDS.first.text, /このターン攻撃できない/);
+  assert.equal(KEYWORDS.first.text.includes('相手からダメージを受けない'), false);
+});
+
 test('すべての人物にリーダー時効果がある', () => {
   for (const card of characterCards()) {
     assert.ok((card.leaderEffects || []).length > 0, card.name);
