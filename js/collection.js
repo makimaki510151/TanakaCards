@@ -23,6 +23,8 @@ export const PACKS = [
 const STORAGE_KEY = 'tanaka.collection.v1';
 const DECK_KEY = 'tanaka.decks.v1';
 const ACTIVE_DECK_KEY = 'tanaka.activeDeck.v1';
+const FOE_DECK_KEY = 'tanaka.foeDeck.v1';
+const NAME_KEY = 'tanaka.playerName';
 
 function memoryStore() {
   const map = new Map();
@@ -32,11 +34,14 @@ function memoryStore() {
   };
 }
 
+let fallbackStore = null;
+
 function store() {
   try {
     if (typeof localStorage !== 'undefined') return localStorage;
   } catch (_) { /* ignore */ }
-  return memoryStore();
+  if (!fallbackStore) fallbackStore = memoryStore();
+  return fallbackStore;
 }
 
 function emptyOwned() {
@@ -197,6 +202,28 @@ export function getActiveDeck() {
   const decks = loadDecks();
   const id = loadActiveDeckId();
   return decks.find((d) => d.id === id) || decks[0];
+}
+
+export function loadFoeDeckId() {
+  return store().getItem(FOE_DECK_KEY) || STARTER_DECKS[1]?.id || STARTER_DECKS[0].id;
+}
+
+export function saveFoeDeckId(id) {
+  store().setItem(FOE_DECK_KEY, id);
+}
+
+export function getFoeDeck() {
+  const decks = loadDecks();
+  const id = loadFoeDeckId();
+  return decks.find((d) => d.id === id) || decks.find((d) => d.id !== loadActiveDeckId()) || decks[0];
+}
+
+export function loadPlayerName() {
+  return store().getItem(NAME_KEY) || '';
+}
+
+export function savePlayerName(name) {
+  store().setItem(NAME_KEY, String(name || '').trim());
 }
 
 /**

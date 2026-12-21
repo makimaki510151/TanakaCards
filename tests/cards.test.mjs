@@ -29,6 +29,14 @@ test('高コスト人物は特殊効果を持つ', () => {
   }
 });
 
+test('すべての人物にリーダー時効果がある', () => {
+  for (const card of characterCards()) {
+    assert.ok((card.leaderEffects || []).length > 0, card.name);
+    assert.ok(card.leaderAtk >= 1, card.name);
+    if (card.cost >= 6) assert.ok(card.leaderAtk < card.atk, card.name);
+  }
+});
+
 test('傘の内部キーワード名は表示しない', () => {
   assert.equal(keywordSummary(getCard('kasa')), '');
   assert.equal(effectSummary(getCard('kasa')).includes('first_block'), false);
