@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>戦え！田中さん！</title>
+  <meta name="description" content="人物・発言・装備・フィールドで戦う、ビルド不要のカード対戦" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23efe8dc'/%3E%3Crect x='2' y='2' width='12' height='12' fill='none' stroke='%231f1c18'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <section id="screen-title" class="screen active">
+    <div class="title-wrap">
+      <p class="eyebrow">カード対戦</p>
+      <h1>戦え！田中さん！</h1>
+      <p class="lead">リーダーの体力を0にした側の勝ち。コストは毎ターン増えて、上限は10。</p>
+      <p class="version" id="app-version-label">v—</p>
+      <label class="field">
+        名前
+        <input id="player-name" maxlength="12" autocomplete="nickname" />
+      </label>
+      <div class="stack">
+        <button class="btn primary" id="btn-cpu">CPUと対戦</button>
+        <button class="btn" id="btn-local">同じ画面で対戦</button>
+        <button class="btn" id="btn-host">部屋を作る</button>
+        <button class="btn" id="btn-join">部屋に入る</button>
+        <button class="btn ghost" id="btn-deck">デッキ</button>
+        <button class="btn ghost" id="btn-collection">カード一覧</button>
+        <button class="btn ghost" id="btn-howto">遊び方</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="screen-howto" class="screen">
+    <div class="panel wide">
+      <h2>遊び方</h2>
+      <p>相手リーダーの体力を0以下にしたら勝ちです。リーダーの初期体力は30です。</p>
+      <h3>デッキ</h3>
+      <p>リーダー1枚と、メインデッキ30〜40枚。同じカードは3枚まで。リーダーと同じカードはメインに入れません。</p>
+      <h3>ターン</h3>
+      <ol>
+        <li>最大コストが1増え（上限10）、コストが全回復し、カードを1枚引きます。</li>
+        <li>人物の配置、発言、装備、フィールド、攻撃ができます。</li>
+        <li>ターン終了時の効果を処理し、相手の番になります。</li>
+      </ol>
+      <h3>盤面</h3>
+      <ul>
+        <li>リーダーは開始時からいます。</li>
+        <li>人物は各最大5体。出したターンは基本攻撃できません。</li>
+        <li>リーダーと各人物に装備は原則1つ。壊されるまで残ります。</li>
+        <li>フィールドは全体で1枚。後から出したカードで上書きされます。</li>
+      </ul>
+      <h3>カード</h3>
+      <ul>
+        <li>人物：攻撃力と体力、リーダー時の体力を持ちます。効果があるカードもあります。</li>
+        <li>発言：効果だけが書かれています。自分のターン用と、相手の発言へのカウンターがあります。</li>
+        <li>装備：対象を強化します。</li>
+        <li>フィールド：自分と相手で共有します。</li>
+      </ul>
+      <h3>オンライン</h3>
+      <p>部屋を作った側がホストです。部屋コードを相手に伝え、同じバージョンで入室します。操作はホストが判定し、盤面を送ります。</p>
+      <h3>所持</h3>
+      <p>いまはどのカードも自由に使えます。あとからパック開封とトレードへ切り替えられるよう、所持の仕組みだけ先に入れてあります。</p>
+      <div class="row-actions">
+        <button class="btn primary" id="btn-howto-back">戻る</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="screen-collection" class="screen">
+    <div class="panel wide">
+      <div class="panel-head">
+        <h2>カード一覧</h2>
+        <p class="hint" id="collection-note"></p>
+      </div>
+      <div class="filters" id="collection-filters"></div>
+      <div class="card-grid" id="collection-grid"></div>
+      <div class="row-actions">
+        <button class="btn primary" id="btn-collection-back">戻る</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="screen-deck" class="screen">
+    <div class="panel wide deck-layout">
+      <div class="panel-head">
+        <h2>デッキ</h2>
+        <p class="hint" id="deck-status"></p>
+      </div>
+      <div class="deck-toolbar">
+        <label class="field">保存デッキ
+          <select id="deck-select"></select>
+        </label>
+        <label class="field">デッキ名
+          <input id="deck-name" maxlength="20" />
+        </label>
+        <label class="field">リーダー
+          <select id="deck-leader"></select>
+        </label>
+      </div>
+      <div class="deck-cols">
+        <div>
+          <h3>カード一覧</h3>
+          <div class="filters" id="deck-filters"></div>
+          <div class="card-grid compact" id="deck-catalog"></div>
+        </div>
+        <div>
+          <h3>メインデッキ <span id="deck-count">0</span>枚</h3>
+          <ol class="deck-list" id="deck-list"></ol>
+        </div>
+      </div>
+      <div class="row-actions">
+        <button class="btn" id="btn-deck-new">新規</button>
+        <button class="btn primary" id="btn-deck-save">保存して使う</button>
+        <button class="btn ghost" id="btn-deck-back">戻る</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="screen-lobby" class="screen">
+    <div class="panel">
+      <h2 id="lobby-title">部屋</h2>
+      <p class="room-code">部屋コード <strong id="lobby-code">------</strong></p>
+      <label class="field" id="join-code-field" hidden>
+        部屋コード
+        <input id="join-code" maxlength="6" placeholder="AB12CD" />
+      </label>
+      <ul class="lobby-players" id="lobby-players"></ul>
+      <p class="hint" id="lobby-status">未接続</p>
+      <div class="row-actions">
+        <button class="btn primary" id="btn-lobby-connect">接続</button>
+        <button class="btn primary" id="btn-lobby-start" hidden>対戦開始</button>
+        <button class="btn" id="btn-lobby-reconnect" hidden>再接続</button>
+        <button class="btn ghost" id="btn-lobby-back">戻る</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="screen-battle" class="screen">
+    <div class="battle">
+      <header class="battle-top">
+        <div>
+          <strong id="foe-name">相手</strong>
+          <span id="foe-meta"></span>
+        </div>
+        <div class="battle-tools">
+          <span id="turn-label"></span>
+          <button class="btn small" id="btn-concede">投了</button>
+        </div>
+      </header>
+
+      <div class="hand foe-hand" id="foe-hand"></div>
+
+      <div class="lane foe">
+        <div class="slot leader-slot" id="foe-leader"></div>
+        <div class="row units" id="foe-units"></div>
+      </div>
+
+      <div class="field-lane" id="field-slot"></div>
+
+      <div class="lane me">
+        <div class="row units" id="me-units"></div>
+        <div class="slot leader-slot" id="me-leader"></div>
+      </div>
+
+      <div class="hand me-hand" id="me-hand"></div>
+
+      <footer class="battle-bottom">
+        <div>
+          <strong id="me-name">自分</strong>
+          <span id="me-meta"></span>
+        </div>
+        <div class="battle-tools">
+          <button class="btn" id="btn-cancel" hidden>選択をやめる</button>
+          <button class="btn primary" id="btn-end-turn">ターン終了</button>
+        </div>
+      </footer>
+      <aside class="log" id="battle-log"></aside>
+    </div>
+    <div class="overlay" id="counter-overlay" hidden>
+      <div class="panel">
+        <h2>カウンター</h2>
+        <p id="counter-text"></p>
+        <div class="card-grid compact" id="counter-cards"></div>
+        <div class="row-actions">
+          <button class="btn" id="btn-pass-counter">見送る</button>
+        </div>
+      </div>
+    </div>
+    <div class="overlay" id="handoff-overlay" hidden>
+      <div class="panel">
+        <h2>交代</h2>
+        <p id="handoff-text">次の人に画面を渡してください。</p>
+        <button class="btn primary" id="btn-handoff">準備できた</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="screen-result" class="screen">
+    <div class="panel">
+      <h2 id="result-title">結果</h2>
+      <p id="result-text"></p>
+      <div class="row-actions">
+        <button class="btn primary" id="btn-result-title">タイトルへ</button>
+      </div>
+    </div>
+  </section>
+
+  <div class="toast" id="toast" hidden></div>
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
