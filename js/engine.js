@@ -238,9 +238,78 @@ function maxAttacks(unit, kind) {
 function canAttackNow(state, seat, unit, kind) {
   if (computedAtk(state, seat, unit, kind) <= 0) return false;
   if ((unit.attacksUsed || 0) >= maxAttacks(unit, kind)) return false;
-  if (kind === 'leader') return true;
+  if (kind === 'leader') {
+    if (state.turn === 1 && seat === state.firstSeat) return false;
+    return true;
+  }
   if (unit.sick && !unitHasKeyword(unit, 'rush')) return false;
   return true;
+}
+
+function openConfirm(state, actor, payload) {
+  if (state.phase === 'over') return;
+  state.phase = 'confirm';
+  state.pending = {
+    type: 'confirm',
+    actor,
+    responder: opponentOf(actor),
+    notice: payload.notice || '',
+    cards: payload.cards || [],
+    stack: payload.stack || [],
+  };
+}
+
+function canRespondWithCounter(state, seat) {
+  const top = state.pending?.stack?.at(-1);
+  if (!top) return false;
+  const p = state.players[seat];
+  return p.hand.some((held) => {
+    const card = getCard(held.cardId);
+    return card?.type === 'speech' && card.timing === 'counter' && p.cost >= card.cost;
+  });
+}
+
+function applyCounterEffects(state, seat, card) {
+  for (const ef of card.effects || []) {
+    if (ef.op === 'counter_cancel_draw') drawCards(state, seat, 1);
+    if (ef.op === 'counter_cancel_damage') {
+      dealDamage(state, { unit: state.players[opponentOf(seat)].leader, kind: 'leader' }, ef.value || 0);
+    }
+    if (ef.op === 'counter_cancel_heal') healLeader(state, seat, ef.value || 0);
+  }
+}
+
+function resolveStackTop(state) {
+  const stack = state.pending?.stack || [];
+  const top = stack.pop();
+  if (!top) return;
+  if (top.kind === 'speech') {
+    resolveSpeech(state, top.seat, getCard(top.cardId), top.targetUid);
+    return;
+  }
+  applyCounterEffects(state, top.seat, getCard(top.cardId));
+  const cancelled = stack.pop();
+  if (cancelled) {
+    log(state, `「${getCard(cancelled.cardId).name}」は無効になった`, [cancelled.cardId]);
+  }
+  if (stack.length) resolveStackTop(state);
+  else afterChange(state);
+}
+
+function finishConfirm(state) {
+  const pending = state.pending;
+  state.pending = null;
+  if (pending?.stack?.length) {
+    state.pending = pending;
+    resolveStackTop(state);
+    state.pending = null;
+  }
+  if (state.phase === 'over') return;
+  if (pending?.resume === 'end_turn') {
+    startTurn(state, opponentOf(pending.actor));
+    return;
+  }
+  state.phase = 'main';
 }
 
 function isStealthed(unit) {
@@ -425,27 +494,6 @@ function resolveSpeech(state, seat, card, targetUid) {
   afterChange(state);
 }
 
-function openCounterWindow(state, seat, speech) {
-  const defender = opponentOf(seat);
-  const foe = state.players[defender];
-  const canCounter = foe.hand.some((h) => {
-    const c = getCard(h.cardId);
-    return c?.type === 'speech' && c.timing === 'counter' && foe.cost >= c.cost;
-  });
-  if (!canCounter) {
-    resolveSpeech(state, seat, getCard(speech.cardId), speech.targetUid);
-    return;
-  }
-  state.phase = 'counter';
-  state.pending = {
-    type: 'counter',
-    actor: seat,
-    defender,
-    speech,
-  };
-  log(state, `${foe.name}はカウンターできる`);
-}
-
 function playFromHand(state, seat, uid, targetUid) {
   const p = state.players[seat];
   const index = p.hand.findIndex((h) => h.uid === uid);
@@ -454,8 +502,9 @@ function playFromHand(state, seat, uid, targetUid) {
   const card = getCard(held.cardId);
   if (!card) return { ok: false, error: '不明なカードです' };
 
-  if (state.phase === 'counter') {
-    if (state.pending?.defender !== seat) return { ok: false, error: '今はカウンター側の操作です' };
+  if (state.phase === 'confirm') {
+    if (state.pending?.responder !== seat) return { ok: false, error: '今は確認側の操作です' };
+    if (!state.pending.stack?.length) return { ok: false, error: '今はカードを使えません' };
     if (card.type !== 'speech' || card.timing !== 'counter') {
       return { ok: false, error: 'カウンターの発言だけ使えます' };
     }
@@ -464,20 +513,12 @@ function playFromHand(state, seat, uid, targetUid) {
     p.hand.splice(index, 1);
     p.grave.push(card.id);
     log(state, `${p.name}が「${card.name}」で返した`, [card.id]);
-    const original = state.pending.speech;
-    const actor = state.pending.actor;
-    state.pending = null;
-    state.phase = 'main';
-    for (const ef of card.effects || []) {
-      if (ef.op === 'counter_cancel_draw') drawCards(state, seat, 1);
-      if (ef.op === 'counter_cancel_damage') {
-        dealDamage(state, { unit: state.players[actor].leader, kind: 'leader' }, ef.value || 0);
-      }
-      if (ef.op === 'counter_cancel_heal') healLeader(state, seat, ef.value || 0);
-    }
-    const origCard = getCard(original.cardId);
-    log(state, `「${origCard.name}」は無効になった`, [origCard.id]);
-    afterChange(state);
+    const stack = [...state.pending.stack, { seat, cardId: card.id, kind: 'counter' }];
+    openConfirm(state, seat, {
+      notice: `${p.name}が「${card.name}」で返した`,
+      cards: [card.id],
+      stack,
+    });
     return { ok: true };
   }
 
@@ -526,6 +567,7 @@ function playFromHand(state, seat, uid, targetUid) {
     syncHpCaps(state);
     applyOps(state, seat, card, targetUid);
     afterChange(state);
+    openConfirm(state, seat, { notice: `${p.name}が${card.name}を出した`, cards: [card.id] });
     return { ok: true };
   }
 
@@ -540,6 +582,10 @@ function playFromHand(state, seat, uid, targetUid) {
     if (hasCardKeyword(card, 'rush') && info.kind === 'unit') info.unit.sick = false;
     log(state, `${getCard(info.unit.cardId).name}に${card.name}を装備した`, [info.unit.cardId, card.id]);
     afterChange(state);
+    openConfirm(state, seat, {
+      notice: `${getCard(info.unit.cardId).name}に${card.name}を装備した`,
+      cards: [info.unit.cardId, card.id],
+    });
     return { ok: true };
   }
 
@@ -550,12 +596,18 @@ function playFromHand(state, seat, uid, targetUid) {
     state.field = { cardId: card.id, owner: seat };
     log(state, `${p.name}がフィールド「${card.name}」を出した`, [card.id]);
     afterChange(state);
+    openConfirm(state, seat, { notice: `${p.name}がフィールド「${card.name}」を出した`, cards: [card.id] });
     return { ok: true };
   }
 
   if (card.type === 'speech') {
     p.grave.push(card.id);
-    openCounterWindow(state, seat, { uid: held.uid, cardId: card.id, targetUid: targetUid || null });
+    log(state, `${p.name}が「${card.name}」を使おうとした`, [card.id]);
+    openConfirm(state, seat, {
+      notice: `${p.name}が「${card.name}」を使おうとした`,
+      cards: [card.id],
+      stack: [{ seat, cardId: card.id, targetUid: targetUid || null, kind: 'speech' }],
+    });
     return { ok: true };
   }
 
@@ -618,35 +670,17 @@ function attack(state, seat, attackerUid, targetUid) {
     [attacker.unit.cardId, target.unit.cardId],
   );
 
-  const attackerFirst = attacker.kind === 'unit' && unitHasKeyword(attacker.unit, 'first');
-  const targetFirst = target.kind === 'unit' && unitHasKeyword(target.unit, 'first');
-
-  if (attackerFirst && !targetFirst) {
-    strike(state, attacker, target);
-    afterChange(state);
-    const stillTarget = findUnit(state, targetUid);
-    const stillAttacker = findUnit(state, attackerUid);
-    if (stillTarget && stillAttacker && stillTarget.unit.hp > 0 && stillAttacker.unit.hp > 0) {
-      strike(state, stillTarget, stillAttacker);
-    }
-  } else if (targetFirst && !attackerFirst) {
-    strike(state, target, attacker);
-    afterChange(state);
-    const stillTarget = findUnit(state, targetUid);
-    const stillAttacker = findUnit(state, attackerUid);
-    if (stillTarget && stillAttacker && stillTarget.unit.hp > 0 && stillAttacker.unit.hp > 0) {
-      strike(state, stillAttacker, stillTarget);
-    }
-  } else {
-    strike(state, attacker, target);
-    strike(state, target, attacker);
-  }
+  strike(state, attacker, target);
   afterChange(state);
+  openConfirm(state, seat, {
+    notice: `${getCard(attacker.unit.cardId).name}が${getCard(target.unit.cardId).name}を攻撃`,
+    cards: [attacker.unit.cardId, target.unit.cardId],
+  });
   return { ok: true };
 }
 
 function endTurn(state, seat) {
-  if (state.phase === 'counter') return { ok: false, error: 'カウンターの処理中です' };
+  if (state.phase === 'confirm') return { ok: false, error: '確認の処理中です' };
   if (state.phase !== 'main' || state.active !== seat) {
     return { ok: false, error: 'ターンを終了できません' };
   }
@@ -676,7 +710,9 @@ function endTurn(state, seat) {
   expireTempBuffs(state);
   afterChange(state);
   if (state.phase === 'over') return { ok: true };
-  startTurn(state, opponentOf(seat));
+  log(state, `${p.name}がターンを終了した`);
+  openConfirm(state, seat, { notice: `${p.name}がターンを終了した` });
+  if (state.pending) state.pending.resume = 'end_turn';
   return { ok: true };
 }
 
@@ -688,6 +724,7 @@ export function createMatch({
   resetUid(1);
   const state = {
     turn: 0,
+    firstSeat,
     active: firstSeat,
     phase: 'main',
     winner: null,
@@ -714,15 +751,11 @@ export function applyAction(state, seat, action) {
   if (action?.type === 'play') result = playFromHand(next, seat, action.uid, action.targetUid || null);
   else if (action?.type === 'attack') result = attack(next, seat, action.attackerUid, action.targetUid);
   else if (action?.type === 'end_turn') result = endTurn(next, seat);
-  else if (action?.type === 'pass_counter') {
-    if (next.phase !== 'counter' || next.pending?.defender !== seat) {
+  else if (action?.type === 'pass_confirm' || action?.type === 'pass_counter') {
+    if (next.phase !== 'confirm' || next.pending?.responder !== seat) {
       result = { ok: false, error: '見送れません' };
     } else {
-      const speech = next.pending.speech;
-      const actor = next.pending.actor;
-      next.pending = null;
-      next.phase = 'main';
-      resolveSpeech(next, actor, getCard(speech.cardId), speech.targetUid);
+      finishConfirm(next);
       result = { ok: true };
     }
   } else if (action?.type === 'concede') {
@@ -773,6 +806,9 @@ export function canUnitAttack(state, seat, uid) {
 export function attackBlockReason(state, seat, uid) {
   const info = findUnit(state, uid);
   if (!info || info.seat !== seat) return '攻撃できません';
+  if (info.kind === 'leader' && state.turn === 1 && seat === state.firstSeat) {
+    return '先行の1ターン目はリーダーで攻撃できません';
+  }
   if (info.kind === 'unit' && info.unit.sick && !canAttackNow(state, seat, info.unit, info.kind)) {
     return '出したターンは攻撃できません';
   }
@@ -792,6 +828,19 @@ export function legalAttackTargets(state, seat, attackerUid) {
   const blocked = foe.board.some((unit) => unitHasKeyword(unit, 'block'));
   if (blocked) return units.map((unit) => unit.uid);
   return [foe.leader.uid, ...units.map((unit) => unit.uid)];
+}
+
+export function confirmResponder(state) {
+  return state?.phase === 'confirm' ? state.pending?.responder : null;
+}
+
+export function canUseCounterNow(state, seat) {
+  return state?.phase === 'confirm' && state.pending?.responder === seat && canRespondWithCounter(state, seat);
+}
+
+export function unusedAttackers(state, seat) {
+  const p = state.players[seat];
+  return [p.leader, ...p.board].filter((unit) => canUnitAttack(state, seat, unit.uid));
 }
 
 export function publicUnit(state, seat, unit, kind) {

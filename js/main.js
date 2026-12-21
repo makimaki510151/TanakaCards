@@ -28,13 +28,16 @@ import {
   applyAction,
   attackBlockReason,
   canUnitAttack,
+  canUseCounterNow,
   createMatch,
   legalAttackTargets,
   listLegalTargets,
   restoreState,
+  unusedAttackers,
   viewForSeat,
 } from './engine.js';
 import { nextAiAction } from './ai.js';
+import { isMuted, playSfx, setMuted, unlockSfx } from './sfx.js';
 
 const NAME_KEY = 'tanaka.playerName';
 const REJOIN_KEY = 'tanaka.rejoin';
@@ -57,6 +60,9 @@ const app = {
   deckFilter: 'all',
   editingDeck: null,
   aiTimer: null,
+  confirmTimer: null,
+  confirmTick: null,
+  confirmDeadline: 0,
   hotseatReady: true,
 };
 
@@ -66,6 +72,23 @@ function toast(msg) {
   el.hidden = false;
   clearTimeout(toast._t);
   toast._t = setTimeout(() => { el.hidden = true; }, 2200);
+}
+
+function renderCostMeter(root, player) {
+  root.replaceChildren();
+  const max = player.maxCost || 0;
+  const left = player.cost || 0;
+  const spent = Math.max(0, max - left);
+  for (let i = 0; i < max; i++) {
+    const pip = document.createElement('span');
+    pip.className = `cost-pip ${i < left ? 'ready' : 'spent'}`;
+    pip.title = i < left ? '残りコスト' : '使用済みコスト';
+    root.append(pip);
+  }
+  const label = document.createElement('span');
+  label.className = 'cost-readout';
+  label.textContent = `残り${left} / 最大${max} / 使用${spent}`;
+  root.append(label);
 }
 
 function showScreen(id) {
@@ -164,6 +187,35 @@ function openCardInspect(cardId, extra = {}) {
       box.append(note);
     }
   }
+  if (extra.equipId) {
+    const equip = getCard(extra.equipId);
+    if (equip) {
+      const block = document.createElement('div');
+      block.className = 'inspect-equip';
+      const title = document.createElement('strong');
+      title.textContent = `装備：${equip.name}`;
+      block.append(title);
+      const equipRows = [];
+      for (const kw of cardKeywordEntries(equip)) {
+        if (kw.id === 'first_block') continue;
+        equipRows.push({ name: keywordLabel(kw), text: keywordText(kw) });
+      }
+      for (const effect of equip.effects || []) equipRows.push(effect);
+      if (!equipRows.length) {
+        const p = document.createElement('p');
+        p.textContent = equip.text || '効果はありません。';
+        block.append(p);
+      } else {
+        for (const row of equipRows) {
+          const div = document.createElement('div');
+          div.className = 'inspect-effect';
+          div.innerHTML = `<strong>${escapeHtml(row.name)}</strong><span>${escapeHtml(row.text)}</span>`;
+          block.append(div);
+        }
+      }
+      box.append(block);
+    }
+  }
   overlay.hidden = false;
 }
 
@@ -229,6 +281,7 @@ function unitButton(state, seat, unit, kind) {
     compact: true,
     role: kind,
     equipName: unit.equip ? getCard(unit.equip.cardId)?.name : '',
+    equipId: unit.equip?.cardId || '',
     className: kind === 'leader' ? 'leader-card' : '',
   });
   el.dataset.uid = unit.uid;
@@ -253,10 +306,13 @@ function isTargetable(uid) {
 function canControl() {
   if (!app.game || app.game.phase === 'over') return false;
   if (app.mode === 'local' && !app.hotseatReady) return false;
-  if (app.mode === 'cpu') return app.game.active === 0 || app.game.pending?.defender === 0;
+  if (app.mode === 'cpu') {
+    if (app.game.phase === 'confirm') return app.game.pending?.responder === 0;
+    return app.game.active === 0;
+  }
   if (app.mode === 'local') return true;
   if (app.mode === 'host' || app.mode === 'guest') {
-    if (app.game.phase === 'counter') return app.game.pending?.defender === app.localSeat;
+    if (app.game.phase === 'confirm') return app.game.pending?.responder === app.localSeat;
     return app.game.active === app.localSeat;
   }
   return false;
@@ -278,11 +334,15 @@ function renderBattle() {
 
   $('#me-name').textContent = mine.name;
   $('#foe-name').textContent = theirs.name;
-  $('#me-meta').textContent = ` HP ${mine.leader.hp}  コスト ${mine.cost}/${mine.maxCost}  山札 ${mine.deckCount ?? mine.deck.length}  手札 ${mine.handCount ?? mine.hand.length}`;
-  $('#foe-meta').textContent = ` HP ${theirs.leader.hp}  コスト ${theirs.cost}/${theirs.maxCost}  山札 ${theirs.deckCount ?? theirs.deck.length}  手札 ${theirs.handCount ?? theirs.hand.length}`;
+  $('#me-meta').textContent = ` HP ${mine.leader.hp}  山札 ${mine.deckCount ?? mine.deck.length}  手札 ${mine.handCount ?? mine.hand.length}`;
+  $('#foe-meta').textContent = ` HP ${theirs.leader.hp}  山札 ${theirs.deckCount ?? theirs.deck.length}  手札 ${theirs.handCount ?? theirs.hand.length}`;
+  renderCostMeter($('#me-cost'), mine);
+  renderCostMeter($('#foe-cost'), theirs);
   $('#turn-label').textContent = state.phase === 'over'
     ? '試合終了'
-    : `${state.players[state.active].name}のターン`;
+    : state.phase === 'confirm'
+      ? '確認中'
+      : `${state.players[state.active].name}のターン`;
 
   const meLeader = $('#me-leader');
   const foeLeader = $('#foe-leader');
@@ -311,7 +371,7 @@ function renderBattle() {
     el.dataset.uid = held.uid;
     const playable = canControl() && card && mine.cost >= card.cost && (
       (state.phase === 'main' && state.active === me && card.timing !== 'counter')
-      || (state.phase === 'counter' && state.pending?.defender === me && card.timing === 'counter')
+      || (state.phase === 'confirm' && canUseCounterNow(state, me) && card.timing === 'counter')
     );
     if (playable) el.classList.add('playable');
     if (app.selectedHandUid === held.uid) el.classList.add('selected');
@@ -348,19 +408,37 @@ function fillUnits(root, state, seat, board) {
 function renderCounter(state) {
   const overlay = $('#counter-overlay');
   const mine = app.viewingSeat;
-  const need = state.phase === 'counter' && state.pending?.defender === mine && canControl();
+  const need = state.phase === 'confirm' && state.pending?.responder === mine && canControl();
   overlay.hidden = !need;
-  if (!need) return;
-  const speech = getCard(state.pending.speech.cardId);
-  $('#counter-text').textContent = `相手が「${speech?.name || '発言'}」を使いました。`;
+  if (!need) {
+    $('#confirm-timer').textContent = '';
+    return;
+  }
+  const top = state.pending.stack?.at(-1);
+  const topCard = top ? getCard(top.cardId) : null;
+  $('#counter-text').textContent = topCard
+    ? `${state.pending.notice || '相手の行動'}。カウンターできる発言があれば使えます。`
+    : (state.pending.notice || '相手の行動を確認してください。');
+  const left = Math.max(0, Math.ceil((app.confirmDeadline - Date.now()) / 1000));
+  $('#confirm-timer').textContent = app.confirmDeadline ? `確認時間 残り${left}秒` : '';
   const box = $('#counter-cards');
   box.replaceChildren();
+  if (!canUseCounterNow(state, mine) && !(state.pending.stack || []).length) return;
   const hand = state.players[mine].hand;
   for (const held of hand) {
     const card = getCard(held.cardId);
     if (card?.timing !== 'counter') continue;
     const el = cardEl(card);
-    el.onclick = () => sendAction({ type: 'play', uid: held.uid });
+    const usable = canUseCounterNow(state, mine) && state.players[mine].cost >= card.cost;
+    if (usable) el.classList.add('playable');
+    el.onclick = () => {
+      if (!usable) {
+        toast('今はこのカウンターを使えません');
+        playSfx('error');
+        return;
+      }
+      sendAction({ type: 'play', uid: held.uid });
+    };
     box.append(el);
   }
 }
@@ -370,7 +448,7 @@ function onHandClick(held) {
   const state = currentView();
   const card = getCard(held.cardId);
   if (!card) return;
-  if (state.phase === 'counter') {
+  if (state.phase === 'confirm') {
     if (card.timing === 'counter') sendAction({ type: 'play', uid: held.uid });
     return;
   }
@@ -450,7 +528,7 @@ function sendAction(action) {
 }
 
 function actingSeat() {
-  if (app.game?.phase === 'counter') return app.game.pending.defender;
+  if (app.game?.phase === 'confirm') return app.game.pending.responder;
   return app.game?.active ?? 0;
 }
 
@@ -463,9 +541,11 @@ function applyLocalAction(seat, action) {
       if (guest) app.net.sendTo(guest.peerId, { type: 'reject', reason });
     } else {
       toast(reason);
+      playSfx('error');
     }
     return;
   }
+  playActionSfx(action, result.state);
   app.game = result.state;
   app.selectedHandUid = null;
   app.selectedAttacker = null;
@@ -474,11 +554,23 @@ function applyLocalAction(seat, action) {
   syncHostState();
   renderBattle();
   scheduleAi();
+  scheduleConfirm();
+}
+
+function playActionSfx(action, state) {
+  if (action?.type === 'attack') playSfx('attack');
+  else if (action?.type === 'play') {
+    const top = state.pending?.stack?.at(-1);
+    playSfx(top?.kind === 'counter' ? 'counter' : 'play');
+  } else if (action?.type === 'end_turn') playSfx('turn');
+  else if (action?.type === 'pass_confirm' || action?.type === 'pass_counter') playSfx('confirm');
+  const last = state.log?.[0]?.text || '';
+  if (last.includes('ダメージ') || last.includes('退場')) playSfx('damage');
 }
 
 function maybeHandoff() {
   if (app.mode !== 'local' || app.game.phase === 'over') return;
-  const nextSeat = app.game.phase === 'counter' ? app.game.pending.defender : app.game.active;
+  const nextSeat = app.game.phase === 'confirm' ? app.game.pending.responder : app.game.active;
   if (nextSeat !== app.viewingSeat) {
     app.hotseatReady = false;
     $('#handoff-overlay').hidden = false;
@@ -492,13 +584,13 @@ function scheduleAi() {
   if (!app.game || app.game.phase === 'over') return;
   let seat = null;
   if (app.mode === 'cpu') {
-    if (app.game.phase === 'counter' && app.game.pending.defender === 1) seat = 1;
+    if (app.game.phase === 'confirm' && app.game.pending.responder === 1) seat = 1;
     else if (app.game.phase === 'main' && app.game.active === 1) seat = 1;
   }
   if (app.mode === 'host') {
     const cpuSeat = app.game.players.findIndex((p) => p.isCPU);
     if (cpuSeat >= 0) {
-      if (app.game.phase === 'counter' && app.game.pending.defender === cpuSeat) seat = cpuSeat;
+      if (app.game.phase === 'confirm' && app.game.pending.responder === cpuSeat) seat = cpuSeat;
       else if (app.game.phase === 'main' && app.game.active === cpuSeat) seat = cpuSeat;
     }
   }
@@ -507,7 +599,32 @@ function scheduleAi() {
     const action = nextAiAction(app.game, seat);
     if (!action) return;
     applyLocalAction(seat, action);
-  }, 450);
+  }, app.game.phase === 'confirm' ? 900 : 450);
+}
+
+function humanMustConfirm() {
+  if (!app.game || app.game.phase !== 'confirm') return false;
+  const responder = app.game.pending?.responder;
+  if (app.mode === 'cpu') return responder === 0;
+  if (app.mode === 'local') return app.hotseatReady;
+  if (app.mode === 'host' || app.mode === 'guest') return responder === app.localSeat;
+  return false;
+}
+
+function scheduleConfirm() {
+  clearTimeout(app.confirmTimer);
+  clearInterval(app.confirmTick);
+  app.confirmDeadline = 0;
+  if (!humanMustConfirm()) return;
+  const ms = (app.game.pending?.stack || []).length ? 8000 : 4500;
+  app.confirmDeadline = Date.now() + ms;
+  app.confirmTick = setInterval(() => {
+    if (app.game?.phase === 'confirm') renderCounter(currentView());
+  }, 250);
+  app.confirmTimer = setTimeout(() => {
+    if (humanMustConfirm()) sendAction({ type: 'pass_confirm' });
+  }, ms);
+  renderCounter(currentView());
 }
 
 function syncHostState() {
@@ -531,6 +648,7 @@ function startMatch({ mode, players, firstSeat = 0 }) {
   }
   renderBattle();
   scheduleAi();
+  scheduleConfirm();
 }
 
 function showResult(state) {
@@ -867,11 +985,13 @@ function handleNetEvent({ from, data }) {
     saveRejoin(app.net.roomCode, app.localName, app.localSeat);
     showScreen('screen-battle');
     renderBattle();
+    scheduleConfirm();
     return;
   }
   if (data.type === 'state') {
     app.game = restoreState(data.state);
     renderBattle();
+    scheduleConfirm();
     return;
   }
   if (data.type === 'reject') {
@@ -968,9 +1088,23 @@ function bind() {
   };
   $('#btn-lobby-reconnect').onclick = connectLobby;
 
-  $('#btn-end-turn').onclick = () => sendAction({ type: 'end_turn' });
+  $('#btn-end-turn').onclick = () => {
+    unlockSfx();
+    const state = app.game;
+    if (state && unusedAttackers(state, app.viewingSeat).length) {
+      toast('まだ攻撃できる人物かリーダーがいます');
+      playSfx('warn');
+    }
+    sendAction({ type: 'end_turn' });
+  };
   $('#btn-cancel').onclick = clearSelection;
-  $('#btn-pass-counter').onclick = () => sendAction({ type: 'pass_counter' });
+  $('#btn-pass-counter').onclick = () => sendAction({ type: 'pass_confirm' });
+  $('#btn-mute').onclick = () => {
+    unlockSfx();
+    setMuted(!isMuted());
+    $('#btn-mute').textContent = isMuted() ? '音オフ' : '音';
+    if (!isMuted()) playSfx('click');
+  };
   $('#btn-concede').onclick = () => {
     if (!window.confirm('投了しますか？')) return;
     sendAction({ type: 'concede' });
@@ -979,12 +1113,19 @@ function bind() {
     app.hotseatReady = true;
     $('#handoff-overlay').hidden = true;
     renderBattle();
+    scheduleConfirm();
   };
   $('#btn-result-title').onclick = () => {
     clearTimeout(app.aiTimer);
+    clearTimeout(app.confirmTimer);
+    clearInterval(app.confirmTick);
     app.game = null;
     showScreen('screen-title');
   };
+  document.addEventListener('pointerdown', () => unlockSfx(), { once: true });
+  document.addEventListener('click', (event) => {
+    if (event.target.closest('button')) playSfx('click');
+  });
   $('#btn-inspect-close').onclick = closeCardInspect;
   $('#inspect-overlay').addEventListener('click', (event) => {
     if (event.target === $('#inspect-overlay')) closeCardInspect();

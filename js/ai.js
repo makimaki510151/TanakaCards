@@ -19,16 +19,18 @@ function tryPlay(state, seat, held, rng) {
   return result.ok ? action : null;
 }
 
-export function chooseCounterAction(state, seat, rng = Math.random) {
+export function chooseConfirmAction(state, seat, rng = Math.random) {
+  const top = state.pending?.stack?.at(-1);
+  if (!top) return { type: 'pass_confirm' };
   const p = state.players[seat];
   const counters = p.hand.filter((h) => {
     const c = getCard(h.cardId);
     return c?.timing === 'counter' && p.cost >= c.cost;
   });
-  if (!counters.length) return { type: 'pass_counter' };
-  const speech = getCard(state.pending?.speech?.cardId);
+  if (!counters.length) return { type: 'pass_confirm' };
+  const speech = getCard(top.cardId);
   const dangerous = (speech?.cost || 0) >= 2 || rng() < 0.45;
-  if (!dangerous) return { type: 'pass_counter' };
+  if (!dangerous) return { type: 'pass_confirm' };
   counters.sort((a, b) => getCard(a.cardId).cost - getCard(b.cardId).cost);
   return { type: 'play', uid: counters[0].uid };
 }
@@ -63,8 +65,8 @@ export function chooseMainAction(state, seat, rng = Math.random) {
 
 export function nextAiAction(state, seat, rng = Math.random) {
   if (state.phase === 'over') return null;
-  if (state.phase === 'counter' && state.pending?.defender === seat) {
-    return chooseCounterAction(state, seat, rng);
+  if (state.phase === 'confirm' && state.pending?.responder === seat) {
+    return chooseConfirmAction(state, seat, rng);
   }
   if (state.phase === 'main' && state.active === seat) {
     return chooseMainAction(state, seat, rng);

@@ -29,6 +29,16 @@ function match() {
   });
 }
 
+function settle(state) {
+  let next = state;
+  for (let i = 0; i < 8 && next.phase === 'confirm'; i++) {
+    const passed = applyAction(next, next.pending.responder, { type: 'pass_confirm' });
+    assert.equal(passed.ok, true, passed.error);
+    next = passed.state;
+  }
+  return next;
+}
+
 test('初期デッキは合法', () => {
   const collection = loadCollection();
   for (const deck of STARTER_DECKS) {
@@ -64,8 +74,20 @@ test('人物は出したターンに攻撃できない', () => {
   assert.equal(canUnitAttack(state, 0, state.players[0].board[0].uid), false);
 });
 
+test('先行の1ターン目はリーダーで攻撃できない', () => {
+  const state = match();
+  assert.equal(canUnitAttack(state, 0, state.players[0].leader.uid), false);
+  const result = applyAction(state, 0, {
+    type: 'attack',
+    attackerUid: state.players[0].leader.uid,
+    targetUid: state.players[1].leader.uid,
+  });
+  assert.equal(result.ok, false);
+});
+
 test('リーダーを0以下にすると勝利', () => {
   let state = match();
+  state.turn = 2;
   state.players[1].leader.hp = 2;
   state.players[0].leader.atk = 2;
   const result = applyAction(state, 0, {
@@ -78,6 +100,16 @@ test('リーダーを0以下にすると勝利', () => {
   assert.equal(result.state.winner, 0);
 });
 
+test('攻撃しても相手から殴り返されない', () => {
+  let state = match();
+  state.players[0].board = [boardUnit('atk1', 'suzuki')];
+  state.players[1].board = [boardUnit('def1', 'ikeda')];
+  const hp = state.players[0].board[0].hp;
+  state = applyAction(state, 0, { type: 'attack', attackerUid: 'atk1', targetUid: 'def1' }).state;
+  assert.equal(state.players[0].board[0].hp, hp);
+  assert.equal(state.players[1].board[0].hp, getCard('ikeda').hp - getCard('suzuki').atk);
+});
+
 test('フィールドは後から出したカードで上書きされる', () => {
   let state = match();
   state.players[0].cost = 10;
@@ -85,9 +117,9 @@ test('フィールドは後から出したカードで上書きされる', () =>
     { uid: 'f1', cardId: 'kaigi' },
     { uid: 'f2', cardId: 'hanbo' },
   ];
-  state = applyAction(state, 0, { type: 'play', uid: 'f1' }).state;
+  state = settle(applyAction(state, 0, { type: 'play', uid: 'f1' }).state);
   assert.equal(state.field.cardId, 'kaigi');
-  state = applyAction(state, 0, { type: 'play', uid: 'f2' }).state;
+  state = settle(applyAction(state, 0, { type: 'play', uid: 'f2' }).state);
   assert.equal(state.field.cardId, 'hanbo');
 });
 
@@ -110,20 +142,40 @@ test('カウンターで発言を無効にできる', () => {
   state.players[1].hand = [{ uid: 'ct1', cardId: 'matte' }];
   const hp = state.players[1].leader.hp;
   state = applyAction(state, 0, { type: 'play', uid: 'sp1' }).state;
-  assert.equal(state.phase, 'counter');
+  assert.equal(state.phase, 'confirm');
+  assert.equal(state.players[1].leader.hp, hp);
   const countered = applyAction(state, 1, { type: 'play', uid: 'ct1' });
   assert.equal(countered.ok, true);
-  assert.equal(countered.state.players[1].leader.hp, hp);
-  assert.equal(countered.state.phase, 'main');
+  state = settle(countered.state);
+  assert.equal(state.players[1].leader.hp, hp);
+  assert.equal(state.phase, 'main');
+});
+
+test('カウンターへの確認中にもカウンターできる', () => {
+  let state = match();
+  state.players[0].cost = 10;
+  state.players[1].cost = 10;
+  state.players[0].hand = [
+    { uid: 'sp1', cardId: 'aisatsu' },
+    { uid: 'ct0', cardId: 'matte' },
+  ];
+  state.players[1].hand = [{ uid: 'ct1', cardId: 'matte' }];
+  const hp = state.players[1].leader.hp;
+  state = applyAction(state, 0, { type: 'play', uid: 'sp1' }).state;
+  state = applyAction(state, 1, { type: 'play', uid: 'ct1' }).state;
+  assert.equal(state.phase, 'confirm');
+  assert.equal(state.pending.responder, 0);
+  state = applyAction(state, 0, { type: 'play', uid: 'ct0' }).state;
+  state = settle(state);
+  assert.equal(state.players[1].leader.hp, hp - 1);
 });
 
 test('ターン終了で相手の最大コストが増える', () => {
   const state = match();
-  const ended = applyAction(state, 0, { type: 'end_turn' });
-  assert.equal(ended.ok, true);
-  assert.equal(ended.state.active, 1);
-  assert.equal(ended.state.players[1].maxCost, 1);
-  assert.equal(ended.state.players[1].cost, 1);
+  const ended = settle(applyAction(state, 0, { type: 'end_turn' }).state);
+  assert.equal(ended.active, 1);
+  assert.equal(ended.players[1].maxCost, 1);
+  assert.equal(ended.players[1].cost, 1);
 });
 
 test('相手視点では手札が隠される', () => {
@@ -157,6 +209,7 @@ function boardUnit(uid, cardId, extra = {}) {
 
 test('ブロックがいるとリーダーを攻撃できず、他の人物は攻撃できる', () => {
   const state = match();
+  state.turn = 2;
   state.players[1].board = [
     boardUnit('block1', 'ito'),
     boardUnit('other1', 'suzuki'),
@@ -196,7 +249,7 @@ test('複撃2は同じターンに2回攻撃できる', () => {
     targetUid: state.players[1].leader.uid,
   });
   assert.equal(first.ok, true);
-  state = first.state;
+  state = settle(first.state);
   assert.equal(canUnitAttack(state, 0, 'atk1'), true);
   const second = applyAction(state, 0, {
     type: 'attack',
@@ -213,10 +266,9 @@ test('このターンの攻撃力上昇はターン終了で消える', () => {
   state.players[0].board = [boardUnit('ally1', 'suzuki')];
   state.players[0].hand = [{ uid: 'sp-isoide', cardId: 'isoide' }];
   const before = state.players[0].board[0].atk;
-  state = applyAction(state, 0, { type: 'play', uid: 'sp-isoide', targetUid: 'ally1' }).state;
-  if (state.phase === 'counter') state = applyAction(state, 1, { type: 'pass_counter' }).state;
+  state = settle(applyAction(state, 0, { type: 'play', uid: 'sp-isoide', targetUid: 'ally1' }).state);
   assert.equal(state.players[0].board[0].atk, before + 2);
-  state = applyAction(state, 0, { type: 'end_turn' }).state;
+  state = settle(applyAction(state, 0, { type: 'end_turn' }).state);
   assert.equal(state.players[0].board[0].atk, before);
 });
 
