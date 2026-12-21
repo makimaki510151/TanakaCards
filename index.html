@@ -43,8 +43,10 @@
       <h3>ターン</h3>
       <ol>
         <li>最大コストが1増え（上限10）、コストが全回復し、カードを1枚引きます。</li>
-        <li>人物の配置、発言、装備、フィールド、攻撃ができます。</li>
-        <li>ターン終了時の効果を処理し、相手の番になります。</li>
+        <li>人物の配置、発言、装備、フィールド、攻撃ができます。先行の1ターン目はリーダーで攻撃できません。</li>
+        <li>攻撃した側だけがダメージを与えます。相手から殴り返されません。</li>
+        <li>相手の行動のあと、確認の時間があります。発言やカウンターには、そのあいだにカウンターできます。</li>
+        <li>ターン終了時の効果を処理し、相手の番になります。まだ攻撃できる人物やリーダーがいても、注意だけ出してターンは終わります。</li>
       </ol>
       <h3>盤面</h3>
       <ul>
@@ -58,7 +60,7 @@
         <li>人物：攻撃力と体力、リーダー時の体力を持ちます。多くは汎用効果か固有効果を持ちます。</li>
         <li>汎用効果：速攻、ブロック、複撃n、先制、貫通、吸収、潜伏、堅牢、再生n、威圧。</li>
         <li>攻撃力や体力が上がる効果には、このターンの間、2ターンの間、永続、装備している間、場にいる間、のいずれかを書いています。</li>
-        <li>記録のカード名をクリックすると効果を確認できます。カードを右クリックすると拡大表示します。</li>
+        <li>記録のカード名をクリックすると効果を確認できます。カードを右クリックすると拡大表示します。装備中なら、装備カードの効果も見られます。</li>
         <li>発言：効果だけが書かれています。自分のターン用と、相手の発言へのカウンターがあります。</li>
         <li>装備：対象を強化します。</li>
         <li>フィールド：自分と相手で共有します。</li>
@@ -153,9 +155,11 @@
           <div class="side-status">
             <strong id="foe-name">相手</strong>
             <span id="foe-meta"></span>
+            <div class="cost-meter" id="foe-cost" aria-label="相手のコスト"></div>
           </div>
           <div class="battle-tools">
             <span id="turn-label"></span>
+            <button class="btn small" id="btn-mute">音</button>
             <button class="btn small" id="btn-concede">投了</button>
           </div>
         </header>
@@ -180,6 +184,7 @@
           <div class="side-status">
             <strong id="me-name">自分</strong>
             <span id="me-meta"></span>
+            <div class="cost-meter" id="me-cost" aria-label="自分のコスト"></div>
           </div>
           <div class="battle-tools">
             <button class="btn" id="btn-cancel" hidden>選択をやめる</button>
@@ -190,11 +195,12 @@
     </div>
     <div class="overlay" id="counter-overlay" hidden>
       <div class="panel">
-        <h2>カウンター</h2>
+        <h2>確認</h2>
         <p id="counter-text"></p>
+        <p class="hint" id="confirm-timer"></p>
         <div class="card-grid compact" id="counter-cards"></div>
         <div class="row-actions">
-          <button class="btn" id="btn-pass-counter">見送る</button>
+          <button class="btn primary" id="btn-pass-counter">確認</button>
         </div>
       </div>
     </div>

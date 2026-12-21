@@ -32,7 +32,7 @@ export const KEYWORDS = {
   first: {
     id: 'first',
     name: '先制',
-    text: '戦闘で相手より先にダメージを与える。相手が退場したら反撃を受けない。',
+    text: '攻撃では相手からダメージを受けない。',
   },
   pierce: {
     id: 'pierce',

@@ -292,6 +292,28 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
   .inspect-panel { grid-template-columns: 1fr; justify-items: center; }
 }
 .side-status { display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: baseline; }
+.cost-meter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.18rem;
+  align-items: center;
+}
+.cost-pip {
+  width: 0.72rem;
+  height: 0.72rem;
+  border: 1px solid var(--line-strong);
+  background: #fff;
+  border-radius: 50%;
+}
+.cost-pip.ready { background: #2f5f8a; border-color: #244866; }
+.cost-pip.spent { background: #d9d1c4; }
+.cost-readout { font-size: 0.78rem; color: var(--muted); }
+.inspect-equip {
+  border-top: 1px solid var(--line);
+  padding-top: 0.55rem;
+  display: grid;
+  gap: 0.35rem;
+}
 .overlay {
   position: fixed;
   inset: 0;
@@ -305,7 +327,7 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
 .toast {
   position: fixed;
   left: 50%;
-  bottom: 1rem;
+  top: 42%;
   z-index: 30;
   transform: translateX(-50%);
   background: var(--ink);
