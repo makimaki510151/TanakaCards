@@ -26,10 +26,6 @@
         使用デッキ
         <select id="title-deck"></select>
       </label>
-      <label class="field">
-        相手デッキ
-        <select id="title-foe-deck"></select>
-      </label>
       <div class="stack">
         <button class="btn primary" id="btn-cpu">CPUと対戦</button>
         <button class="btn" id="btn-local">同じ画面で対戦</button>
@@ -79,7 +75,8 @@
         <li>発言・装備・フィールドには、名前に「田」が入っている人物を強化するもの、既存の効果を組み合わせたもの、ほかにない効果のものがあります。</li>
       </ul>
       <h3>オンライン</h3>
-      <p>部屋を作った側がホストです。コード発行で部屋コードを出し、コピーして相手に伝えます。入る側は部屋コードを入力します。同じバージョンで入室します。操作はホストが判定し、盤面を送ります。</p>
+      <p>部屋を作った側がホストです。コード発行で部屋コードを出し、コピーして相手に伝えます。入る側は部屋コードを入力します。同じバージョンで入室します。操作はホストが判定し、盤面を送ります。先行と後攻は対戦開始時にランダムで決まります。</p>
+      <p>CPUと対戦するときは、ボタンを押したあとに相手デッキを選びます。</p>
       <h3>所持</h3>
       <p>いまはどのカードも自由に使えます。あとからパック開封とトレードへ切り替えられるよう、所持の仕組みだけ先に入れてあります。</p>
       <div class="row-actions">
@@ -139,6 +136,21 @@
         <button class="btn" id="btn-deck-delete">削除</button>
         <button class="btn primary" id="btn-deck-save">保存して使う</button>
         <button class="btn ghost" id="btn-deck-back">戻る</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="screen-foe-deck" class="screen">
+    <div class="panel">
+      <h2 id="foe-deck-title">相手デッキ</h2>
+      <p class="hint" id="foe-deck-hint">CPUが使うデッキを選んでください。</p>
+      <label class="field">
+        <span id="foe-deck-label">相手デッキ</span>
+        <select id="foe-deck-select"></select>
+      </label>
+      <div class="row-actions">
+        <button class="btn primary" id="btn-foe-deck-start">対戦開始</button>
+        <button class="btn ghost" id="btn-foe-deck-back">戻る</button>
       </div>
     </div>
   </section>

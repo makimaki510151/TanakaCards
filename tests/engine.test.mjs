@@ -74,6 +74,25 @@ test('人物は出したターンに攻撃できない', () => {
   assert.equal(canUnitAttack(state, 0, state.players[0].board[0].uid), false);
 });
 
+test('席1が先行なら席1から始まり、先行の制限も席1に付く', () => {
+  const state = createMatch({
+    players: [
+      { name: 'ホスト', deck: STARTER_DECKS[0] },
+      { name: 'ゲスト', deck: STARTER_DECKS[1] },
+    ],
+    rng: seqRng(3),
+    firstSeat: 1,
+  });
+  assert.equal(state.firstSeat, 1);
+  assert.equal(state.active, 1);
+  assert.equal(state.players[1].hand.length, 4);
+  assert.equal(state.players[0].hand.length, 4);
+  assert.equal(state.players[1].maxCost, 1);
+  assert.equal(state.players[0].maxCost, 0);
+  assert.equal(canUnitAttack(state, 1, state.players[1].leader.uid), false);
+  assert.ok(state.log.some((entry) => entry.text === 'ゲストが先行'));
+});
+
 test('先行の1ターン目はリーダーで攻撃できない', () => {
   const state = match();
   assert.equal(canUnitAttack(state, 0, state.players[0].leader.uid), false);

@@ -936,6 +936,7 @@ export function createMatch({
   drawCards(state, firstSeat, OPENING_FIRST);
   drawCards(state, second, OPENING_SECOND);
   log(state, '試合開始');
+  log(state, `${state.players[firstSeat].name}が先行`);
   startTurn(state, firstSeat);
   return state;
 }

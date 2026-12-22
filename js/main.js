@@ -932,7 +932,51 @@ function fillTitleDeckSelects() {
     else if (decks[0]) sel.value = decks[0].id;
   };
   fill($('#title-deck'), loadActiveDeckId());
-  fill($('#title-foe-deck'), loadFoeDeckId());
+  fill($('#foe-deck-select'), loadFoeDeckId());
+}
+
+function openFoeDeckScreen(mode) {
+  const deck = requireDeck();
+  if (!deck) return;
+  app.pendingMatchMode = mode;
+  const local = mode === 'local';
+  $('#foe-deck-title').textContent = local ? '後手のデッキ' : '相手デッキ';
+  $('#foe-deck-hint').textContent = local
+    ? '同じ画面で対戦する後手のデッキを選んでください。'
+    : 'CPUが使うデッキを選んでください。';
+  $('#foe-deck-label').textContent = local ? '後手のデッキ' : '相手デッキ';
+  fillTitleDeckSelects();
+  showScreen('screen-foe-deck');
+}
+
+function startPendingMatch() {
+  const deck = requireDeck();
+  if (!deck) return;
+  const foeId = $('#foe-deck-select').value;
+  saveFoeDeckId(foeId);
+  const foe = getFoeDeck();
+  const check = validateDeck(foe);
+  if (!check.ok) {
+    toast(check.errors[0]);
+    return;
+  }
+  if (app.pendingMatchMode === 'local') {
+    startMatch({
+      mode: 'local',
+      players: [
+        { name: `${playerName()}（先手）`, deck },
+        { name: '後手', deck: foe },
+      ],
+    });
+    return;
+  }
+  startMatch({
+    mode: 'cpu',
+    players: [
+      { name: playerName(), deck },
+      { name: 'CPU', deck: foe, isCPU: true },
+    ],
+  });
 }
 
 function deleteEditingDeck() {
@@ -1190,8 +1234,8 @@ function bind() {
   $('#title-deck').onchange = () => {
     saveActiveDeckId($('#title-deck').value);
   };
-  $('#title-foe-deck').onchange = () => {
-    saveFoeDeckId($('#title-foe-deck').value);
+  $('#foe-deck-select').onchange = () => {
+    saveFoeDeckId($('#foe-deck-select').value);
   };
 
   $('#btn-howto').onclick = () => showScreen('screen-howto');
@@ -1233,29 +1277,12 @@ function bind() {
     renderDeckEditor();
   };
 
-  $('#btn-cpu').onclick = () => {
-    const deck = requireDeck();
-    if (!deck) return;
-    const foe = getFoeDeck();
-    startMatch({
-      mode: 'cpu',
-      players: [
-        { name: playerName(), deck },
-        { name: 'CPU', deck: foe, isCPU: true },
-      ],
-    });
-  };
-  $('#btn-local').onclick = () => {
-    const deck = requireDeck();
-    if (!deck) return;
-    const other = getFoeDeck();
-    startMatch({
-      mode: 'local',
-      players: [
-        { name: `${playerName()}（先手）`, deck },
-        { name: '後手', deck: other },
-      ],
-    });
+  $('#btn-cpu').onclick = () => openFoeDeckScreen('cpu');
+  $('#btn-local').onclick = () => openFoeDeckScreen('local');
+  $('#btn-foe-deck-start').onclick = startPendingMatch;
+  $('#btn-foe-deck-back').onclick = () => {
+    fillTitleDeckSelects();
+    showScreen('screen-title');
   };
   $('#btn-host').onclick = () => openLobby('host');
   $('#btn-join').onclick = () => openLobby('guest');
@@ -1270,8 +1297,10 @@ function bind() {
     if (app.lobbyPlayers.length < 2) return;
     const host = app.lobbyPlayers[0];
     const guest = app.lobbyPlayers[1];
+    const firstSeat = Math.random() < 0.5 ? 0 : 1;
     startMatch({
       mode: 'host',
+      firstSeat,
       players: [
         { name: host.name, deck: host.deck },
         { name: guest.name, deck: guest.deck },
