@@ -518,6 +518,37 @@ test('苦情箱は攻撃してきた相手に1ダメージ', () => {
   assert.equal(state.players[0].board[0].hp, hp - 1);
 });
 
+test('山札がなくなったら使用札を戻しリーダー体力を半分にする', () => {
+  let state = match();
+  const hp = state.players[0].leader.hp;
+  const keptHand = state.players[0].hand.map((held) => held.cardId);
+  state.players[0].deck = [];
+  state.players[0].grave = ['yamada', 'ikeda', 'hayashi'];
+  state.players[0].board = [];
+  state = settle(applyAction(state, 0, { type: 'end_turn' }).state);
+  state = settle(applyAction(state, 1, { type: 'end_turn' }).state);
+  assert.equal(state.players[0].leader.hp, Math.floor(hp / 2));
+  assert.equal(state.players[0].grave.length, 0);
+  assert.equal(state.players[0].deck.length, 2);
+  const returned = [...state.players[0].deck, ...state.players[0].hand.map((held) => held.cardId)];
+  for (const id of ['yamada', 'ikeda', 'hayashi']) assert.equal(returned.includes(id), true);
+  for (const id of keptHand) assert.equal(state.players[0].hand.some((held) => held.cardId === id), true);
+  assert.equal(state.log.some((entry) => entry.text.includes('山札がなくなった')), true);
+});
+
+test('上書きされたフィールドは使用札に入る', () => {
+  let state = match();
+  state.players[0].cost = 10;
+  state.players[0].hand = [
+    { uid: 'field-a', cardId: 'kyukei' },
+    { uid: 'field-b', cardId: 'taue' },
+  ];
+  state = settle(applyAction(state, 0, { type: 'play', uid: 'field-a' }).state);
+  state = settle(applyAction(state, 0, { type: 'play', uid: 'field-b' }).state);
+  assert.equal(state.field.cardId, 'taue');
+  assert.equal(state.players[0].grave.includes('kyukei'), true);
+});
+
 test('使用カードの記録にカードIDが残る', () => {
   let state = match();
   state.players[0].cost = 10;
