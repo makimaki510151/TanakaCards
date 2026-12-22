@@ -1020,7 +1020,7 @@ function renderMatchReward(root, options = {}) {
     stoneRow.className = 'stone-reward';
     const pile = document.createElement('div');
     pile.className = 'stone-pile';
-    const shown = Math.min(reward.stones, 5);
+    const shown = Math.min(reward.stones, 6);
     for (let i = 0; i < shown; i++) pile.append(tanakaStone());
     const label = document.createElement('p');
     label.className = 'stone-reward-label';
@@ -2119,13 +2119,11 @@ function renderPacks() {
 function renderOffline() {
   const list = $('#offline-list');
   list.replaceChildren();
-  const wins = loadCollection().offlineFirstWins || {};
   for (const deck of offlineDecks()) {
     const battleId = `offline-${deck.id}`;
     const item = document.createElement('article');
     item.className = 'pack-item';
-    const first = wins[battleId] ? '初勝利済み' : '初勝利で未所持カードを入手';
-    item.innerHTML = `<strong>${deck.name}</strong><span class="hint">勝利で田中石${OFFLINE_WIN_STONES}個　${first}</span>`;
+    item.innerHTML = `<strong>${deck.name}</strong><span class="hint">勝利で田中石${OFFLINE_WIN_STONES}個と、相手デッキの未所持カード1枚。全部持っていれば田中石+1</span>`;
     const button = document.createElement('button');
     button.className = 'btn primary';
     button.type = 'button';

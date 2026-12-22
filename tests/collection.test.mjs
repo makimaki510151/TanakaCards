@@ -166,19 +166,41 @@ test('デイリーパックは全カードから出る', () => {
   }
 });
 
-test('オフライン初勝利は未所持カードを渡し、勝利ごとに田中石を5個渡す', () => {
-  const stones = loadCollection().stones;
-  const first = rewardOfflineWin('offline-sato-guard', STARTER_DECKS[1]);
-  assert.equal(first.first, true);
+function deckCardIds(deck) {
+  return [...new Set([deck.leaderId, ...deck.cards])];
+}
+
+test('オフライン勝利は未所持カードを1枚と田中石を5個渡す', () => {
+  const deck = STARTER_DECKS[1];
+  const before = loadCollection();
+  const missing = deckCardIds(deck).filter((id) => ownedCount(before, id) === 0);
+  assert.ok(missing.length > 1);
+  const first = rewardOfflineWin('offline-sato-guard', deck, () => 0);
   assert.equal(first.stones, 5);
-  assert.equal(first.collection.stones, stones + 5);
-  assert.ok(ownedCount(first.collection, 'sato') >= 1);
-  assert.ok(first.gained.length > 0);
+  assert.equal(first.collection.stones, before.stones + 5);
+  assert.equal(first.gained.length, 1);
+  assert.equal(first.gained[0], missing[0]);
+  assert.equal(ownedCount(first.collection, missing[0]), 1);
   assert.deepEqual(first.converted, []);
-  const second = rewardOfflineWin('offline-sato-guard', STARTER_DECKS[1]);
-  assert.equal(second.first, false);
-  assert.deepEqual(second.gained, []);
-  assert.equal(second.collection.stones, stones + 10);
+  const stillMissing = deckCardIds(deck).filter((id) => ownedCount(first.collection, id) === 0);
+  const second = rewardOfflineWin('offline-sato-guard', deck, () => 0.999);
+  assert.equal(second.stones, 5);
+  assert.equal(second.gained.length, 1);
+  assert.equal(second.gained[0], stillMissing[stillMissing.length - 1]);
+  assert.equal(second.collection.stones, before.stones + 10);
+});
+
+test('相手デッキのカードを全部持っていると田中石を1個多く渡す', () => {
+  const deck = STARTER_DECKS[1];
+  const collection = loadCollection();
+  for (const id of deckCardIds(deck)) collection.owned[id] = Math.max(1, collection.owned[id] || 0);
+  saveCollection(collection);
+  const stones = loadCollection().stones;
+  const result = rewardOfflineWin('offline-sato-guard', deck, () => 0);
+  assert.equal(result.stones, 6);
+  assert.deepEqual(result.gained, []);
+  assert.deepEqual(result.converted, []);
+  assert.equal(result.collection.stones, stones + 6);
 });
 
 test('第1弾のオフラインデッキは第1弾のカードだけで合法', () => {
@@ -192,20 +214,24 @@ test('第1弾のオフラインデッキは第1弾のカードだけで合法', 
   }
 });
 
-test('第1弾のオフライン初勝利も田中石5個と未所持カードを渡す', () => {
+test('第1弾のオフライン勝利も未所持カード1枚と田中石5個を渡す', () => {
   const deck = SERIES1_OFFLINE_DECKS[0];
-  const stones = loadCollection().stones;
-  const first = rewardOfflineWin(`offline-${deck.id}`, deck);
-  assert.equal(first.first, true);
+  const before = loadCollection();
+  const missing = deckCardIds(deck).filter((id) => ownedCount(before, id) === 0);
+  assert.ok(missing.length > 0);
+  const first = rewardOfflineWin(`offline-${deck.id}`, deck, () => 0);
   assert.equal(first.stones, 5);
-  assert.equal(first.collection.stones, stones + 5);
-  assert.ok(first.gained.length > 0);
-  assert.ok(ownedCount(first.collection, deck.leaderId) >= 1);
+  assert.equal(first.collection.stones, before.stones + 5);
+  assert.equal(first.gained.length, 1);
+  assert.equal(missing.includes(first.gained[0]), true);
   assert.deepEqual(first.converted, []);
-  const second = rewardOfflineWin(`offline-${deck.id}`, deck);
-  assert.equal(second.first, false);
+  const owned = loadCollection();
+  for (const id of deckCardIds(deck)) owned.owned[id] = Math.max(1, owned.owned[id] || 0);
+  saveCollection(owned);
+  const second = rewardOfflineWin(`offline-${deck.id}`, deck, () => 0);
+  assert.equal(second.stones, 6);
   assert.deepEqual(second.gained, []);
-  assert.equal(second.collection.stones, stones + 10);
+  assert.equal(second.collection.stones, owned.stones + 6);
 });
 
 test('マルチの勝敗で田中石を配る', () => {
