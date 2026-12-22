@@ -73,6 +73,7 @@ const app = {
   inspectExtra: {},
   lastAction: null,
   handoffSeat: null,
+  pendingLobbyDeckId: null,
 };
 
 function toast(msg) {
@@ -969,6 +970,47 @@ function fillTitleDeckSelects() {
   };
   fill($('#title-deck'), loadActiveDeckId());
   fill($('#foe-deck-select'), loadFoeDeckId());
+  fill($('#lobby-deck'), loadActiveDeckId());
+}
+
+function fillDeckSelectOptions(sel, selected) {
+  const decks = currentDecks();
+  sel.replaceChildren();
+  for (const deck of decks) {
+    const opt = document.createElement('option');
+    opt.value = deck.id;
+    opt.textContent = deck.name;
+    sel.append(opt);
+  }
+  if (decks.some((d) => d.id === selected)) sel.value = selected;
+  else if (decks[0]) sel.value = decks[0].id;
+}
+
+function applyLobbyDeckChoice() {
+  const id = $('#lobby-deck').value;
+  const deck = currentDecks().find((item) => item.id === id);
+  const check = validateDeck(deck);
+  if (!deck || !check.ok) {
+    toast(check.errors?.[0] || 'このデッキは使えません');
+    fillDeckSelectOptions($('#lobby-deck'), loadActiveDeckId());
+    return;
+  }
+  const previous = loadActiveDeckId();
+  saveActiveDeckId(id);
+  fillTitleDeckSelects();
+  if (app.mode === 'host' && app.lobbyPlayers[0]) {
+    app.lobbyPlayers[0].deck = deck;
+  }
+  if (app.mode === 'guest' && app.net?.connected) {
+    const sent = app.net.sendToHost({ type: 'deck_update', deck });
+    if (!sent) {
+      saveActiveDeckId(previous);
+      fillTitleDeckSelects();
+      toast('ホストに届きませんでした');
+      return;
+    }
+    app.pendingLobbyDeckId = previous;
+  }
 }
 
 function openFoeDeckScreen(mode) {
@@ -1095,6 +1137,7 @@ async function openLobby(mode) {
   $('#btn-lobby-reconnect').hidden = true;
   $('#lobby-code').textContent = '------';
   setLobbyStatus(mode === 'host' ? 'コード未発行' : '未接続');
+  fillTitleDeckSelects();
   renderLobby();
   showScreen('screen-lobby');
 }
@@ -1209,6 +1252,19 @@ function handleNetEvent({ from, data }) {
       broadcastLobby();
       return;
     }
+    if (data.type === 'deck_update') {
+      if (app.game) return;
+      const check = validateDeck(data.deck);
+      if (!check.ok) {
+        app.net.sendTo(from, { type: 'reject', reason: check.errors[0] });
+        return;
+      }
+      const guest = app.lobbyPlayers.find((p) => !p.isHost && p.peerId === from);
+      if (!guest) return;
+      guest.deck = data.deck;
+      app.net.sendTo(from, { type: 'deck_ok' });
+      return;
+    }
     if (data.type === 'action') {
       const seat = 1;
       applyLocalAction(seat, data.action);
@@ -1269,8 +1325,17 @@ function handleNetEvent({ from, data }) {
     scheduleConfirm();
     return;
   }
+  if (data.type === 'deck_ok') {
+    app.pendingLobbyDeckId = null;
+    return;
+  }
   if (data.type === 'reject') {
     toast(data.reason || '操作が拒否されました');
+    if (app.pendingLobbyDeckId) {
+      saveActiveDeckId(app.pendingLobbyDeckId);
+      app.pendingLobbyDeckId = null;
+      fillTitleDeckSelects();
+    }
     return;
   }
   if (data.type === 'host_left') {
@@ -1290,7 +1355,9 @@ function bind() {
   });
   $('#title-deck').onchange = () => {
     saveActiveDeckId($('#title-deck').value);
+    fillTitleDeckSelects();
   };
+  $('#lobby-deck').onchange = () => applyLobbyDeckChoice();
   $('#foe-deck-select').onchange = () => {
     saveFoeDeckId($('#foe-deck-select').value);
   };
@@ -1348,12 +1415,26 @@ function bind() {
   $('#btn-lobby-back').onclick = () => {
     app.net?.destroy();
     app.net = null;
+    fillTitleDeckSelects();
     showScreen('screen-title');
   };
   $('#btn-lobby-start').onclick = () => {
     if (app.lobbyPlayers.length < 2) return;
+    const hostDeck = currentDecks().find((deck) => deck.id === $('#lobby-deck').value);
+    const hostCheck = validateDeck(hostDeck);
+    if (!hostDeck || !hostCheck.ok) {
+      toast(hostCheck.errors?.[0] || '使用デッキを選んでください');
+      return;
+    }
+    saveActiveDeckId(hostDeck.id);
+    app.lobbyPlayers[0].deck = hostDeck;
     const host = app.lobbyPlayers[0];
     const guest = app.lobbyPlayers[1];
+    const guestCheck = validateDeck(guest.deck);
+    if (!guestCheck.ok) {
+      toast(guestCheck.errors[0] || '相手のデッキが不正です');
+      return;
+    }
     const firstSeat = Math.random() < 0.5 ? 0 : 1;
     startMatch({
       mode: 'host',
