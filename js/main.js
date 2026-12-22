@@ -1,6 +1,7 @@
 /** 画面操作と、MkMk Street と同じホスト権威の通信。 */
 
 import { APP_VERSION } from './version.js';
+import { logTextParts } from './log-text.js';
 import { PATCH_NOTES } from './patch-notes.js';
 import { createNet } from './net.js';
 import {
@@ -411,27 +412,19 @@ function appendLogText(row, entry) {
     row.textContent = entry.text || '';
     return;
   }
-  let rest = String(entry.text || '');
-  while (rest) {
-    let best = null;
-    for (const card of cards) {
-      const index = rest.indexOf(card.name);
-      if (index >= 0 && (!best || index < best.index)) best = { index, card };
+  for (const part of logTextParts(entry.text, cards)) {
+    if (!part.card) {
+      row.append(part.text);
+      continue;
     }
-    if (!best) {
-      row.append(rest);
-      break;
-    }
-    if (best.index > 0) row.append(rest.slice(0, best.index));
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'log-card';
-    if (best.card.seat === app.viewingSeat) btn.classList.add('ally');
-    else if (best.card.seat === 0 || best.card.seat === 1) btn.classList.add('enemy');
-    btn.textContent = best.card.name;
-    btn.onclick = () => openCardInspect(best.card.id, { inspectIds: cards.map((card) => card.id) });
+    if (part.card.seat === app.viewingSeat) btn.classList.add('ally');
+    else if (part.card.seat === 0 || part.card.seat === 1) btn.classList.add('enemy');
+    btn.textContent = part.card.name;
+    btn.onclick = () => openCardInspect(part.card.id, { inspectIds: cards.map((card) => card.id) });
     row.append(btn);
-    rest = rest.slice(best.index + best.card.name.length);
   }
 }
 
