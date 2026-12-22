@@ -1156,6 +1156,111 @@ for (const card of CARDS) {
   card.leaderEffects = kit.leaderEffects;
 }
 
+const CARD_KANA = {
+  tanaka: 'たなかさん',
+  sato: 'さとうさん',
+  suzuki: 'すずきさん',
+  takahashi: 'たかはしさん',
+  ito: 'いとうさん',
+  watanabe: 'わたなべさん',
+  yamamoto: 'やまもとさん',
+  nakamura: 'なかむらさん',
+  kobayashi: 'こばやしさん',
+  kato: 'かとうさん',
+  yoshida: 'よしださん',
+  yamada: 'やまださん',
+  sasaki: 'ささきさん',
+  yamaguchi: 'やまぐちさん',
+  matsumoto: 'まつもとさん',
+  inoue: 'いのうえさん',
+  kimura: 'きむらさん',
+  hayashi: 'はやしさん',
+  saito: 'さいとうさん',
+  shimizu: 'しみずさん',
+  mori: 'もりさん',
+  abe: 'あべさん',
+  ikeda: 'いけださん',
+  hashimoto: 'はしもとさん',
+  yamashita: 'やましたさん',
+  ishikawa: 'いしかわさん',
+  maeda: 'まえださん',
+  fujita: 'ふじたさん',
+  goto: 'ごとうさん',
+  okada: 'おかださん',
+  aisatsu: 'おはようございます',
+  sumimasen: 'すみません',
+  onegai: 'おねがいします',
+  otsukare: 'おつかれさまです',
+  isoide: 'いそいで',
+  nemawashi: 'ねまわし',
+  shitsurei: 'しつれいします',
+  honki: 'ほんきです',
+  horyu: 'いったんほりゅう',
+  tasukaru: 'たすかります',
+  kakunin: 'かくにんします',
+  ryokai: 'りょうかいです',
+  ijou: 'いじょうです',
+  matte: 'ちょっとまって',
+  chigau: 'それはちがう',
+  hanron: 'はんろんします',
+  honto: 'ほんとうですか',
+  'tanaka-call': 'たなかこーる',
+  'ta-hitokoe': 'たのひとこえ',
+  doublecheck: 'だぶるちぇっく',
+  sashiire: 'さしいれ',
+  'tsuika-shiryo': 'ついかのしりょう',
+  damatte: 'ちょっとだまって',
+  'namae-kakunin': 'なまえかくにん',
+  'yama-yobigoe': 'やまのよびごえ',
+  'ki-no-shirei': 'きのしれい',
+  'fuji-no-wa': 'ふじのわ',
+  'yama-kuzushi': 'やまくずし',
+  'ki-kezuri': 'きけずり',
+  'fuji-hodoki': 'ふじほどき',
+  'mamori-gatame': 'まもりがため',
+  'sokko-kuzushi': 'そっこうくずし',
+  kiitenai: 'それはきいてない',
+  meishi: 'めいし',
+  shainsho: 'しゃいんしょう',
+  suit: 'すーつ',
+  kasa: 'かさ',
+  techo: 'てちょう',
+  necktie: 'ねくたい',
+  helmet: 'へるめっと',
+  watch: 'うでどけい',
+  bag: 'かばん',
+  glasses: 'めがね',
+  hanko: 'たなかじるしのはんこ',
+  nafuda: 'なふだ',
+  anzengutsu: 'あんぜんぐつ',
+  megaphone: 'めがほん',
+  'hikitsugi-memo': 'ひきつぎめも',
+  'tozan-gutsu': 'とざんぐつ',
+  bokuto: 'ぼくとう',
+  'fuji-wansho': 'ふじのわんしょう',
+  'tate-tome': 'たてのとめぐ',
+  'kujo-bako': 'くじょうばこ',
+  kaigi: 'かいぎしつ',
+  kyukei: 'きゅうけいしつ',
+  hanbo: 'はんぼうき',
+  ame: 'あめのひ',
+  chorei: 'ちょうれい',
+  shugyo: 'しゅうぎょうじかん',
+  taue: 'たうえ',
+  'godo-kaigi': 'ごうどうかいぎ',
+  'shime-gorei': 'しめのごうれい',
+  yamamichi: 'やまみち',
+  'zoki-bayashi': 'ぞうきばやし',
+  'fuji-dana': 'ふじだな',
+  nukarumi: 'ぬかるみ',
+  'boheki-kunren': 'ぼうへきくんれん',
+  kyuto: 'きゅうとうしつ',
+};
+
+for (const card of CARDS) {
+  card.kana = CARD_KANA[card.id] || card.name;
+}
+
 const BY_ID = new Map(CARDS.map((c) => [c.id, c]));
 
 export function getCard(id) {
@@ -1189,6 +1294,61 @@ export function effectSummary(card) {
   }
   if (!parts.length) return card.text || '';
   return parts.join(' ');
+}
+
+export function cardDescription(card) {
+  if (!card) return '';
+  const summary = effectSummary(card);
+  if (card.text && summary && !summary.includes(card.text)) return `${summary} ${card.text}`;
+  return summary || card.text || '';
+}
+
+function normalizeSearch(value) {
+  return String(value || '').normalize('NFKC').trim().toLowerCase();
+}
+
+export function cardKana(card) {
+  return card?.kana || card?.name || '';
+}
+
+export function cardSearchText(card) {
+  if (!card) return '';
+  return [
+    card.name,
+    cardKana(card),
+    String(card.cost ?? ''),
+    CARD_TYPES[card.type] || '',
+    cardDescription(card),
+  ].join(' ');
+}
+
+export function cardMatchesQuery(card, query) {
+  const needle = normalizeSearch(query);
+  if (!needle) return true;
+  if (/^\d+$/.test(needle)) return String(card?.cost ?? '') === needle;
+  return normalizeSearch(cardSearchText(card)).includes(needle);
+}
+
+function compareText(a, b) {
+  return String(a || '').localeCompare(String(b || ''), 'ja');
+}
+
+export function sortCards(cards, key = 'default', order = 'asc') {
+  const list = cards.slice();
+  const dir = order === 'desc' ? -1 : 1;
+  if (key === 'default') return dir < 0 ? list.reverse() : list;
+  list.sort((a, b) => {
+    let cmp = 0;
+    if (key === 'cost') cmp = (a.cost || 0) - (b.cost || 0);
+    else if (key === 'text') cmp = compareText(cardDescription(a), cardDescription(b));
+    else if (key === 'leaderHp') cmp = (a.leaderHp || 0) - (b.leaderHp || 0);
+    else if (key === 'leaderAtk') cmp = (a.leaderAtk ?? a.atk ?? 0) - (b.leaderAtk ?? b.atk ?? 0);
+    else cmp = compareText(cardKana(a), cardKana(b));
+    if (cmp === 0) cmp = compareText(cardKana(a), cardKana(b));
+    if (cmp === 0) cmp = (a.cost || 0) - (b.cost || 0);
+    return cmp * dir;
+  });
+  return list;
 }
 
 export function cardLogRef(cardOrId) {

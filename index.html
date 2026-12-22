@@ -18,11 +18,11 @@
       <h1>戦え！田中さん！</h1>
       <p class="lead">リーダーの体力を0にした側の勝ち。コストは毎ターン増えて、上限は10。</p>
       <p class="version" id="app-version-label">v—</p>
-      <label class="field">
+      <label class="form-field">
         名前
         <input id="player-name" maxlength="12" autocomplete="nickname" />
       </label>
-      <label class="field">
+      <label class="form-field">
         使用デッキ
         <select id="title-deck"></select>
       </label>
@@ -46,6 +46,7 @@
       <p>リーダー1枚と、メインデッキ30〜40枚。同じカードは3枚まで。リーダーと同じカードはメインに入れません。</p>
       <h3>ターン</h3>
       <ol>
+        <li>開始前に両者が初期手札を引きます。先行後攻に関係なく、手札を1度だけ任意の枚数デッキに戻し、シャッフルして同じ枚数を引き直せます。</li>
         <li>最大コストが1増え（上限10）、コストが全回復し、カードを1枚引きます。</li>
         <li>人物の配置、発言、装備、フィールド、攻撃ができます。先行の1ターン目はリーダーで攻撃できません。</li>
         <li>攻撃した側だけがダメージを与えます。相手から殴り返されません。</li>
@@ -69,7 +70,8 @@
         <li>攻撃力や体力が上がる効果には、このターンの間、2ターンの間、永続、装備している間、場にいる間、のいずれかを書いています。</li>
         <li>記録のカード名をクリックすると効果を確認できます。確認の画面でも、相手が使ったカードの名前をクリックすると詳細を見られます。カードを右クリックすると拡大表示します。装備中なら、装備カードの効果も見られます。</li>
         <li>カード一覧では、カードをクリックしても拡大できます。拡大中は外側の矢印か矢印キーで前後のカードへ進めます。</li>
-        <li>デッキ構築では、入れたカードをカードのまま表示します。枚数、コストの分布、効果の種類も一緒に見られます。</li>
+        <li>カード一覧とデッキ構築では、名前・コスト・説明文で検索し、名前・コスト・説明文で並べ替えできます。</li>
+        <li>デッキ構築では、入れたカードをカードのまま表示します。枚数、コストの分布、効果の種類も一緒に見られます。リーダー選択は名前、コスト、リーダー体力、リーダー攻撃力で並べ替えできます。</li>
         <li>発言：効果だけが書かれています。自分のターン用と、相手の発言へのカウンターがあります。</li>
         <li>装備：対象を強化します。</li>
         <li>フィールド：自分と相手で共有します。</li>
@@ -93,6 +95,26 @@
         <p class="hint" id="collection-note"></p>
       </div>
       <div class="filters" id="collection-filters"></div>
+      <div class="card-tools">
+        <label class="field">検索
+          <input id="collection-search" type="search" placeholder="名前・コスト・説明文" />
+        </label>
+        <label class="field">並び
+          <select id="collection-sort">
+            <option value="default">登録順</option>
+            <option value="name">名前</option>
+            <option value="cost">コスト</option>
+            <option value="text">説明文</option>
+          </select>
+        </label>
+        <label class="field">順序
+          <select id="collection-order">
+            <option value="asc">昇順</option>
+            <option value="desc">降順</option>
+          </select>
+        </label>
+      </div>
+      <p class="hint" id="collection-empty" hidden>該当するカードはありません。</p>
       <div class="card-grid" id="collection-grid"></div>
       <div class="row-actions">
         <button class="btn primary" id="btn-collection-back">戻る</button>
@@ -107,20 +129,60 @@
         <p class="hint" id="deck-status"></p>
       </div>
       <div class="deck-toolbar">
-        <label class="field">保存デッキ
+        <label class="form-field">保存デッキ
           <select id="deck-select"></select>
         </label>
-        <label class="field">デッキ名
+        <label class="form-field">デッキ名
           <input id="deck-name" maxlength="20" />
         </label>
-        <label class="field">リーダー
+        <label class="form-field">リーダー
           <select id="deck-leader"></select>
+        </label>
+      </div>
+      <div class="card-tools">
+        <label class="field">リーダー検索
+          <input id="leader-search" type="search" placeholder="名前・コスト・説明文" />
+        </label>
+        <label class="field">リーダーの並び
+          <select id="leader-sort">
+            <option value="default">登録順</option>
+            <option value="name">名前</option>
+            <option value="cost">コスト</option>
+            <option value="leaderHp">リーダー体力</option>
+            <option value="leaderAtk">リーダー攻撃力</option>
+          </select>
+        </label>
+        <label class="field">順序
+          <select id="leader-order">
+            <option value="asc">昇順</option>
+            <option value="desc">降順</option>
+          </select>
         </label>
       </div>
       <div class="deck-cols">
         <div>
           <h3>カード一覧</h3>
           <div class="filters" id="deck-filters"></div>
+          <div class="card-tools">
+            <label class="field">検索
+              <input id="deck-search" type="search" placeholder="名前・コスト・説明文" />
+            </label>
+            <label class="field">並び
+              <select id="deck-sort">
+                <option value="default">登録順</option>
+                <option value="name">名前</option>
+                <option value="cost">コスト</option>
+                <option value="text">説明文</option>
+              </select>
+            </label>
+            <label class="field">順序
+              <select id="deck-order">
+                <option value="asc">昇順</option>
+                <option value="desc">降順</option>
+              </select>
+            </label>
+          </div>
+          <p class="hint" id="deck-empty" hidden>該当するカードはありません。</p>
           <div class="card-grid compact" id="deck-catalog"></div>
         </div>
         <div>
@@ -145,7 +207,7 @@
     <div class="panel">
       <h2 id="foe-deck-title">相手デッキ</h2>
       <p class="hint" id="foe-deck-hint">CPUが使うデッキを選んでください。</p>
-      <label class="field">
+      <label class="form-field">
         <span id="foe-deck-label">相手デッキ</span>
         <select id="foe-deck-select"></select>
       </label>
@@ -162,11 +224,11 @@
       <p class="room-code">部屋コード <strong id="lobby-code">------</strong>
         <button class="btn small" id="btn-copy-code" type="button" hidden>コードをコピー</button>
       </p>
-      <label class="field" id="join-code-field" hidden>
+      <label class="form-field" id="join-code-field" hidden>
         部屋コード
         <input id="join-code" maxlength="6" placeholder="AB12CD" />
       </label>
-      <label class="field">
+      <label class="form-field">
         使用デッキ
         <select id="lobby-deck"></select>
       </label>
@@ -240,6 +302,25 @@
         <div class="card-grid compact" id="counter-cards"></div>
         <div class="row-actions">
           <button class="btn primary" id="btn-pass-counter">確認</button>
+        </div>
+      </div>
+    </div>
+    <div class="overlay" id="outcome-overlay" hidden>
+      <div class="outcome-panel" id="outcome-panel">
+        <p class="outcome-kicker" id="outcome-kicker">試合終了</p>
+        <h2 id="outcome-title">勝利</h2>
+        <p id="outcome-text"></p>
+        <button class="btn primary" id="btn-outcome-continue">結果を見る</button>
+      </div>
+    </div>
+    <div class="overlay" id="mulligan-overlay" hidden>
+      <div class="panel wide">
+        <h2>最初の手札</h2>
+        <p id="mulligan-text">戻すカードを選んでください。選んだ枚数だけ引き直せます。引き直しは1度だけです。</p>
+        <div class="card-grid" id="mulligan-cards"></div>
+        <div class="row-actions">
+          <button class="btn" id="btn-mulligan-redraw">選んだカードを引き直す</button>
+          <button class="btn primary" id="btn-mulligan-keep">この手札で始める</button>
         </div>
       </div>
     </div>

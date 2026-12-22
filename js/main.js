@@ -7,6 +7,8 @@ import {
   CARD_TYPES,
   characterCards,
   effectSummary,
+  cardMatchesQuery,
+  sortCards,
   getCard,
   keywordLabel,
   keywordSummary,
@@ -62,7 +64,16 @@ const app = {
   selectedAttacker: null,
   pendingPlay: null,
   collectionFilter: 'all',
+  collectionQuery: '',
+  collectionSort: 'default',
+  collectionOrder: 'asc',
   deckFilter: 'all',
+  deckQuery: '',
+  deckSort: 'default',
+  deckOrder: 'asc',
+  leaderQuery: '',
+  leaderSort: 'default',
+  leaderOrder: 'asc',
   editingDeck: null,
   aiTimer: null,
   endTurnHeld: false,
@@ -74,6 +85,8 @@ const app = {
   lastAction: null,
   handoffSeat: null,
   pendingLobbyDeckId: null,
+  outcomeShown: false,
+  mulliganUids: [],
 };
 
 function toast(msg) {
@@ -112,14 +125,57 @@ function playerName() {
   return name;
 }
 
+function effectNames(card) {
+  return (card.effects || []).map((effect) => effect.name).filter(Boolean).join('・');
+}
+
+function effectTexts(card) {
+  return (card.effects || []).map((effect) => effect.text).filter(Boolean).join('');
+}
+
+function keywordTexts(card) {
+  return cardKeywordEntries(card)
+    .filter((kw) => kw.id !== 'first_block')
+    .map((kw) => keywordText(kw))
+    .filter(Boolean)
+    .join('');
+}
+
 function cardFaceText(card, extra = {}) {
   const keywords = keywordSummary(card);
   const effects = card.effects || [];
-  if (extra.inspect) return effects[0]?.name || card.text || '';
-  if (extra.compact) return effects[0]?.name || '';
-  if (keywords && effects[0]) return effects[0].text;
-  if (keywords) return card.text || '';
-  return effects[0]?.text || card.text || effectSummary(card) || '';
+  if (extra.inspect) return effectNames(card) || card.text || '';
+  if (extra.compact) return effectNames(card) || '';
+  const texts = effectTexts(card);
+  if (texts) return texts;
+  if (keywords) return card.text || keywordTexts(card);
+  return card.text || effectSummary(card) || '';
+}
+
+function formatStatDelta(delta) {
+  if (!Number.isFinite(delta) || delta === 0) return '';
+  const text = delta > 0 ? `+${delta}` : `${delta}`;
+  const tone = delta > 0 ? 'up' : 'down';
+  return `<span class="stat-delta ${tone}">${text}</span>`;
+}
+
+function statTitle(label, delta) {
+  if (!Number.isFinite(delta) || delta === 0) return '';
+  const text = delta > 0 ? `+${delta}` : `${delta}`;
+  return ` title="${label}${text}"`;
+}
+
+function baseCombatStats(card, kind) {
+  if (kind === 'leader') {
+    return {
+      atk: card.leaderAtk ?? card.atk ?? 0,
+      hp: card.leaderHp ?? card.hp ?? 0,
+    };
+  }
+  return {
+    atk: card.atk ?? 0,
+    hp: card.hp ?? 0,
+  };
 }
 
 function cardEl(card, extra = {}) {
@@ -134,15 +190,17 @@ function cardEl(card, extra = {}) {
   const effects = card.effects || [];
   const keywords = keywordSummary(card);
   const face = cardFaceText(card, extra);
+  const atkDelta = extra.atkDelta ?? 0;
+  const hpDelta = extra.hpDelta ?? 0;
   btn.dataset.cardId = card.id;
   btn.innerHTML = `
     <div class="card-top"><span>${card.cost}</span><span>${extra.role === 'leader' ? 'リーダー' : CARD_TYPES[card.type]}</span></div>
     <div class="card-name">${escapeHtml(card.name)}</div>
     ${keywords ? `<div class="card-keywords">${escapeHtml(keywords)}</div>` : ''}
-    ${extra.compact || extra.inspect ? '' : (effects[0] ? `<div class="card-effect-name">${escapeHtml(effects[0].name)}</div>` : '')}
-    <div class="${effects[0] || keywords ? 'card-effect-text' : 'card-plain'}">${escapeHtml(face)}</div>
+    ${extra.compact || extra.inspect ? '' : (effectNames(card) ? `<div class="card-effect-name">${escapeHtml(effectNames(card))}</div>` : '')}
+    <div class="${effects.length || keywords ? 'card-effect-text' : 'card-plain'}">${escapeHtml(face)}</div>
     <div class="card-bottom">
-      ${card.type === 'character' ? `<span class="stat-atk">${extra.atk ?? card.atk}</span><span class="stat-hp">${extra.hp ?? card.hp}/${extra.maxHp ?? card.hp}</span>` : '<span></span>'}
+      ${card.type === 'character' ? `<span class="stat-atk"${statTitle('攻撃力', atkDelta)}>${extra.atk ?? card.atk}${formatStatDelta(atkDelta)}</span><span class="stat-hp"${statTitle('体力', hpDelta)}>${Math.max(0, extra.hp ?? card.hp)}/${extra.maxHp ?? card.hp}${formatStatDelta(hpDelta)}</span>` : '<span></span>'}
       ${card.type === 'character' && extra.role !== 'leader' && extra.showLeaderHp ? `<span>L${card.leaderHp} 攻${card.leaderAtk ?? card.atk}</span>` : ''}
     </div>
     ${extra.equipName ? `<div class="equip-line">装備：${escapeHtml(extra.equipName)}</div>` : ''}
@@ -161,6 +219,11 @@ function bindCardInspect(el, cardId, extra = {}) {
 
 function inspectableIds(filter = 'all') {
   return CARDS.filter((card) => filter === 'all' || card.type === filter).map((card) => card.id);
+}
+
+function visibleCards(filter, query, sort, order) {
+  const list = CARDS.filter((card) => (filter === 'all' || card.type === filter) && cardMatchesQuery(card, query));
+  return sortCards(list, sort, order);
 }
 
 function openCardInspect(cardId, extra = {}) {
@@ -301,6 +364,8 @@ function appendLogText(row, entry) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'log-card';
+    if (best.card.seat === app.viewingSeat) btn.classList.add('ally');
+    else if (best.card.seat === 0 || best.card.seat === 1) btn.classList.add('enemy');
     btn.textContent = best.card.name;
     btn.onclick = () => openCardInspect(best.card.id, { inspectIds: cards.map((card) => card.id) });
     row.append(btn);
@@ -320,15 +385,18 @@ function unitButton(state, seat, unit, kind) {
   const card = getCard(unit.cardId);
   const hp = unit.hp;
   const maxHp = unit.maxHp;
+  const base = card ? baseCombatStats(card, kind) : { atk: unit.atk ?? 0, hp: maxHp ?? 0 };
   const el = cardEl(card, {
     atk: unit.atk,
     hp,
     maxHp,
+    atkDelta: (unit.atk ?? base.atk) - base.atk,
+    hpDelta: (maxHp ?? base.hp) - base.hp,
     compact: true,
     role: kind,
     equipName: unit.equip ? getCard(unit.equip.cardId)?.name : '',
     equipId: unit.equip?.cardId || '',
-    className: kind === 'leader' ? 'leader-card' : '',
+    className: `${kind === 'leader' ? 'leader-card' : ''} ${seat === app.viewingSeat ? 'side-ally' : 'side-enemy'}`.trim(),
   });
   el.dataset.uid = unit.uid;
   const mine = seat === app.viewingSeat;
@@ -349,9 +417,19 @@ function isTargetable(uid) {
   return false;
 }
 
+function mulliganSeat() {
+  if (app.mode === 'local') return app.viewingSeat;
+  if (app.mode === 'cpu') return 0;
+  return app.localSeat;
+}
+
 function canControl() {
   if (!app.game || app.game.phase === 'over') return false;
   if (app.mode === 'local' && !app.hotseatReady) return false;
+  if (app.game.phase === 'mulligan') {
+    const seat = mulliganSeat();
+    return !app.game.players[seat]?.mulliganReady;
+  }
   if (app.mode === 'cpu') {
     if (app.game.phase === 'confirm') return app.game.pending?.responder === 0;
     return app.game.active === 0;
@@ -380,15 +458,17 @@ function renderBattle() {
 
   $('#me-name').textContent = mine.name;
   $('#foe-name').textContent = theirs.name;
-  $('#me-meta').textContent = ` HP ${mine.leader.hp}  山札 ${mine.deckCount ?? mine.deck.length}  手札 ${mine.handCount ?? mine.hand.length}`;
-  $('#foe-meta').textContent = ` HP ${theirs.leader.hp}  山札 ${theirs.deckCount ?? theirs.deck.length}  手札 ${theirs.handCount ?? theirs.hand.length}`;
+  $('#me-meta').textContent = ` HP ${Math.max(0, mine.leader.hp)}  山札 ${mine.deckCount ?? mine.deck.length}  手札 ${mine.handCount ?? mine.hand.length}`;
+  $('#foe-meta').textContent = ` HP ${Math.max(0, theirs.leader.hp)}  山札 ${theirs.deckCount ?? theirs.deck.length}  手札 ${theirs.handCount ?? theirs.hand.length}`;
   renderCostMeter($('#me-cost'), mine);
   renderCostMeter($('#foe-cost'), theirs);
   $('#turn-label').textContent = state.phase === 'over'
     ? '試合終了'
-    : state.phase === 'confirm'
-      ? '確認中'
-      : `${state.players[state.active].name}のターン`;
+    : state.phase === 'mulligan'
+      ? '手札の確認'
+      : state.phase === 'confirm'
+        ? '確認中'
+        : `${state.players[state.active].name}のターン`;
 
   const meLeader = $('#me-leader');
   const foeLeader = $('#foe-leader');
@@ -401,7 +481,10 @@ function renderBattle() {
   const field = $('#field-slot');
   field.replaceChildren();
   if (state.field) {
-    field.append(cardEl(getCard(state.field.cardId), { compact: true }));
+    field.append(cardEl(getCard(state.field.cardId), {
+      compact: true,
+      className: state.field.owner === app.viewingSeat ? 'side-ally' : 'side-enemy',
+    }));
   } else {
     const empty = document.createElement('div');
     empty.className = 'empty-slot';
@@ -413,7 +496,7 @@ function renderBattle() {
   meHand.replaceChildren();
   for (const held of mine.hand) {
     const card = getCard(held.cardId);
-    const el = cardEl(card);
+    const el = cardEl(card, { className: 'side-ally' });
     el.dataset.uid = held.uid;
     const affordable = card && mine.cost >= card.cost;
     const playable = canControl() && affordable && (
@@ -430,9 +513,14 @@ function renderBattle() {
   const foeHand = $('#foe-hand');
   foeHand.replaceChildren();
   const hiddenCount = theirs.handCount ?? theirs.hand.length;
-  for (let i = 0; i < hiddenCount; i++) foeHand.append(cardEl(null));
+  for (let i = 0; i < hiddenCount; i++) {
+    const hidden = cardEl(null);
+    hidden.classList.add('side-enemy');
+    foeHand.append(hidden);
+  }
 
   renderLog([...(state.log || [])].reverse());
+  if (state.phase === 'over') showOutcome(state);
   const endTurnKey = `${state.turn}:${state.active}:${state.phase}`;
   if (app.endTurnKey !== endTurnKey) {
     app.endTurnKey = endTurnKey;
@@ -442,7 +530,43 @@ function renderBattle() {
   $('#btn-cancel').hidden = !(app.selectedHandUid || app.selectedAttacker || app.pendingPlay);
 
   renderCounter(state);
-  if (state.phase === 'over') showResult(state);
+  renderMulligan(state);
+}
+
+function renderMulligan(state) {
+  const overlay = $('#mulligan-overlay');
+  if (state.phase !== 'mulligan' || (app.mode === 'local' && !app.hotseatReady)) {
+    overlay.hidden = true;
+    return;
+  }
+  const seat = mulliganSeat();
+  const player = state.players[seat];
+  const waiting = !!player?.mulliganReady;
+  const reviewing = !!player?.mulliganDone && !waiting;
+  overlay.hidden = false;
+  $('#mulligan-text').textContent = waiting
+    ? '相手の引き直しを待っています。'
+    : reviewing
+      ? '引き直した手札です。この手札で始めます。'
+      : '戻すカードを選んでください。選んだ枚数だけ引き直せます。引き直しは1度だけです。';
+  const box = $('#mulligan-cards');
+  box.replaceChildren();
+  $('#btn-mulligan-redraw').hidden = waiting || reviewing;
+  $('#btn-mulligan-keep').hidden = waiting;
+  if (waiting) return;
+  const selected = new Set(app.mulliganUids);
+  for (const held of player.hand || []) {
+    const card = getCard(held.cardId);
+    const el = cardEl(card, { className: 'side-ally' });
+    el.dataset.uid = held.uid;
+    if (!reviewing && selected.has(held.uid)) el.classList.add('mulligan-pick');
+    el.onclick = reviewing ? null : () => {
+      if (selected.has(held.uid)) app.mulliganUids = app.mulliganUids.filter((uid) => uid !== held.uid);
+      else app.mulliganUids = [...app.mulliganUids, held.uid];
+      renderMulligan(currentView());
+    };
+    box.append(el);
+  }
 }
 
 function fillUnits(root, state, seat, board) {
@@ -469,13 +593,22 @@ function renderCounter(state) {
   const notice = topCard
     ? `${state.pending.notice || '相手の行動'}。カウンターできる発言があれば使えます。`
     : (state.pending.notice || '相手の行動を確認してください。');
-  const cards = [...new Set([
+  const rawCards = [
     ...(state.pending.cards || []),
-    ...(state.pending.stack || []).map((item) => item.cardId),
-  ])]
-    .map((id) => getCard(id))
-    .filter(Boolean)
-    .map((card) => ({ id: card.id, name: card.name }));
+    ...(state.pending.stack || []).map((item) => ({ id: item.cardId, seat: item.seat })),
+  ];
+  const seen = new Set();
+  const cards = [];
+  for (const item of rawCards) {
+    const id = typeof item === 'string' ? item : item?.id;
+    const card = getCard(id);
+    if (!card) continue;
+    const seat = typeof item === 'object' && (item.seat === 0 || item.seat === 1) ? item.seat : state.pending.actor;
+    const key = `${card.id}:${seat}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    cards.push({ id: card.id, name: card.name, seat });
+  }
   const text = $('#counter-text');
   text.replaceChildren();
   appendLogText(text, { text: notice, cards });
@@ -486,7 +619,7 @@ function renderCounter(state) {
   for (const held of hand) {
     const card = getCard(held.cardId);
     if (card?.timing !== 'counter') continue;
-    const el = cardEl(card);
+    const el = cardEl(card, { className: 'side-ally' });
     const affordable = state.players[mine].cost >= card.cost;
     const usable = canUseCounterNow(state, mine) && affordable;
     if (usable) el.classList.add('playable');
@@ -638,11 +771,18 @@ function playActionSfx(action, state) {
 
 function maybeHandoff() {
   if (app.mode !== 'local' || app.game.phase === 'over') return;
-  const nextSeat = app.game.phase === 'confirm' ? app.game.pending.responder : app.game.active;
+  let nextSeat = app.game.phase === 'confirm' ? app.game.pending.responder : app.game.active;
+  if (app.game.phase === 'mulligan') {
+    const pendingSeat = app.game.players.findIndex((player) => !player.mulliganReady);
+    if (pendingSeat < 0) return;
+    nextSeat = pendingSeat;
+  }
   if (nextSeat !== app.viewingSeat) {
     app.hotseatReady = false;
     app.handoffSeat = nextSeat;
+    app.mulliganUids = [];
     $('#handoff-overlay').hidden = false;
+    $('#mulligan-overlay').hidden = true;
     $('#handoff-text').textContent = `${app.game.players[nextSeat].name}に画面を渡してください。`;
   }
 }
@@ -652,20 +792,24 @@ function scheduleAi() {
   if (!app.game || app.game.phase === 'over') return;
   let seat = null;
   if (app.mode === 'cpu') {
-    if (app.game.phase === 'confirm' && app.game.pending.responder === 1) seat = 1;
+    if (app.game.phase === 'mulligan' && !app.game.players[1].mulliganReady) seat = 1;
+    else if (app.game.phase === 'confirm' && app.game.pending.responder === 1) seat = 1;
     else if (app.game.phase === 'main' && app.game.active === 1) seat = 1;
   }
   if (app.mode === 'host') {
     const cpuSeat = app.game.players.findIndex((p) => p.isCPU);
     if (cpuSeat >= 0) {
-      if (app.game.phase === 'confirm' && app.game.pending.responder === cpuSeat) seat = cpuSeat;
+      if (app.game.phase === 'mulligan' && !app.game.players[cpuSeat].mulliganReady) seat = cpuSeat;
+      else if (app.game.phase === 'confirm' && app.game.pending.responder === cpuSeat) seat = cpuSeat;
       else if (app.game.phase === 'main' && app.game.active === cpuSeat) seat = cpuSeat;
     }
   }
   if (seat == null) return;
   app.aiTimer = setTimeout(() => {
     if (!app.game || app.game.phase === 'over') return;
-    const fallback = app.game.phase === 'confirm' ? { type: 'pass_confirm' } : { type: 'end_turn' };
+    const fallback = app.game.phase === 'mulligan'
+      ? (app.game.players[seat].mulliganDone ? { type: 'mulligan_confirm' } : { type: 'mulligan', uids: [] })
+      : app.game.phase === 'confirm' ? { type: 'pass_confirm' } : { type: 'end_turn' };
     const action = nextAiAction(app.game, seat) || fallback;
     const before = app.game;
     applyLocalAction(seat, action);
@@ -694,7 +838,12 @@ function startMatch({ mode, players, firstSeat = 0 }) {
   app.endTurnKey = '';
   app.handoffSeat = null;
   app.lastAction = null;
+  app.outcomeShown = false;
+  app.mulliganUids = [];
   $('#handoff-overlay').hidden = true;
+  $('#mulligan-overlay').hidden = true;
+  $('#outcome-overlay').hidden = true;
+  $('#btn-concede').hidden = false;
   $('#btn-battle-reconnect').hidden = true;
   closeCardInspect();
   showScreen('screen-battle');
@@ -709,15 +858,47 @@ function startMatch({ mode, players, firstSeat = 0 }) {
   scheduleConfirm();
 }
 
-function showResult(state) {
-  const winner = state.winner == null ? null : state.players[state.winner];
+function outcomeCopy(state) {
   const conceded = (state.log || []).some((l) => String(l.text).includes('投了'));
-  $('#result-title').textContent = '試合終了';
-  $('#result-text').textContent = state.winner == null
-    ? '引き分け'
-    : conceded
-      ? `${winner?.name || '勝者'}の勝ち（投了）`
-      : `${winner?.name || '勝者'}の勝ち`;
+  if (state.winner == null) {
+    return { kind: 'draw', title: '引き分け', text: '両者のリーダーが倒れました。' };
+  }
+  const winner = state.players[state.winner];
+  const won = state.winner === app.viewingSeat;
+  if (won) {
+    return {
+      kind: 'win',
+      title: '勝利',
+      text: conceded ? `${winner.name}の勝ちです。相手が投了しました。` : '相手リーダーの体力を0にしました。',
+    };
+  }
+  return {
+    kind: 'loss',
+    title: '敗北',
+    text: conceded ? '投了したため、あなたの負けです。' : '自分のリーダーの体力が0になりました。',
+  };
+}
+
+function showOutcome(state) {
+  if (app.outcomeShown) return;
+  app.outcomeShown = true;
+  const copy = outcomeCopy(state);
+  const overlay = $('#outcome-overlay');
+  const panel = $('#outcome-panel');
+  panel.className = `outcome-panel ${copy.kind}`;
+  $('#outcome-kicker').textContent = '試合終了';
+  $('#outcome-title').textContent = copy.title;
+  $('#outcome-text').textContent = copy.text;
+  overlay.hidden = false;
+  $('#btn-concede').hidden = true;
+  $('#btn-end-turn').disabled = true;
+  playSfx(copy.kind === 'win' ? 'win' : copy.kind === 'loss' ? 'loss' : 'confirm');
+}
+
+function showResult(state) {
+  const copy = outcomeCopy(state);
+  $('#result-title').textContent = copy.title;
+  $('#result-text').textContent = copy.text;
   showScreen('screen-result');
 }
 
@@ -735,11 +916,12 @@ function renderCollection() {
     b.onclick = () => { app.collectionFilter = id; renderCollection(); };
     filters.append(b);
   }
+  const cards = visibleCards(app.collectionFilter, app.collectionQuery, app.collectionSort, app.collectionOrder);
+  const ids = cards.map((card) => card.id);
+  $('#collection-empty').hidden = cards.length > 0;
   const grid = $('#collection-grid');
   grid.replaceChildren();
-  for (const card of CARDS) {
-    if (app.collectionFilter !== 'all' && card.type !== app.collectionFilter) continue;
-    const ids = inspectableIds(app.collectionFilter);
+  for (const card of cards) {
     const el = cardEl(card, { showLeaderHp: card.type === 'character', inspectIds: ids });
     el.onclick = () => openCardInspect(card.id, { inspectIds: ids, showLeaderHp: card.type === 'character' });
     const count = document.createElement('div');
@@ -779,18 +961,25 @@ function fillDeckSelect(decks) {
 
 function fillLeaderSelect() {
   const sel = $('#deck-leader');
+  const selectedId = app.editingDeck.leaderId;
+  const leaders = sortCards(
+    characterCards().filter((card) => card.id === selectedId || cardMatchesQuery(card, app.leaderQuery)),
+    app.leaderSort,
+    app.leaderOrder,
+  );
   sel.replaceChildren();
-  for (const card of characterCards()) {
+  for (const card of leaders) {
     const opt = document.createElement('option');
     opt.value = card.id;
-    opt.textContent = `${card.name}（攻${card.leaderAtk ?? card.atk}）`;
+    opt.textContent = `${card.name}（攻${card.leaderAtk ?? card.atk} / 体${card.leaderHp}）`;
     sel.append(opt);
   }
-  sel.value = app.editingDeck.leaderId;
+  sel.value = selectedId;
 }
 
 function renderDeckEditor() {
   $('#deck-name').value = app.editingDeck.name;
+  fillLeaderSelect();
   $('#deck-leader').value = app.editingDeck.leaderId;
   const check = validateDeck(app.editingDeck);
   $('#deck-status').textContent = check.ok ? 'このデッキで対戦できます。' : check.errors[0];
@@ -808,9 +997,10 @@ function renderDeckEditor() {
 
   const catalog = $('#deck-catalog');
   catalog.replaceChildren();
-  const catalogIds = inspectableIds(app.deckFilter);
-  for (const card of CARDS) {
-    if (app.deckFilter !== 'all' && card.type !== app.deckFilter) continue;
+  const catalogCards = visibleCards(app.deckFilter, app.deckQuery, app.deckSort, app.deckOrder);
+  const catalogIds = catalogCards.map((card) => card.id);
+  $('#deck-empty').hidden = catalogCards.length > 0;
+  for (const card of catalogCards) {
     const el = cardEl(card, { showLeaderHp: card.type === 'character', inspectIds: catalogIds });
     el.onclick = () => addToDeck(card.id);
     catalog.append(el);
@@ -841,11 +1031,16 @@ function renderDeckContents() {
 
   const counts = {};
   for (const id of app.editingDeck.cards) counts[id] = (counts[id] || 0) + 1;
-  const uniqueIds = Object.keys(counts);
+  const uniqueCards = sortCards(
+    Object.keys(counts).map((id) => getCard(id)).filter((card) => card && cardMatchesQuery(card, app.deckQuery)),
+    app.deckSort,
+    app.deckOrder,
+  );
+  const uniqueIds = uniqueCards.map((card) => card.id);
   const grid = $('#deck-cards');
   grid.replaceChildren();
-  for (const id of uniqueIds) {
-    const card = getCard(id);
+  for (const card of uniqueCards) {
+    const id = card.id;
     const wrap = document.createElement('div');
     wrap.className = 'deck-card';
     const el = cardEl(card, {
@@ -1305,8 +1500,10 @@ function handleNetEvent({ from, data }) {
     app.selectedHandUid = null;
     app.selectedAttacker = null;
     app.pendingPlay = null;
+    app.mulliganUids = [];
     $('#btn-battle-reconnect').hidden = true;
     $('#handoff-overlay').hidden = true;
+    $('#mulligan-overlay').hidden = true;
     closeCardInspect();
     saveRejoin(app.net.roomCode, app.localName, app.localSeat);
     showScreen('screen-battle');
@@ -1364,6 +1561,42 @@ function bind() {
 
   $('#btn-howto').onclick = () => showScreen('screen-howto');
   $('#btn-howto-back').onclick = () => showScreen('screen-title');
+  $('#collection-search').addEventListener('input', () => {
+    app.collectionQuery = $('#collection-search').value;
+    renderCollection();
+  });
+  $('#collection-sort').onchange = () => {
+    app.collectionSort = $('#collection-sort').value;
+    renderCollection();
+  };
+  $('#collection-order').onchange = () => {
+    app.collectionOrder = $('#collection-order').value;
+    renderCollection();
+  };
+  $('#deck-search').addEventListener('input', () => {
+    app.deckQuery = $('#deck-search').value;
+    if (app.editingDeck) renderDeckEditor();
+  });
+  $('#deck-sort').onchange = () => {
+    app.deckSort = $('#deck-sort').value;
+    if (app.editingDeck) renderDeckEditor();
+  };
+  $('#deck-order').onchange = () => {
+    app.deckOrder = $('#deck-order').value;
+    if (app.editingDeck) renderDeckEditor();
+  };
+  $('#leader-search').addEventListener('input', () => {
+    app.leaderQuery = $('#leader-search').value;
+    if (app.editingDeck) fillLeaderSelect();
+  });
+  $('#leader-sort').onchange = () => {
+    app.leaderSort = $('#leader-sort').value;
+    if (app.editingDeck) fillLeaderSelect();
+  };
+  $('#leader-order').onchange = () => {
+    app.leaderOrder = $('#leader-order').value;
+    if (app.editingDeck) fillLeaderSelect();
+  };
   $('#btn-collection').onclick = () => { renderCollection(); showScreen('screen-collection'); };
   $('#btn-collection-back').onclick = () => showScreen('screen-title');
   $('#btn-deck').onclick = openDeckEditor;
@@ -1466,6 +1699,22 @@ function bind() {
   };
   $('#btn-cancel').onclick = clearSelection;
   $('#btn-pass-counter').onclick = () => sendAction({ type: 'pass_confirm' });
+  $('#btn-mulligan-keep').onclick = () => {
+    app.mulliganUids = [];
+    const player = app.game?.players[mulliganSeat()];
+    if (player?.mulliganDone && !player.mulliganReady) sendAction({ type: 'mulligan_confirm' });
+    else sendAction({ type: 'mulligan', uids: [] });
+  };
+  $('#btn-mulligan-redraw').onclick = () => {
+    if (!app.mulliganUids.length) {
+      toast('戻すカードを選んでください');
+      playSfx('error');
+      return;
+    }
+    const uids = [...app.mulliganUids];
+    app.mulliganUids = [];
+    sendAction({ type: 'mulligan', uids });
+  };
   $('#btn-mute').onclick = () => {
     unlockSfx();
     setMuted(!isMuted());
@@ -1482,9 +1731,15 @@ function bind() {
     app.hotseatReady = true;
     $('#handoff-overlay').hidden = true;
     renderBattle();
+    scheduleAi();
     scheduleConfirm();
   };
   $('#btn-battle-reconnect').onclick = () => connectLobby();
+  $('#btn-outcome-continue').onclick = () => {
+    if (!app.game) return;
+    $('#outcome-overlay').hidden = true;
+    showResult(app.game);
+  };
   $('#btn-result-title').onclick = () => {
     clearTimeout(app.aiTimer);
     app.game = null;

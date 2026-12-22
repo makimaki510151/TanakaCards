@@ -30,10 +30,27 @@ function clone(value) {
   return structuredClone(value);
 }
 
-function log(state, text, cards = []) {
-  const refs = cards.map(cardLogRef).filter(Boolean);
-  state.log.unshift({ t: Date.now(), text, cards: refs });
+function log(state, text, cards = [], seat = null) {
+  const refs = cards.map((item) => {
+    const cardId = typeof item === 'string' ? item : item?.cardId;
+    const ref = cardLogRef(cardId);
+    if (!ref) return null;
+    const cardSeat = typeof item === 'object' && (item.seat === 0 || item.seat === 1) ? item.seat : seat;
+    if (cardSeat === 0 || cardSeat === 1) ref.seat = cardSeat;
+    return ref;
+  }).filter(Boolean);
+  const entry = { t: Date.now(), text, cards: refs };
+  if (seat === 0 || seat === 1) entry.seat = seat;
+  state.log.unshift(entry);
   if (state.log.length > 80) state.log.length = 80;
+}
+
+function seatOfUnit(state, unit) {
+  for (let seat = 0; seat < 2; seat++) {
+    const player = state.players[seat];
+    if (player.leader.uid === unit.uid || player.board.some((item) => item.uid === unit.uid)) return seat;
+  }
+  return null;
 }
 
 function opponentOf(seat) {
@@ -83,6 +100,8 @@ function makePlayer(name, deck, isCPU = false) {
     cost: 0,
     fatigue: 0,
     playedUnits: 0,
+    mulliganDone: false,
+    mulliganReady: false,
   };
 }
 
@@ -155,7 +174,7 @@ function recycleDeck(state, seat) {
   p.leader.hp = Math.floor(before / 2);
   log(state, returned
     ? `${p.name}は山札がなくなったので、使用したカードを山札に戻し、リーダーの体力を${before}から${p.leader.hp}にした`
-    : `${p.name}は山札がなくなったので、リーダーの体力を${before}から${p.leader.hp}にした`);
+    : `${p.name}は山札がなくなったので、リーダーの体力を${before}から${p.leader.hp}にした`, [], seat);
 }
 
 function drawCards(state, seat, n) {
@@ -173,7 +192,7 @@ function drawCards(state, seat, n) {
     const cardId = p.deck.shift();
     if (p.hand.length >= MAX_HAND) {
       p.grave.push(cardId);
-      log(state, `${p.name}の手札がいっぱいで${getCard(cardId).name}を捨てた`, [cardId]);
+      log(state, `${p.name}の手札がいっぱいで${getCard(cardId).name}を捨てた`, [cardId], seat);
       continue;
     }
     p.hand.push({ uid: nextUid(), cardId });
@@ -377,7 +396,9 @@ function openConfirm(state, actor, payload) {
     actor,
     responder: opponentOf(actor),
     notice: payload.notice || '',
-    cards: payload.cards || [],
+    cards: (payload.cards || []).map((item) => (
+      typeof item === 'string' ? { id: item, seat: actor } : item
+    )),
     stack: payload.stack || [],
   };
 }
@@ -416,7 +437,7 @@ function resolveStackTop(state) {
   applyCounterEffects(state, top.seat, getCard(top.cardId));
   const cancelled = stack.pop();
   if (cancelled) {
-    log(state, `「${getCard(cancelled.cardId).name}」は無効になった`, [cancelled.cardId]);
+    log(state, `「${getCard(cancelled.cardId).name}」は無効になった`, [cancelled.cardId], cancelled.seat);
   }
   if (stack.length) resolveStackTop(state);
   else afterChange(state);
@@ -447,7 +468,7 @@ function dealDamage(state, targetInfo, amount) {
   const { unit } = targetInfo;
   if (unit.firstBlock) {
     unit.firstBlock = false;
-    log(state, `${getCard(unit.cardId).name}は傘でダメージを防いだ`, [unit.cardId]);
+    log(state, `${getCard(unit.cardId).name}は傘でダメージを防いだ`, [{ cardId: unit.cardId, seat: seatOfUnit(state, unit) }], seatOfUnit(state, unit));
     return 0;
   }
   let dealt = amount;
@@ -459,7 +480,7 @@ function dealDamage(state, targetInfo, amount) {
     if (seat >= 0) dealt = Math.max(0, dealt - leaderPassive(state, seat, 'leader_guard'));
   }
   if (dealt <= 0) return 0;
-  unit.hp -= dealt;
+  unit.hp = Math.max(0, unit.hp - dealt);
   return dealt;
 }
 
@@ -480,7 +501,7 @@ function destroyDead(state) {
       }
       const card = getCard(unit.cardId);
       const equipped = equipCard(unit);
-      log(state, `${card.name}が退場した`, [card.id]);
+      log(state, `${card.name}が退場した`, [card.id], seat);
       p.grave.push(unit.cardId);
       if (unit.equip) p.grave.push(unit.equip.cardId);
       for (const ef of [...(card.effects || []), ...(equipped?.effects || [])]) {
@@ -509,11 +530,11 @@ function checkWinner(state) {
   if (a <= 0) {
     state.phase = 'over';
     state.winner = 1;
-    log(state, `${state.players[1].name}の勝ち`);
+    log(state, `${state.players[1].name}の勝ち`, [], 1);
   } else if (b <= 0) {
     state.phase = 'over';
     state.winner = 0;
-    log(state, `${state.players[0].name}の勝ち`);
+    log(state, `${state.players[0].name}の勝ち`, [], 0);
   }
 }
 
@@ -538,7 +559,7 @@ function startTurn(state, seat) {
     unit.sick = false;
     unit.attacksUsed = 0;
   }
-  log(state, `${p.name}のターン（コスト${p.maxCost}）`);
+  log(state, `${p.name}のターン（コスト${p.maxCost}）`, [], seat);
   const field = fieldCard(state);
   for (const ef of field?.effects || []) {
     if (ef.trigger === 'start_turn' && ef.op === 'heal_active_leader') {
@@ -675,7 +696,7 @@ function applyOps(state, seat, card, targetUid) {
 }
 
 function resolveSpeech(state, seat, card, targetUid) {
-  log(state, `${state.players[seat].name}が「${card.name}」`, [card.id]);
+  log(state, `${state.players[seat].name}が「${card.name}」`, [card.id], seat);
   applyOps(state, seat, card, targetUid);
   afterChange(state);
 }
@@ -698,7 +719,7 @@ function playFromHand(state, seat, uid, targetUid) {
     p.cost -= card.cost;
     p.hand.splice(index, 1);
     p.grave.push(card.id);
-    log(state, `${p.name}が「${card.name}」で返した`, [card.id]);
+    log(state, `${p.name}が「${card.name}」で返した`, [card.id], seat);
     const stack = [...state.pending.stack, { seat, cardId: card.id, kind: 'counter' }];
     openConfirm(state, seat, {
       notice: `${p.name}が「${card.name}」で返した`,
@@ -750,7 +771,7 @@ function playFromHand(state, seat, uid, targetUid) {
     };
     p.board.push(unit);
     p.playedUnits = (p.playedUnits || 0) + 1;
-    log(state, `${p.name}が${card.name}を出した`, [card.id]);
+    log(state, `${p.name}が${card.name}を出した`, [card.id], seat);
     applyLeaderEffects(state, seat, 'ally_play', { unit });
     syncHpCaps(state);
     applyOps(state, seat, card, targetUid);
@@ -768,11 +789,17 @@ function playFromHand(state, seat, uid, targetUid) {
     info.unit.equip = { uid: nextUid(), cardId: card.id };
     info.unit.firstBlock = hasCardKeyword(card, 'first_block');
     if (hasCardKeyword(card, 'rush') && info.kind === 'unit') info.unit.sick = false;
-    log(state, `${getCard(info.unit.cardId).name}に${card.name}を装備した`, [info.unit.cardId, card.id]);
+    log(state, `${getCard(info.unit.cardId).name}に${card.name}を装備した`, [
+      { cardId: info.unit.cardId, seat },
+      { cardId: card.id, seat },
+    ], seat);
     afterChange(state);
     openConfirm(state, seat, {
       notice: `${getCard(info.unit.cardId).name}に${card.name}を装備した`,
-      cards: [info.unit.cardId, card.id],
+      cards: [
+        { id: info.unit.cardId, seat },
+        { id: card.id, seat },
+      ],
     });
     return { ok: true };
   }
@@ -780,10 +807,10 @@ function playFromHand(state, seat, uid, targetUid) {
   if (card.type === 'field') {
     if (state.field) {
       state.players[state.field.owner].grave.push(state.field.cardId);
-      log(state, `${getCard(state.field.cardId).name}が上書きされた`, [state.field.cardId]);
+      log(state, `${getCard(state.field.cardId).name}が上書きされた`, [{ cardId: state.field.cardId, seat: state.field.owner }], state.field.owner);
     }
     state.field = { cardId: card.id, owner: seat };
-    log(state, `${p.name}がフィールド「${card.name}」を出した`, [card.id]);
+    log(state, `${p.name}がフィールド「${card.name}」を出した`, [card.id], seat);
     afterChange(state);
     openConfirm(state, seat, { notice: `${p.name}がフィールド「${card.name}」を出した`, cards: [card.id] });
     return { ok: true };
@@ -791,7 +818,7 @@ function playFromHand(state, seat, uid, targetUid) {
 
   if (card.type === 'speech') {
     p.grave.push(card.id);
-    log(state, `${p.name}が「${card.name}」を使おうとした`, [card.id]);
+    log(state, `${p.name}が「${card.name}」を使おうとした`, [card.id], seat);
     openConfirm(state, seat, {
       notice: `${p.name}が「${card.name}」を使おうとした`,
       cards: [card.id],
@@ -822,7 +849,8 @@ function strike(state, attackerInfo, targetInfo) {
       log(
         state,
         `${getCard(attackerInfo.unit.cardId).name}の貫通で相手リーダーに${excess}ダメージ`,
-        [attackerInfo.unit.cardId],
+        [{ cardId: attackerInfo.unit.cardId, seat: attackerInfo.seat }],
+        attackerInfo.seat,
       );
     }
   }
@@ -838,7 +866,12 @@ function applyRetaliate(state, attackerInfo, targetInfo) {
     log(
       state,
       `${getCard(targetInfo.unit.cardId).name}の${eq.name}で${getCard(attackerInfo.unit.cardId).name}に${dealt}ダメージ`,
-      [targetInfo.unit.cardId, eq.id, attackerInfo.unit.cardId],
+      [
+        { cardId: targetInfo.unit.cardId, seat: targetInfo.seat },
+        { cardId: eq.id, seat: targetInfo.seat },
+        { cardId: attackerInfo.unit.cardId, seat: attackerInfo.seat },
+      ],
+      targetInfo.seat,
     );
   }
 }
@@ -851,7 +884,11 @@ function applyFirstStrike(state, attackerInfo, targetInfo) {
     log(
       state,
       `${getCard(attackerInfo.unit.cardId).name}の先制で${getCard(targetInfo.unit.cardId).name}はこのターン攻撃できない`,
-      [attackerInfo.unit.cardId, targetInfo.unit.cardId],
+      [
+        { cardId: attackerInfo.unit.cardId, seat: attackerInfo.seat },
+        { cardId: targetInfo.unit.cardId, seat: targetInfo.seat },
+      ],
+      attackerInfo.seat,
     );
     return;
   }
@@ -861,7 +898,8 @@ function applyFirstStrike(state, attackerInfo, targetInfo) {
       log(
         state,
         `${getCard(attackerInfo.unit.cardId).name}の先制で相手リーダーに${extra}ダメージ`,
-        [attackerInfo.unit.cardId],
+        [{ cardId: attackerInfo.unit.cardId, seat: attackerInfo.seat }],
+        attackerInfo.seat,
       );
     }
   }
@@ -894,7 +932,11 @@ function attack(state, seat, attackerUid, targetUid) {
   log(
     state,
     `${getCard(attacker.unit.cardId).name}が${getCard(target.unit.cardId).name}を攻撃`,
-    [attacker.unit.cardId, target.unit.cardId],
+    [
+      { cardId: attacker.unit.cardId, seat: attacker.seat },
+      { cardId: target.unit.cardId, seat: target.seat },
+    ],
+    seat,
   );
 
   const dealt = strike(state, attacker, target);
@@ -911,7 +953,10 @@ function attack(state, seat, attackerUid, targetUid) {
   afterChange(state);
   openConfirm(state, seat, {
     notice: `${getCard(attacker.unit.cardId).name}が${getCard(target.unit.cardId).name}を攻撃`,
-    cards: [attacker.unit.cardId, target.unit.cardId],
+    cards: [
+      { id: attacker.unit.cardId, seat: attacker.seat },
+      { id: target.unit.cardId, seat: target.seat },
+    ],
   });
   return { ok: true };
 }
@@ -957,7 +1002,7 @@ function endTurn(state, seat) {
     afterChange(state);
   }
   if (state.phase === 'over') return { ok: true };
-  log(state, `${p.name}がターンを終了した`);
+  log(state, `${p.name}がターンを終了した`, [], seat);
   openConfirm(state, seat, { notice: `${p.name}がターンを終了した` });
   if (state.pending) state.pending.resume = 'end_turn';
   return { ok: true };
@@ -987,16 +1032,57 @@ export function createMatch({
   drawCards(state, firstSeat, OPENING_FIRST);
   drawCards(state, second, OPENING_SECOND);
   log(state, '試合開始');
-  log(state, `${state.players[firstSeat].name}が先行`);
-  startTurn(state, firstSeat);
+  log(state, `${state.players[firstSeat].name}が先行`, [], firstSeat);
+  state.phase = 'mulligan';
   return state;
+}
+
+function mulligan(state, seat, uids = []) {
+  if (state.phase !== 'mulligan') return { ok: false, error: '今は手札を引き直せません' };
+  const p = state.players[seat];
+  if (!p) return { ok: false, error: '不明なプレイヤーです' };
+  if (p.mulliganDone) return { ok: false, error: '引き直しは1度だけです' };
+  const unique = [...new Set(uids)];
+  const returning = [];
+  for (const uid of unique) {
+    const held = p.hand.find((item) => item.uid === uid);
+    if (!held) return { ok: false, error: 'そのカードは手札にありません' };
+    returning.push(held);
+  }
+  if (returning.length) {
+    const returnedIds = new Set(returning.map((held) => held.uid));
+    p.hand = p.hand.filter((held) => !returnedIds.has(held.uid));
+    p.deck.push(...returning.map((held) => held.cardId));
+    p.deck = shuffle(p.deck, Math.random);
+    drawCards(state, seat, returning.length);
+    log(state, `${p.name}が手札を${returning.length}枚引き直した`, [], seat);
+  } else {
+    log(state, `${p.name}はこの手札で始める`, [], seat);
+  }
+  p.mulliganDone = true;
+  if (!returning.length) p.mulliganReady = true;
+  if (state.players.every((player) => player.mulliganReady)) startTurn(state, state.firstSeat);
+  return { ok: true };
+}
+
+function confirmMulligan(state, seat) {
+  if (state.phase !== 'mulligan') return { ok: false, error: '今は手札を確定できません' };
+  const p = state.players[seat];
+  if (!p?.mulliganDone) return { ok: false, error: '先に手札を決めてください' };
+  if (p.mulliganReady) return { ok: false, error: 'この手札は確定済みです' };
+  p.mulliganReady = true;
+  log(state, `${p.name}はこの手札で始める`, [], seat);
+  if (state.players.every((player) => player.mulliganReady)) startTurn(state, state.firstSeat);
+  return { ok: true };
 }
 
 export function applyAction(state, seat, action) {
   if (!state || state.phase === 'over') return { ok: false, error: '試合は終了しています', state };
   const next = clone(state);
   let result = { ok: false, error: '不明な操作です' };
-  if (action?.type === 'play') result = playFromHand(next, seat, action.uid, action.targetUid || null);
+  if (action?.type === 'mulligan') result = mulligan(next, seat, action.uids || []);
+  else if (action?.type === 'mulligan_confirm') result = confirmMulligan(next, seat);
+  else if (action?.type === 'play') result = playFromHand(next, seat, action.uid, action.targetUid || null);
   else if (action?.type === 'attack') result = attack(next, seat, action.attackerUid, action.targetUid);
   else if (action?.type === 'end_turn') result = endTurn(next, seat);
   else if (action?.type === 'pass_confirm' || action?.type === 'pass_counter') {
@@ -1009,7 +1095,7 @@ export function applyAction(state, seat, action) {
   } else if (action?.type === 'concede') {
     next.phase = 'over';
     next.winner = opponentOf(seat);
-    log(next, `${next.players[seat].name}が投了した`);
+    log(next, `${next.players[seat].name}が投了した`, [], seat);
     result = { ok: true };
   }
   if (!result.ok) return { ...result, state };

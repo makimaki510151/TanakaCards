@@ -2,12 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   KEYWORDS,
+  cardMatchesQuery,
   cardsByType,
   characterCards,
   effectSummary,
   getCard,
   keywordSummary,
   nameHasMark,
+  sortCards,
+  cardDescription,
 } from '../js/cards.js';
 
 const DURATION_MARKERS = ['永続', 'このターンの間', 'ターンの間', '装備している間', '場にいる間', 'フィールドがある間', 'このフィールドがある間'];
@@ -108,6 +111,61 @@ test('発言と装備とフィールドが増えている', () => {
   assert.ok(getCard('yama-yobigoe'));
   assert.ok(getCard('sokko-kuzushi'));
   assert.ok(getCard('nukarumi'));
+});
+
+test('すべてのカードは効果名と効果文を持つ', () => {
+  for (const card of [...cardsByType('speech'), ...cardsByType('equipment'), ...cardsByType('field')]) {
+    assert.ok((card.effects || []).length > 0, card.name);
+    for (const effect of card.effects) {
+      assert.ok(effect.name, `${card.name}の効果名`);
+      assert.ok(effect.text, `${card.name}の効果文`);
+    }
+  }
+  for (const card of characterCards()) {
+    const hasFace = Boolean(card.text) || (card.keywords || []).length > 0 || (card.effects || []).length > 0;
+    assert.ok(hasFace, card.name);
+    for (const effect of card.effects || []) {
+      assert.ok(effect.name && effect.text, `${card.name} ${effect.name || ''}`);
+    }
+  }
+});
+
+test('複数効果のカードは効果文をすべて持つ', () => {
+  for (const id of ['doublecheck', 'sashiire']) {
+    const card = getCard(id);
+    assert.ok(card.effects.length > 1, card.name);
+    for (const effect of card.effects) {
+      assert.ok(effect.name && effect.text, `${card.name} ${effect.name}`);
+    }
+  }
+  assert.equal(getCard('doublecheck').effects.map((effect) => effect.text).join(''), 'カードを1枚引く。相手リーダーに1ダメージ。');
+  assert.equal(getCard('sashiire').effects.map((effect) => effect.text).join(''), '自分のリーダーを2回復する。味方の人物すべての体力を1回復する。');
+});
+
+test('名前とコストと説明文で検索できる', () => {
+  assert.equal(cardMatchesQuery(getCard('tanaka'), '田中'), true);
+  assert.equal(cardMatchesQuery(getCard('tanaka'), 'たなか'), true);
+  assert.equal(cardMatchesQuery(getCard('tanaka'), '2'), true);
+  assert.equal(cardMatchesQuery(getCard('yamada'), '2'), false);
+  assert.equal(cardMatchesQuery(getCard('yamada'), '1'), true);
+  assert.equal(cardMatchesQuery(getCard('isoide'), '攻撃力'), true);
+  assert.equal(cardMatchesQuery(getCard('tanaka'), '会議室'), false);
+});
+
+test('名前とコストと説明文で並べ替えできる', () => {
+  const cards = [getCard('nakamura'), getCard('yamada'), getCard('tanaka')];
+  assert.deepEqual(sortCards(cards, 'name').map((card) => card.id), ['tanaka', 'nakamura', 'yamada']);
+  assert.deepEqual(sortCards(cards, 'cost').map((card) => card.cost), [1, 2, 6]);
+  assert.deepEqual(sortCards(cards, 'cost', 'desc').map((card) => card.cost), [6, 2, 1]);
+  const byText = sortCards(cards, 'text');
+  const texts = byText.map((card) => cardDescription(card));
+  assert.deepEqual(texts, [...texts].sort((a, b) => a.localeCompare(b, 'ja')));
+});
+
+test('リーダーを体力と攻撃力で並べ替えできる', () => {
+  const leaders = [getCard('nakamura'), getCard('yamada'), getCard('tanaka')];
+  assert.deepEqual(sortCards(leaders, 'leaderHp').map((card) => card.leaderHp), [21, 30, 35]);
+  assert.deepEqual(sortCards(leaders, 'leaderAtk', 'desc').map((card) => card.leaderAtk), [3, 2, 2]);
 });
 
 test('数値上昇の効果文に持続を書く', () => {

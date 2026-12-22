@@ -23,7 +23,9 @@ test('CPU同士で試合が最後まで進む', () => {
     firstSeat: 0,
   });
   for (let i = 0; i < 400 && state.phase !== 'over'; i++) {
-    const seat = state.phase === 'confirm' ? state.pending.responder : state.active;
+    const seat = state.phase === 'mulligan'
+      ? state.players.findIndex((player) => !player.mulliganReady)
+      : state.phase === 'confirm' ? state.pending.responder : state.active;
     const action = nextAiAction(state, seat, rng);
     assert.ok(action, `手番${seat}で行動がない`);
     const result = applyAction(state, seat, action);

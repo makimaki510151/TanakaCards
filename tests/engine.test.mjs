@@ -20,15 +20,26 @@ function seqRng(seed = 1) {
   };
 }
 
+function finishOpening(state) {
+  let next = state;
+  for (const seat of [0, 1]) {
+    if (next.phase !== 'mulligan' || next.players[seat].mulliganDone) continue;
+    const kept = applyAction(next, seat, { type: 'mulligan', uids: [] });
+    assert.equal(kept.ok, true, kept.error);
+    next = kept.state;
+  }
+  return next;
+}
+
 function match() {
-  return createMatch({
+  return finishOpening(createMatch({
     players: [
       { name: '先手', deck: STARTER_DECKS[0] },
       { name: '後手', deck: STARTER_DECKS[1] },
     ],
     rng: seqRng(3),
     firstSeat: 0,
-  });
+  }));
 }
 
 function settle(state) {
@@ -60,6 +71,46 @@ test('初期デッキは合法', () => {
   assert.equal(UNLOCK_ALL, true);
 });
 
+test('初期手札のあと、両者は1度だけ引き直せる', () => {
+  let state = createMatch({
+    players: [
+      { name: '先手', deck: STARTER_DECKS[0] },
+      { name: '後手', deck: STARTER_DECKS[1] },
+    ],
+    rng: seqRng(3),
+    firstSeat: 0,
+  });
+  assert.equal(state.phase, 'mulligan');
+  assert.equal(state.turn, 0);
+  assert.equal(state.players[0].hand.length, 3);
+  assert.equal(state.players[1].hand.length, 4);
+  const before = state.players[1].hand.map((held) => held.uid);
+  const returned = before.slice(0, 2);
+  const redraw = applyAction(state, 1, { type: 'mulligan', uids: returned });
+  assert.equal(redraw.ok, true, redraw.error);
+  state = redraw.state;
+  assert.equal(state.phase, 'mulligan');
+  assert.equal(state.players[1].hand.length, 4);
+  assert.equal(state.players[1].mulliganDone, true);
+  assert.equal(state.players[1].mulliganReady, false);
+  assert.equal(returned.every((uid) => state.players[1].hand.some((held) => held.uid === uid)), false);
+  assert.equal(state.log.some((entry) => entry.text === '後手が手札を2枚引き直した'), true);
+  assert.equal(state.log.some((entry) => entry.cards?.length && entry.text.includes('引き直した')), false);
+  const again = applyAction(state, 1, { type: 'mulligan', uids: [] });
+  assert.equal(again.ok, false);
+  const confirmed = applyAction(state, 1, { type: 'mulligan_confirm' });
+  assert.equal(confirmed.ok, true, confirmed.error);
+  state = confirmed.state;
+  assert.equal(state.phase, 'mulligan');
+  const kept = applyAction(state, 0, { type: 'mulligan', uids: [] });
+  assert.equal(kept.ok, true, kept.error);
+  state = kept.state;
+  assert.equal(state.phase, 'main');
+  assert.equal(state.turn, 1);
+  assert.equal(state.players[0].hand.length, 4);
+  assert.equal(state.players[1].hand.length, 4);
+});
+
 test('開始時にリーダーが置かれ、先手はコスト1でドローする', () => {
   const state = match();
   assert.equal(state.players[0].leader.cardId, 'tanaka');
@@ -86,14 +137,14 @@ test('人物は出したターンに攻撃できない', () => {
 });
 
 test('席1が先行なら席1から始まり、先行の制限も席1に付く', () => {
-  const state = createMatch({
+  const state = finishOpening(createMatch({
     players: [
       { name: 'ホスト', deck: STARTER_DECKS[0] },
       { name: 'ゲスト', deck: STARTER_DECKS[1] },
     ],
     rng: seqRng(3),
     firstSeat: 1,
-  });
+  }));
   assert.equal(state.firstSeat, 1);
   assert.equal(state.active, 1);
   assert.equal(state.players[1].hand.length, 4);
@@ -142,6 +193,7 @@ test('リーダーを0以下にすると勝利', () => {
   assert.equal(result.ok, true);
   assert.equal(result.state.phase, 'over');
   assert.equal(result.state.winner, 0);
+  assert.equal(result.state.players[1].leader.hp, 0);
 });
 
 test('攻撃しても相手から殴り返されない', () => {
@@ -343,26 +395,26 @@ test('潜伏中の人物は攻撃されない', () => {
 test('高コストのリーダー攻撃力は人物時より低い', () => {
   const shimizu = getCard('shimizu');
   assert.ok(shimizu.leaderAtk < shimizu.atk);
-  const state = createMatch({
+  const state = finishOpening(createMatch({
     players: [
       { name: '先手', deck: { ...STARTER_DECKS[0], leaderId: 'shimizu', cards: STARTER_DECKS[0].cards.map((id) => (id === 'shimizu' ? 'tanaka' : id)) } },
       { name: '後手', deck: STARTER_DECKS[1] },
     ],
     rng: seqRng(3),
     firstSeat: 0,
-  });
+  }));
   assert.equal(state.players[0].leader.atk, shimizu.leaderAtk);
 });
 
 test('鈴木さんのリーダー時効果で開始コストが増える', () => {
-  const state = createMatch({
+  const state = finishOpening(createMatch({
     players: [
       { name: '先手', deck: { ...STARTER_DECKS[0], leaderId: 'suzuki', cards: STARTER_DECKS[0].cards.map((id) => (id === 'suzuki' ? 'tanaka' : id)) } },
       { name: '後手', deck: STARTER_DECKS[1] },
     ],
     rng: seqRng(3),
     firstSeat: 0,
-  });
+  }));
   assert.equal(state.players[0].maxCost, 1);
   assert.equal(state.players[0].cost, 2);
 });
@@ -489,13 +541,13 @@ test('手札が上限でも一旦保留は人物を手札に戻す', () => {
 });
 
 test('勝敗が決まったあとに勝利の記録を重ねない', () => {
-  let state = createMatch({
+  let state = finishOpening(createMatch({
     players: [
       { name: '先手', deck: { leaderId: 'matsumoto', cards: STARTER_DECKS[0].cards } },
       { name: '後手', deck: { leaderId: 'tanaka', cards: STARTER_DECKS[1].cards } },
     ],
     firstSeat: 0,
-  });
+  }));
   state.players[1].leader.hp = 1;
   state = settle(applyAction(state, 0, { type: 'end_turn' }).state);
   assert.equal(state.phase, 'over');
@@ -530,13 +582,13 @@ test('傘を外すと最初のダメージ無効もなくなる', () => {
 });
 
 test('山札切れでリーダーが倒れても開始時回復では戻らない', () => {
-  let state = createMatch({
+  let state = finishOpening(createMatch({
     players: [
       { name: '先手', deck: STARTER_DECKS[0] },
       { name: '後手', deck: { leaderId: 'ito', cards: STARTER_DECKS[1].cards } },
     ],
     firstSeat: 0,
-  });
+  }));
   state = settle(applyAction(state, 0, { type: 'end_turn' }).state);
   state = settle(applyAction(state, 1, { type: 'end_turn' }).state);
   state.players[1].leader.hp = 1;
@@ -633,5 +685,18 @@ test('使用カードの記録にカードIDが残る', () => {
   state = applyAction(state, 0, { type: 'play', uid: 'hand-suzuki' }).state;
   const line = state.log.find((entry) => entry.text.includes('鈴木さんを出した'));
   assert.ok(line);
-  assert.equal(line.cards.some((card) => card.id === 'suzuki'), true);
+  assert.equal(line.cards.some((card) => card.id === 'suzuki' && card.seat === 0), true);
+  assert.equal(line.seat, 0);
+  assert.equal(state.log.find((entry) => entry.text === '試合開始')?.seat, undefined);
+});
+
+test('攻撃ログのカードに持ち主の席が残る', () => {
+  let state = match();
+  state.players[0].board = [boardUnit('atk1', 'suzuki')];
+  state.players[1].board = [boardUnit('def1', 'ikeda')];
+  state = applyAction(state, 0, { type: 'attack', attackerUid: 'atk1', targetUid: 'def1' }).state;
+  const line = state.log.find((entry) => entry.text.includes('鈴木さんが池田さんを攻撃'));
+  assert.ok(line);
+  assert.equal(line.cards.some((card) => card.id === 'suzuki' && card.seat === 0), true);
+  assert.equal(line.cards.some((card) => card.id === 'ikeda' && card.seat === 1), true);
 });

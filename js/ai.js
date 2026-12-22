@@ -63,8 +63,22 @@ export function chooseMainAction(state, seat, rng = Math.random) {
   return { type: 'end_turn' };
 }
 
+export function chooseMulliganAction(state, seat) {
+  const hand = state.players[seat]?.hand || [];
+  const uids = hand
+    .filter((held) => (getCard(held.cardId)?.cost || 0) >= 4)
+    .map((held) => held.uid);
+  return { type: 'mulligan', uids };
+}
+
 export function nextAiAction(state, seat, rng = Math.random) {
   if (state.phase === 'over') return null;
+  if (state.phase === 'mulligan' && !state.players[seat]?.mulliganDone) {
+    return chooseMulliganAction(state, seat);
+  }
+  if (state.phase === 'mulligan' && state.players[seat]?.mulliganDone && !state.players[seat]?.mulliganReady) {
+    return { type: 'mulligan_confirm' };
+  }
   if (state.phase === 'confirm' && state.pending?.responder === seat) {
     return chooseConfirmAction(state, seat, rng);
   }
