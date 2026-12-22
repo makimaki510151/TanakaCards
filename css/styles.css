@@ -46,6 +46,7 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
 .lead { margin: 0.7rem 0 0.4rem; }
 .version, .hint { color: var(--muted); font-size: 0.9rem; }
 .stack { display: grid; gap: 0.5rem; margin-top: 1rem; }
+[hidden] { display: none !important; }
 .field { display: grid; gap: 0.25rem; margin: 0.8rem 0; font-size: 0.92rem; }
 .field input, .field select {
   border: 1px solid var(--line-strong);
@@ -272,7 +273,7 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
 
 .lobby-players { list-style: none; padding: 0; margin: 0.8rem 0; }
 .lobby-players li { border-bottom: 1px solid var(--line); padding: 0.4rem 0; }
-.room-code { margin: 0.6rem 0; font-size: 1.1rem; }
+.room-code { margin: 0.6rem 0; font-size: 1.1rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 
 #screen-battle.active {
   height: 100vh;
