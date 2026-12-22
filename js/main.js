@@ -18,6 +18,7 @@ import {
   keywordSummary,
   keywordText,
   cardKeywordEntries,
+  cardTextParts,
 } from './cards.js';
 import {
   PACKS,
@@ -101,6 +102,7 @@ const app = {
   inspectIds: [],
   inspectIndex: 0,
   inspectExtra: {},
+  inspectReturn: null,
   lastAction: null,
   handoffSeat: null,
   pendingLobbyDeckId: null,
@@ -257,7 +259,7 @@ function cardEl(card, extra = {}) {
     <div class="card-name">${escapeHtml(card.name)}</div>
     ${keywords ? `<div class="card-keywords">${escapeHtml(keywords)}</div>` : ''}
     ${extra.compact || extra.inspect ? '' : (effectNames(card) ? `<div class="card-effect-name">${escapeHtml(effectNames(card))}</div>` : '')}
-    <div class="${effects.length || keywords ? 'card-effect-text' : 'card-plain'}">${escapeHtml(face)}</div>
+    <div class="${effects.length || keywords ? 'card-effect-text' : 'card-plain'}">${cardTextHtml(face)}</div>
     <div class="card-bottom">
       ${card.type === 'character' ? `<span class="stat-atk"${statTitle('攻撃力', atkDelta)}>${extra.atk ?? card.atk}${formatStatDelta(atkDelta)}</span><span class="stat-hp"${statTitle('体力', hpDelta)}>${Math.max(0, extra.hp ?? card.hp)}/${extra.maxHp ?? card.hp}${formatStatDelta(hpDelta)}</span>` : '<span></span>'}
       ${card.type === 'character' && extra.role !== 'leader' && extra.showLeaderHp ? `<span>L${card.leaderHp} 攻${card.leaderAtk ?? card.atk}</span>` : ''}
@@ -265,7 +267,51 @@ function cardEl(card, extra = {}) {
     ${extra.equipName ? `<div class="equip-line">装備：${escapeHtml(extra.equipName)}</div>` : ''}
   `;
   if (!extra.inspect) bindCardInspect(btn, card.id, extra);
+  bindTokenLinks(btn);
   return btn;
+}
+
+function cardTextHtml(text) {
+  return cardTextParts(text).map((part) => {
+    if (!part.tokenId) return escapeHtml(part.text);
+    return `<span class="token-link" role="button" tabindex="0" data-token-id="${escapeHtml(part.tokenId)}">${escapeHtml(part.text)}</span>`;
+  }).join('');
+}
+
+function fillCardText(el, text) {
+  el.innerHTML = cardTextHtml(text);
+  bindTokenLinks(el);
+}
+
+function bindTokenLinks(root) {
+  for (const link of root.querySelectorAll('.token-link')) {
+    const open = (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      openTokenInspect(link.dataset.tokenId);
+    };
+    link.addEventListener('click', open);
+    link.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') open(event);
+    });
+    link.addEventListener('contextmenu', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      openTokenInspect(link.dataset.tokenId);
+    });
+  }
+}
+
+function openTokenInspect(tokenId) {
+  const card = getCard(tokenId);
+  if (!card?.token) return;
+  if (!$('#inspect-overlay').hidden && app.inspectIds[app.inspectIndex] !== tokenId) {
+    app.inspectReturn = {
+      cardId: app.inspectIds[app.inspectIndex],
+      extra: app.inspectExtra,
+    };
+  }
+  openCardInspect(tokenId, { inspectIds: [tokenId], showLeaderHp: card.type === 'character', keepReturn: true });
 }
 
 function bindCardInspect(el, cardId, extra = {}) {
@@ -293,6 +339,7 @@ function ownedVisibleCards(filter, query, sort, order, ownedOnly) {
 }
 
 function openCardInspect(cardId, extra = {}) {
+  if (!extra.keepReturn) app.inspectReturn = null;
   const ids = extra.inspectIds?.length ? extra.inspectIds : [cardId];
   const index = Math.max(0, ids.indexOf(cardId));
   app.inspectIds = ids;
@@ -341,19 +388,23 @@ function renderInspect() {
   }
   if (!rows.length) {
     const p = document.createElement('p');
-    p.textContent = card.text || '効果はありません。';
+    fillCardText(p, card.text || '効果はありません。');
     box.append(p);
   } else {
     for (const row of rows) {
       const div = document.createElement('div');
       div.className = 'inspect-effect';
-      div.innerHTML = `<strong>${escapeHtml(row.name)}</strong><span>${escapeHtml(row.text)}</span>`;
+      const name = document.createElement('strong');
+      name.textContent = row.name;
+      const text = document.createElement('span');
+      fillCardText(text, row.text);
+      div.append(name, text);
       box.append(div);
     }
     if (card.text) {
       const note = document.createElement('p');
       note.className = 'hint';
-      note.textContent = card.text;
+      fillCardText(note, card.text);
       box.append(note);
     }
   }
@@ -373,13 +424,17 @@ function renderInspect() {
       for (const effect of equip.effects || []) equipRows.push(effect);
       if (!equipRows.length) {
         const p = document.createElement('p');
-        p.textContent = equip.text || '効果はありません。';
+        fillCardText(p, equip.text || '効果はありません。');
         block.append(p);
       } else {
         for (const row of equipRows) {
           const div = document.createElement('div');
           div.className = 'inspect-effect';
-          div.innerHTML = `<strong>${escapeHtml(row.name)}</strong><span>${escapeHtml(row.text)}</span>`;
+          const name = document.createElement('strong');
+          name.textContent = row.name;
+          const text = document.createElement('span');
+          fillCardText(text, row.text);
+          div.append(name, text);
           block.append(div);
         }
       }
@@ -391,10 +446,17 @@ function renderInspect() {
   $('#btn-inspect-next').disabled = !many;
   $('#btn-inspect-prev').classList.toggle('is-idle', !many);
   $('#btn-inspect-next').classList.toggle('is-idle', !many);
+  $('#btn-inspect-close').textContent = app.inspectReturn ? '戻る' : '閉じる';
   overlay.hidden = false;
 }
 
 function closeCardInspect() {
+  if (app.inspectReturn) {
+    const previous = app.inspectReturn;
+    app.inspectReturn = null;
+    openCardInspect(previous.cardId, previous.extra || {});
+    return;
+  }
   $('#inspect-overlay').hidden = true;
 }
 
