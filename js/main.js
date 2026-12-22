@@ -37,6 +37,7 @@ import {
   loadPlayerName,
   openOwnedPack,
   ownedCount,
+  OFFLINE_WIN_STONES,
   rewardMultiplayer,
   rewardOfflineWin,
   saveActiveDeckId,
@@ -2031,7 +2032,7 @@ function renderOffline() {
     const item = document.createElement('article');
     item.className = 'pack-item';
     const first = wins[battleId] ? '初勝利済み' : '初勝利で未所持カードを入手';
-    item.innerHTML = `<strong>${deck.name}</strong><span class="hint">勝利で田中石1個　${first}</span>`;
+    item.innerHTML = `<strong>${deck.name}</strong><span class="hint">勝利で田中石${OFFLINE_WIN_STONES}個　${first}</span>`;
     const button = document.createElement('button');
     button.className = 'btn primary';
     button.type = 'button';
@@ -2065,7 +2066,7 @@ function grantMatchReward(state, kind) {
     const extra = result.first && result.gained.length
       ? ` 未所持カードを${result.gained.length}枚入手しました。`
       : '';
-    return `田中石を1個獲得しました。${extra}`;
+    return `田中石を${OFFLINE_WIN_STONES}個獲得しました。${extra}`;
   }
   if (app.mode === 'host' || app.mode === 'guest') {
     const result = kind === 'win' ? 'win' : 'loss';

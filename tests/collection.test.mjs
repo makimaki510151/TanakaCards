@@ -166,20 +166,21 @@ test('デイリーパックは全カードから出る', () => {
   }
 });
 
-test('オフライン初勝利は未所持カードを渡し、勝利ごとに田中石を1個渡す', () => {
+test('オフライン初勝利は未所持カードを渡し、勝利ごとに田中石を5個渡す', () => {
   const stones = loadCollection().stones;
   const first = rewardOfflineWin('offline-sato-guard', STARTER_DECKS[1]);
   assert.equal(first.first, true);
-  assert.equal(first.collection.stones, stones + 1);
+  assert.equal(first.stones, 5);
+  assert.equal(first.collection.stones, stones + 5);
   assert.ok(ownedCount(first.collection, 'sato') >= 1);
   const second = rewardOfflineWin('offline-sato-guard', STARTER_DECKS[1]);
   assert.equal(second.first, false);
-  assert.equal(second.collection.stones, stones + 2);
+  assert.equal(second.collection.stones, stones + 10);
 });
 
 test('マルチの勝敗で田中石を配る', () => {
   const before = loadCollection().stones;
-  assert.equal(rewardMultiplayer('win').stones, 10);
-  assert.equal(rewardMultiplayer('loss').stones, 5);
-  assert.equal(loadCollection().stones, before + 15);
+  assert.equal(rewardMultiplayer('win').stones, 20);
+  assert.equal(rewardMultiplayer('loss').stones, 10);
+  assert.equal(loadCollection().stones, before + 30);
 });
