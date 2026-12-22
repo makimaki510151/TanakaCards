@@ -122,7 +122,6 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
 }
 .panel.wide { width: min(1100px, 100%); }
 .eyebrow { color: var(--muted); font-size: 0.85rem; margin-bottom: 0.35rem; }
-.lead { margin: 0.7rem 0 0.4rem; }
 .version, .hint { color: var(--muted); font-size: 0.9rem; }
 .version-link {
   border: 0;
@@ -674,8 +673,29 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
 }
 .toast[hidden] { display: none; }
 
-#screen-howto ol, #screen-howto ul { margin: 0.3rem 0 0.8rem 1.2rem; }
+#screen-howto ol, #screen-howto ul { margin: 0.3rem 0 0.2rem 1.2rem; }
 #screen-howto p { margin: 0.4rem 0; }
+.howto-cats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.85rem 0 0.2rem;
+}
+.howto-cats a {
+  border: 1px solid var(--line);
+  background: #fff;
+  color: inherit;
+  text-decoration: none;
+  padding: 0.22rem 0.55rem;
+  font-size: 0.88rem;
+}
+.howto-block {
+  border-top: 1px solid var(--line);
+  margin-top: 0.85rem;
+  padding-top: 0.15rem;
+  scroll-margin-top: 4.2rem;
+}
+.howto-block h3 { margin-top: 0.7rem; }
 .patch-note {
   border-top: 1px solid var(--line);
   padding: 0.85rem 0 0.2rem;
@@ -712,7 +732,6 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
     align-items: flex-start;
     padding-bottom: 0.7rem;
   }
-  .title-hero .lead { font-size: 0.9rem; }
   .title-setup {
     grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
     gap: 0.55rem;
