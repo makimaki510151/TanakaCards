@@ -18,11 +18,11 @@
       <h1>戦え！田中さん！</h1>
       <p class="lead">リーダーの体力を0にした側の勝ち。コストは毎ターン増えて、上限は10。</p>
       <p class="version" id="app-version-label">v—</p>
-      <label class="field">
+      <label class="form-field">
         名前
         <input id="player-name" maxlength="12" autocomplete="nickname" />
       </label>
-      <label class="field">
+      <label class="form-field">
         使用デッキ
         <select id="title-deck"></select>
       </label>
@@ -108,13 +108,13 @@
         <p class="hint" id="deck-status"></p>
       </div>
       <div class="deck-toolbar">
-        <label class="field">保存デッキ
+        <label class="form-field">保存デッキ
           <select id="deck-select"></select>
         </label>
-        <label class="field">デッキ名
+        <label class="form-field">デッキ名
           <input id="deck-name" maxlength="20" />
         </label>
-        <label class="field">リーダー
+        <label class="form-field">リーダー
           <select id="deck-leader"></select>
         </label>
       </div>
@@ -146,7 +146,7 @@
     <div class="panel">
       <h2 id="foe-deck-title">相手デッキ</h2>
       <p class="hint" id="foe-deck-hint">CPUが使うデッキを選んでください。</p>
-      <label class="field">
+      <label class="form-field">
         <span id="foe-deck-label">相手デッキ</span>
         <select id="foe-deck-select"></select>
       </label>
@@ -163,11 +163,11 @@
       <p class="room-code">部屋コード <strong id="lobby-code">------</strong>
         <button class="btn small" id="btn-copy-code" type="button" hidden>コードをコピー</button>
       </p>
-      <label class="field" id="join-code-field" hidden>
+      <label class="form-field" id="join-code-field" hidden>
         部屋コード
         <input id="join-code" maxlength="6" placeholder="AB12CD" />
       </label>
-      <label class="field">
+      <label class="form-field">
         使用デッキ
         <select id="lobby-deck"></select>
       </label>
