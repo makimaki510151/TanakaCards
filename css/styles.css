@@ -835,6 +835,8 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
   background: #fff;
 }
 .daily-banner .row-actions { margin-top: 0.5rem; }
+.pack-open-count { margin: 0.35rem 0 0; max-width: 12rem; }
+.pack-item .pack-open-count { margin-top: 0.15rem; }
 .pack-list, .starter-list { display: grid; gap: 0.7rem; margin-top: 0.8rem; }
 .pack-item, .starter-card {
   border: 1px solid var(--line-strong);
@@ -860,6 +862,12 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
   justify-items: center;
   gap: 0.8rem;
   text-align: center;
+}
+.open-stage.many {
+  width: min(1100px, 100%);
+  align-content: start;
+  min-height: 0;
+  padding-top: 0.4rem;
 }
 .open-kicker { letter-spacing: 0.16em; color: var(--muted); }
 .pack-wrap {
@@ -968,6 +976,7 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
   opacity: 0;
   transform: translateY(80px) rotate(-8deg) scale(0.7);
 }
+.open-cards.many .open-card { width: 112px; }
 .open-card.show {
   animation: card-burst 0.7s ease forwards;
 }
@@ -1053,6 +1062,7 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
   .title-actions { gap: 0.4rem; }
   .title-links { margin-top: 0.8rem; padding-top: 0.7rem; }
   #screen-howto ol, #screen-howto ul { margin-left: 1rem; padding-left: 0.2rem; }
+  .open-cards.many .open-card { width: 96px; }
   .stone-reward { flex-wrap: wrap; }
   .outcome-panel.has-reward { width: min(100%, 540px); }
   .tanaka-stone { width: 3.55rem; height: 3.05rem; }
