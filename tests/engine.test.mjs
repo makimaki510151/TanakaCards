@@ -634,4 +634,6 @@ test('使用カードの記録にカードIDが残る', () => {
   const line = state.log.find((entry) => entry.text.includes('鈴木さんを出した'));
   assert.ok(line);
   assert.equal(line.cards.some((card) => card.id === 'suzuki'), true);
+  assert.equal(line.seat, 0);
+  assert.equal(state.log.find((entry) => entry.text === '試合開始')?.seat, undefined);
 });

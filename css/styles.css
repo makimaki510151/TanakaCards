@@ -384,6 +384,15 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
   border-bottom: 1px solid var(--line);
   padding-bottom: 0.2rem;
 }
+.log div.log-ally,
+.log div.log-enemy {
+  border-left: 3px solid currentColor;
+  padding-left: 0.35rem;
+}
+.log div.log-ally { color: #1d4f78; }
+.log div.log-enemy { color: var(--stamp); }
+.log div.log-ally .log-card,
+.log div.log-enemy .log-card { color: inherit; }
 #counter-text .log-card {
   font: inherit;
 }

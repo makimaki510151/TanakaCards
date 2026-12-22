@@ -274,6 +274,8 @@ function renderLog(entries) {
   logEl.replaceChildren();
   for (const entry of entries) {
     const row = document.createElement('div');
+    if (entry.seat === app.viewingSeat) row.classList.add('log-ally');
+    else if (entry.seat === 0 || entry.seat === 1) row.classList.add('log-enemy');
     appendLogText(row, entry);
     logEl.append(row);
   }
