@@ -29,7 +29,7 @@ import {
   SERIES0_PACK_ID,
   DAILY_PACK_ID,
 } from '../js/collection.js';
-import { STARTER_DECKS, allCardIds } from '../js/cards.js';
+import { STARTER_DECKS, SERIES1_OFFLINE_DECKS, allCardIds, getCard, offlineDecks } from '../js/cards.js';
 
 test('トレードとパックは開いている', () => {
   assert.equal(TRADE_ENABLED, true);
@@ -176,6 +176,33 @@ test('オフライン初勝利は未所持カードを渡し、勝利ごとに�
   assert.ok(first.gained.length > 0);
   assert.deepEqual(first.converted, []);
   const second = rewardOfflineWin('offline-sato-guard', STARTER_DECKS[1]);
+  assert.equal(second.first, false);
+  assert.deepEqual(second.gained, []);
+  assert.equal(second.collection.stones, stones + 10);
+});
+
+test('第1弾のオフラインデッキは第1弾のカードだけで合法', () => {
+  assert.equal(SERIES1_OFFLINE_DECKS.length, 2);
+  assert.equal(offlineDecks().length, STARTER_DECKS.length + SERIES1_OFFLINE_DECKS.length);
+  for (const deck of SERIES1_OFFLINE_DECKS) {
+    const result = validateDeck(deck, loadCollection(), { checkOwned: false });
+    assert.equal(result.ok, true, `${deck.name}: ${result.errors.join(',')}`);
+    assert.equal(getCard(deck.leaderId).pack, 'series1');
+    for (const id of deck.cards) assert.equal(getCard(id).pack, 'series1', id);
+  }
+});
+
+test('第1弾のオフライン初勝利も田中石5個と未所持カードを渡す', () => {
+  const deck = SERIES1_OFFLINE_DECKS[0];
+  const stones = loadCollection().stones;
+  const first = rewardOfflineWin(`offline-${deck.id}`, deck);
+  assert.equal(first.first, true);
+  assert.equal(first.stones, 5);
+  assert.equal(first.collection.stones, stones + 5);
+  assert.ok(first.gained.length > 0);
+  assert.ok(ownedCount(first.collection, deck.leaderId) >= 1);
+  assert.deepEqual(first.converted, []);
+  const second = rewardOfflineWin(`offline-${deck.id}`, deck);
   assert.equal(second.first, false);
   assert.deepEqual(second.gained, []);
   assert.equal(second.collection.stones, stones + 10);

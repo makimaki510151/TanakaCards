@@ -1949,3 +1949,65 @@ export const STARTER_DECKS = [
     ],
   },
 ];
+
+export const SERIES1_OFFLINE_DECKS = [
+  {
+    id: 'series1-guard',
+    name: '召喚の守りデッキ',
+    leaderId: 'miyazaki',
+    cards: [
+      'nishimura', 'nishimura', 'nishimura',
+      'ota', 'ota',
+      'miura', 'miura', 'miura',
+      'okamoto', 'okamoto', 'okamoto',
+      'takeuchi', 'takeuchi', 'takeuchi',
+      'kudo', 'kudo',
+      'ishii', 'ishii',
+      'tetsudatte', 'tetsudatte', 'tetsudatte',
+      'mamori-yonde', 'mamori-yonde', 'mamori-yonde',
+      'narande', 'narande',
+      'ninzu-kakunin', 'ninzu-kakunin',
+      'tehai-matte', 'tehai-matte',
+      'yobi-isu', 'yobi-isu',
+      'naisen', 'naisen',
+      'hoju-danboru',
+      'taiki-retsu',
+      'hikaeshitsu',
+      'tsuyoguchi',
+    ],
+  },
+  {
+    id: 'series1-rally',
+    name: '召喚の総出デッキ',
+    leaderId: 'sakamoto',
+    cards: [
+      'nishimura', 'nishimura',
+      'fukuda', 'fukuda',
+      'nakajima', 'nakajima', 'nakajima',
+      'harada', 'harada',
+      'kaneko', 'kaneko',
+      'wada', 'wada',
+      'sakai', 'sakai',
+      'hasegawa', 'hasegawa',
+      'tetsudatte', 'tetsudatte',
+      'isoide-kite', 'isoide-kite',
+      'mae-ni-dete', 'mae-ni-dete',
+      'soude', 'soude',
+      'gorei-kakemasu',
+      'hitode-osu',
+      'kochira-yobu',
+      'rinji-wansho', 'rinji-wansho',
+      'yobidashi-bell', 'yobidashi-bell',
+      'shukkinbo',
+      'yudobo',
+      'hancho-boshi',
+      'uketsuke',
+      'sagyoba',
+      'asa-tenko',
+    ],
+  },
+];
+
+export function offlineDecks() {
+  return [...STARTER_DECKS, ...SERIES1_OFFLINE_DECKS];
+}
