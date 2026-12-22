@@ -43,9 +43,18 @@ function settle(state) {
 
 test('初期デッキは合法', () => {
   const collection = loadCollection();
+  assert.equal(STARTER_DECKS.length, 3);
+  assert.deepEqual(STARTER_DECKS.map((deck) => deck.name), [
+    '田中さんのデッキ',
+    '守り的なデッキ',
+    '攻撃的なデッキ',
+  ]);
+  assert.equal(STARTER_DECKS[0].leaderId, 'tanaka');
+  assert.equal(STARTER_DECKS[1].leaderId, 'sato');
+  assert.equal(STARTER_DECKS[2].leaderId, 'watanabe');
   for (const deck of STARTER_DECKS) {
     const result = validateDeck(deck, collection);
-    assert.equal(result.ok, true, result.errors.join(','));
+    assert.equal(result.ok, true, `${deck.name}: ${result.errors.join(',')}`);
     assert.ok(deck.cards.length >= 30 && deck.cards.length <= 40);
   }
   assert.equal(UNLOCK_ALL, true);
