@@ -87,6 +87,15 @@ test('傘の内部キーワード名は表示しない', () => {
   assert.equal(effectSummary(getCard('kasa')).includes('first_block'), false);
 });
 
+test('カウンター専用の発言はコスト0か1', () => {
+  const counters = cardsByType('speech').filter((card) => card.timing === 'counter');
+  assert.ok(counters.length >= 5);
+  for (const card of counters) {
+    assert.ok(card.cost === 0 || card.cost === 1, `${card.name}:${card.cost}`);
+  }
+  assert.equal(getCard('matte').cost, 0);
+});
+
 test('発言と装備とフィールドが増えている', () => {
   assert.ok(cardsByType('speech').length >= 24);
   assert.ok(cardsByType('equipment').length >= 16);
