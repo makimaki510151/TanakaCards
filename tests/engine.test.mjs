@@ -8,6 +8,8 @@ import {
   viewForSeat,
   canUnitAttack,
   legalAttackTargets,
+  shouldHoldEndTurn,
+  unusedAttackers,
 } from '../js/engine.js';
 
 function seqRng(seed = 1) {
@@ -91,6 +93,20 @@ test('席1が先行なら席1から始まり、先行の制限も席1に付く',
   assert.equal(state.players[0].maxCost, 0);
   assert.equal(canUnitAttack(state, 1, state.players[1].leader.uid), false);
   assert.ok(state.log.some((entry) => entry.text === 'ゲストが先行'));
+});
+
+test('攻撃できる人物がいるターン終了は1度だけ止める', () => {
+  const first = match();
+  assert.equal(unusedAttackers(first, 0).length, 0);
+  assert.equal(shouldHoldEndTurn(first, 0, false), false);
+
+  let state = settle(applyAction(first, 0, { type: 'end_turn' }).state);
+  state = settle(applyAction(state, 1, { type: 'end_turn' }).state);
+  assert.equal(state.active, 0);
+  assert.ok(unusedAttackers(state, 0).some((unit) => unit.uid === state.players[0].leader.uid));
+  assert.equal(shouldHoldEndTurn(state, 0, false), true);
+  assert.equal(shouldHoldEndTurn(state, 0, true), false);
+  assert.equal(shouldHoldEndTurn(state, 1, false), false);
 });
 
 test('先行の1ターン目はリーダーで攻撃できない', () => {
