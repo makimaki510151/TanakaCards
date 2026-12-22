@@ -2262,6 +2262,7 @@ function bind() {
     app.net = null;
     resetTrade();
     fillTitleDeckSelects();
+    renderTitleMeta();
     showScreen('screen-title');
   };
   $('#btn-trade-offer').onclick = offerTrade;
