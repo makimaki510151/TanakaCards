@@ -141,7 +141,7 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
 .hand .card-effect-text,
 .hand .card-plain {
   display: -webkit-box;
-  -webkit-line-clamp: 4;
+  -webkit-line-clamp: 6;
   -webkit-box-orient: vertical;
 }
 .stat-atk { color: var(--stamp); font-weight: 700; }
@@ -353,7 +353,7 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
   overflow-x: auto;
   min-height: 0;
 }
-.hand .card { width: 104px; flex: 0 0 auto; }
+.hand .card { width: 118px; flex: 0 0 auto; }
 .foe-hand .card { width: 42px; }
 .battle .card-name { font-size: 0.82rem; }
 .battle .card-top, .battle .card-bottom { font-size: 0.68rem; }
@@ -399,11 +399,6 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
 .log-card.enemy { color: var(--stamp); }
 .card.side-ally { border-color: #1d4f78; box-shadow: inset 3px 0 0 #1d4f78; }
 .card.side-enemy { border-color: var(--stamp); box-shadow: inset 3px 0 0 var(--stamp); }
-.card-leader-effect {
-  font-size: 0.7rem;
-  color: var(--muted);
-  line-height: 1.3;
-}
 .outcome-panel {
   width: min(420px, 100%);
   background: var(--card);

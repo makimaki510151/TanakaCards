@@ -135,10 +135,8 @@ function cardFaceText(card, extra = {}) {
   if (extra.inspect) return effectNames(card) || card.text || '';
   if (extra.compact) return effectNames(card) || '';
   const texts = effectTexts(card);
-  const kwTexts = keywordTexts(card);
-  if (texts && kwTexts) return `${texts}${kwTexts}`;
   if (texts) return texts;
-  if (keywords) return card.text || kwTexts;
+  if (keywords) return card.text || keywordTexts(card);
   return card.text || effectSummary(card) || '';
 }
 
@@ -161,9 +159,8 @@ function cardEl(card, extra = {}) {
     ${keywords ? `<div class="card-keywords">${escapeHtml(keywords)}</div>` : ''}
     ${extra.compact || extra.inspect ? '' : (effectNames(card) ? `<div class="card-effect-name">${escapeHtml(effectNames(card))}</div>` : '')}
     <div class="${effects.length || keywords ? 'card-effect-text' : 'card-plain'}">${escapeHtml(face)}</div>
-    ${card.type === 'character' && extra.role !== 'leader' && extra.showLeaderHp && !extra.compact && !extra.inspect && (card.leaderEffects || []).length ? `<div class="card-leader-effect">${escapeHtml(card.leaderEffects.map((effect) => effect.text).join(''))}</div>` : ''}
     <div class="card-bottom">
-      ${card.type === 'character' ? `<span class="stat-atk">${extra.atk ?? card.atk}</span><span class="stat-hp">${extra.hp ?? card.hp}/${extra.maxHp ?? card.hp}</span>` : '<span></span>'}
+      ${card.type === 'character' ? `<span class="stat-atk">${extra.atk ?? card.atk}</span><span class="stat-hp">${Math.max(0, extra.hp ?? card.hp)}/${extra.maxHp ?? card.hp}</span>` : '<span></span>'}
       ${card.type === 'character' && extra.role !== 'leader' && extra.showLeaderHp ? `<span>L${card.leaderHp} 攻${card.leaderAtk ?? card.atk}</span>` : ''}
     </div>
     ${extra.equipName ? `<div class="equip-line">装備：${escapeHtml(extra.equipName)}</div>` : ''}
@@ -403,8 +400,8 @@ function renderBattle() {
 
   $('#me-name').textContent = mine.name;
   $('#foe-name').textContent = theirs.name;
-  $('#me-meta').textContent = ` HP ${mine.leader.hp}  山札 ${mine.deckCount ?? mine.deck.length}  手札 ${mine.handCount ?? mine.hand.length}`;
-  $('#foe-meta').textContent = ` HP ${theirs.leader.hp}  山札 ${theirs.deckCount ?? theirs.deck.length}  手札 ${theirs.handCount ?? theirs.hand.length}`;
+  $('#me-meta').textContent = ` HP ${Math.max(0, mine.leader.hp)}  山札 ${mine.deckCount ?? mine.deck.length}  手札 ${mine.handCount ?? mine.hand.length}`;
+  $('#foe-meta').textContent = ` HP ${Math.max(0, theirs.leader.hp)}  山札 ${theirs.deckCount ?? theirs.deck.length}  手札 ${theirs.handCount ?? theirs.hand.length}`;
   renderCostMeter($('#me-cost'), mine);
   renderCostMeter($('#foe-cost'), theirs);
   $('#turn-label').textContent = state.phase === 'over'

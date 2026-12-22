@@ -478,7 +478,7 @@ function dealDamage(state, targetInfo, amount) {
     if (seat >= 0) dealt = Math.max(0, dealt - leaderPassive(state, seat, 'leader_guard'));
   }
   if (dealt <= 0) return 0;
-  unit.hp -= dealt;
+  unit.hp = Math.max(0, unit.hp - dealt);
   return dealt;
 }
 

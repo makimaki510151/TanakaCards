@@ -142,6 +142,7 @@ test('リーダーを0以下にすると勝利', () => {
   assert.equal(result.ok, true);
   assert.equal(result.state.phase, 'over');
   assert.equal(result.state.winner, 0);
+  assert.equal(result.state.players[1].leader.hp, 0);
 });
 
 test('攻撃しても相手から殴り返されない', () => {
