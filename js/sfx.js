@@ -57,6 +57,15 @@ const PATTERNS = {
   confirm: () => tone({ freq: 480, dur: 0.08, type: 'sine', gain: 0.03 }),
   error: () => tone({ freq: 160, dur: 0.12, type: 'square', gain: 0.035 }),
   warn: () => tone({ freq: 300, dur: 0.1, type: 'triangle', gain: 0.035 }),
+  win: () => {
+    tone({ freq: 520, dur: 0.1, type: 'triangle', gain: 0.04 });
+    setTimeout(() => tone({ freq: 660, dur: 0.1, type: 'triangle', gain: 0.04 }), 90);
+    setTimeout(() => tone({ freq: 820, dur: 0.16, type: 'triangle', gain: 0.045 }), 180);
+  },
+  loss: () => {
+    tone({ freq: 220, dur: 0.16, type: 'sawtooth', gain: 0.04, slide: -80 });
+    setTimeout(() => tone({ freq: 140, dur: 0.22, type: 'square', gain: 0.04, slide: -50 }), 120);
+  },
 };
 
 export function unlockSfx() {

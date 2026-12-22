@@ -31,7 +31,14 @@ function clone(value) {
 }
 
 function log(state, text, cards = [], seat = null) {
-  const refs = cards.map(cardLogRef).filter(Boolean);
+  const refs = cards.map((item) => {
+    const cardId = typeof item === 'string' ? item : item?.cardId;
+    const ref = cardLogRef(cardId);
+    if (!ref) return null;
+    const cardSeat = typeof item === 'object' && (item.seat === 0 || item.seat === 1) ? item.seat : seat;
+    if (cardSeat === 0 || cardSeat === 1) ref.seat = cardSeat;
+    return ref;
+  }).filter(Boolean);
   const entry = { t: Date.now(), text, cards: refs };
   if (seat === 0 || seat === 1) entry.seat = seat;
   state.log.unshift(entry);
@@ -387,7 +394,9 @@ function openConfirm(state, actor, payload) {
     actor,
     responder: opponentOf(actor),
     notice: payload.notice || '',
-    cards: payload.cards || [],
+    cards: (payload.cards || []).map((item) => (
+      typeof item === 'string' ? { id: item, seat: actor } : item
+    )),
     stack: payload.stack || [],
   };
 }
@@ -457,7 +466,7 @@ function dealDamage(state, targetInfo, amount) {
   const { unit } = targetInfo;
   if (unit.firstBlock) {
     unit.firstBlock = false;
-    log(state, `${getCard(unit.cardId).name}は傘でダメージを防いだ`, [unit.cardId], seatOfUnit(state, unit));
+    log(state, `${getCard(unit.cardId).name}は傘でダメージを防いだ`, [{ cardId: unit.cardId, seat: seatOfUnit(state, unit) }], seatOfUnit(state, unit));
     return 0;
   }
   let dealt = amount;
@@ -778,11 +787,17 @@ function playFromHand(state, seat, uid, targetUid) {
     info.unit.equip = { uid: nextUid(), cardId: card.id };
     info.unit.firstBlock = hasCardKeyword(card, 'first_block');
     if (hasCardKeyword(card, 'rush') && info.kind === 'unit') info.unit.sick = false;
-    log(state, `${getCard(info.unit.cardId).name}に${card.name}を装備した`, [info.unit.cardId, card.id], seat);
+    log(state, `${getCard(info.unit.cardId).name}に${card.name}を装備した`, [
+      { cardId: info.unit.cardId, seat },
+      { cardId: card.id, seat },
+    ], seat);
     afterChange(state);
     openConfirm(state, seat, {
       notice: `${getCard(info.unit.cardId).name}に${card.name}を装備した`,
-      cards: [info.unit.cardId, card.id],
+      cards: [
+        { id: info.unit.cardId, seat },
+        { id: card.id, seat },
+      ],
     });
     return { ok: true };
   }
@@ -790,7 +805,7 @@ function playFromHand(state, seat, uid, targetUid) {
   if (card.type === 'field') {
     if (state.field) {
       state.players[state.field.owner].grave.push(state.field.cardId);
-      log(state, `${getCard(state.field.cardId).name}が上書きされた`, [state.field.cardId], seat);
+      log(state, `${getCard(state.field.cardId).name}が上書きされた`, [{ cardId: state.field.cardId, seat: state.field.owner }], state.field.owner);
     }
     state.field = { cardId: card.id, owner: seat };
     log(state, `${p.name}がフィールド「${card.name}」を出した`, [card.id], seat);
@@ -832,7 +847,7 @@ function strike(state, attackerInfo, targetInfo) {
       log(
         state,
         `${getCard(attackerInfo.unit.cardId).name}の貫通で相手リーダーに${excess}ダメージ`,
-        [attackerInfo.unit.cardId],
+        [{ cardId: attackerInfo.unit.cardId, seat: attackerInfo.seat }],
         attackerInfo.seat,
       );
     }
@@ -849,7 +864,11 @@ function applyRetaliate(state, attackerInfo, targetInfo) {
     log(
       state,
       `${getCard(targetInfo.unit.cardId).name}の${eq.name}で${getCard(attackerInfo.unit.cardId).name}に${dealt}ダメージ`,
-      [targetInfo.unit.cardId, eq.id, attackerInfo.unit.cardId],
+      [
+        { cardId: targetInfo.unit.cardId, seat: targetInfo.seat },
+        { cardId: eq.id, seat: targetInfo.seat },
+        { cardId: attackerInfo.unit.cardId, seat: attackerInfo.seat },
+      ],
       targetInfo.seat,
     );
   }
@@ -863,7 +882,10 @@ function applyFirstStrike(state, attackerInfo, targetInfo) {
     log(
       state,
       `${getCard(attackerInfo.unit.cardId).name}の先制で${getCard(targetInfo.unit.cardId).name}はこのターン攻撃できない`,
-      [attackerInfo.unit.cardId, targetInfo.unit.cardId],
+      [
+        { cardId: attackerInfo.unit.cardId, seat: attackerInfo.seat },
+        { cardId: targetInfo.unit.cardId, seat: targetInfo.seat },
+      ],
       attackerInfo.seat,
     );
     return;
@@ -874,7 +896,7 @@ function applyFirstStrike(state, attackerInfo, targetInfo) {
       log(
         state,
         `${getCard(attackerInfo.unit.cardId).name}の先制で相手リーダーに${extra}ダメージ`,
-        [attackerInfo.unit.cardId],
+        [{ cardId: attackerInfo.unit.cardId, seat: attackerInfo.seat }],
         attackerInfo.seat,
       );
     }
@@ -908,7 +930,10 @@ function attack(state, seat, attackerUid, targetUid) {
   log(
     state,
     `${getCard(attacker.unit.cardId).name}が${getCard(target.unit.cardId).name}を攻撃`,
-    [attacker.unit.cardId, target.unit.cardId],
+    [
+      { cardId: attacker.unit.cardId, seat: attacker.seat },
+      { cardId: target.unit.cardId, seat: target.seat },
+    ],
     seat,
   );
 
@@ -926,7 +951,10 @@ function attack(state, seat, attackerUid, targetUid) {
   afterChange(state);
   openConfirm(state, seat, {
     notice: `${getCard(attacker.unit.cardId).name}が${getCard(target.unit.cardId).name}を攻撃`,
-    cards: [attacker.unit.cardId, target.unit.cardId],
+    cards: [
+      { id: attacker.unit.cardId, seat: attacker.seat },
+      { id: target.unit.cardId, seat: target.seat },
+    ],
   });
   return { ok: true };
 }

@@ -633,7 +633,18 @@ test('使用カードの記録にカードIDが残る', () => {
   state = applyAction(state, 0, { type: 'play', uid: 'hand-suzuki' }).state;
   const line = state.log.find((entry) => entry.text.includes('鈴木さんを出した'));
   assert.ok(line);
-  assert.equal(line.cards.some((card) => card.id === 'suzuki'), true);
+  assert.equal(line.cards.some((card) => card.id === 'suzuki' && card.seat === 0), true);
   assert.equal(line.seat, 0);
   assert.equal(state.log.find((entry) => entry.text === '試合開始')?.seat, undefined);
+});
+
+test('攻撃ログのカードに持ち主の席が残る', () => {
+  let state = match();
+  state.players[0].board = [boardUnit('atk1', 'suzuki')];
+  state.players[1].board = [boardUnit('def1', 'ikeda')];
+  state = applyAction(state, 0, { type: 'attack', attackerUid: 'atk1', targetUid: 'def1' }).state;
+  const line = state.log.find((entry) => entry.text.includes('鈴木さんが池田さんを攻撃'));
+  assert.ok(line);
+  assert.equal(line.cards.some((card) => card.id === 'suzuki' && card.seat === 0), true);
+  assert.equal(line.cards.some((card) => card.id === 'ikeda' && card.seat === 1), true);
 });

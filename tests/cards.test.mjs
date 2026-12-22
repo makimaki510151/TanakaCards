@@ -110,6 +110,35 @@ test('発言と装備とフィールドが増えている', () => {
   assert.ok(getCard('nukarumi'));
 });
 
+test('すべてのカードは効果名と効果文を持つ', () => {
+  for (const card of [...cardsByType('speech'), ...cardsByType('equipment'), ...cardsByType('field')]) {
+    assert.ok((card.effects || []).length > 0, card.name);
+    for (const effect of card.effects) {
+      assert.ok(effect.name, `${card.name}の効果名`);
+      assert.ok(effect.text, `${card.name}の効果文`);
+    }
+  }
+  for (const card of characterCards()) {
+    const hasFace = Boolean(card.text) || (card.keywords || []).length > 0 || (card.effects || []).length > 0;
+    assert.ok(hasFace, card.name);
+    for (const effect of card.effects || []) {
+      assert.ok(effect.name && effect.text, `${card.name} ${effect.name || ''}`);
+    }
+  }
+});
+
+test('複数効果のカードは効果文をすべて持つ', () => {
+  for (const id of ['doublecheck', 'sashiire']) {
+    const card = getCard(id);
+    assert.ok(card.effects.length > 1, card.name);
+    for (const effect of card.effects) {
+      assert.ok(effect.name && effect.text, `${card.name} ${effect.name}`);
+    }
+  }
+  assert.equal(getCard('doublecheck').effects.map((effect) => effect.text).join(''), 'カードを1枚引く。相手リーダーに1ダメージ。');
+  assert.equal(getCard('sashiire').effects.map((effect) => effect.text).join(''), '自分のリーダーを2回復する。味方の人物すべての体力を1回復する。');
+});
+
 test('数値上昇の効果文に持続を書く', () => {
   const cards = [
     getCard('hayashi'),
