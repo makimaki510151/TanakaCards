@@ -147,6 +147,24 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
 }
 .stat-atk { color: var(--stamp); font-weight: 700; }
 .stat-hp { color: var(--ok); font-weight: 700; }
+.stat-delta {
+  display: inline-block;
+  margin-left: 0.12rem;
+  padding: 0 0.14rem;
+  border-radius: 2px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: 0;
+}
+.stat-delta.up {
+  color: #145c32;
+  background: #d7eadc;
+}
+.stat-delta.down {
+  color: var(--stamp);
+  background: #f0d9d4;
+}
+.battle .stat-delta { font-size: 0.62rem; }
 .equip-line { font-size: 0.75rem; color: var(--muted); }
 
 .deck-toolbar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.6rem; }

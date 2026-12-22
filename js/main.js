@@ -141,6 +141,32 @@ function cardFaceText(card, extra = {}) {
   return card.text || effectSummary(card) || '';
 }
 
+function formatStatDelta(delta) {
+  if (!Number.isFinite(delta) || delta === 0) return '';
+  const text = delta > 0 ? `+${delta}` : `${delta}`;
+  const tone = delta > 0 ? 'up' : 'down';
+  return `<span class="stat-delta ${tone}">${text}</span>`;
+}
+
+function statTitle(label, delta) {
+  if (!Number.isFinite(delta) || delta === 0) return '';
+  const text = delta > 0 ? `+${delta}` : `${delta}`;
+  return ` title="${label}${text}"`;
+}
+
+function baseCombatStats(card, kind) {
+  if (kind === 'leader') {
+    return {
+      atk: card.leaderAtk ?? card.atk ?? 0,
+      hp: card.leaderHp ?? card.hp ?? 0,
+    };
+  }
+  return {
+    atk: card.atk ?? 0,
+    hp: card.hp ?? 0,
+  };
+}
+
 function cardEl(card, extra = {}) {
   const btn = document.createElement('button');
   btn.type = 'button';
@@ -153,6 +179,8 @@ function cardEl(card, extra = {}) {
   const effects = card.effects || [];
   const keywords = keywordSummary(card);
   const face = cardFaceText(card, extra);
+  const atkDelta = extra.atkDelta ?? 0;
+  const hpDelta = extra.hpDelta ?? 0;
   btn.dataset.cardId = card.id;
   btn.innerHTML = `
     <div class="card-top"><span>${card.cost}</span><span>${extra.role === 'leader' ? 'リーダー' : CARD_TYPES[card.type]}</span></div>
@@ -161,7 +189,7 @@ function cardEl(card, extra = {}) {
     ${extra.compact || extra.inspect ? '' : (effectNames(card) ? `<div class="card-effect-name">${escapeHtml(effectNames(card))}</div>` : '')}
     <div class="${effects.length || keywords ? 'card-effect-text' : 'card-plain'}">${escapeHtml(face)}</div>
     <div class="card-bottom">
-      ${card.type === 'character' ? `<span class="stat-atk">${extra.atk ?? card.atk}</span><span class="stat-hp">${Math.max(0, extra.hp ?? card.hp)}/${extra.maxHp ?? card.hp}</span>` : '<span></span>'}
+      ${card.type === 'character' ? `<span class="stat-atk"${statTitle('攻撃力', atkDelta)}>${extra.atk ?? card.atk}${formatStatDelta(atkDelta)}</span><span class="stat-hp"${statTitle('体力', hpDelta)}>${Math.max(0, extra.hp ?? card.hp)}/${extra.maxHp ?? card.hp}${formatStatDelta(hpDelta)}</span>` : '<span></span>'}
       ${card.type === 'character' && extra.role !== 'leader' && extra.showLeaderHp ? `<span>L${card.leaderHp} 攻${card.leaderAtk ?? card.atk}</span>` : ''}
     </div>
     ${extra.equipName ? `<div class="equip-line">装備：${escapeHtml(extra.equipName)}</div>` : ''}
@@ -341,10 +369,13 @@ function unitButton(state, seat, unit, kind) {
   const card = getCard(unit.cardId);
   const hp = unit.hp;
   const maxHp = unit.maxHp;
+  const base = card ? baseCombatStats(card, kind) : { atk: unit.atk ?? 0, hp: maxHp ?? 0 };
   const el = cardEl(card, {
     atk: unit.atk,
     hp,
     maxHp,
+    atkDelta: (unit.atk ?? base.atk) - base.atk,
+    hpDelta: (maxHp ?? base.hp) - base.hp,
     compact: true,
     role: kind,
     equipName: unit.equip ? getCard(unit.equip.cardId)?.name : '',
