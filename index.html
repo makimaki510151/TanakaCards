@@ -229,8 +229,10 @@
         <h3>所持</h3>
         <ul>
           <li>最初に選んだデッキのカードだけを持って始めます。</li>
-          <li>同じカードは3枚までです。4枚目は田中石1個になります。</li>
+          <li>同じカードは99枚まで持てます。100枚目は田中石1個になります。</li>
+          <li>デッキに入れられる同じカードは3枚までです。</li>
           <li>ほかのデッキで使っているカードでも、デッキが違えばまた使えます。</li>
+          <li>マルチの部屋では、カードと田中石を好きな枚数トレードできます。</li>
           <li>毎日朝6時に、デイリーパックが1つ届きます。</li>
           <li>ショップでは、田中石10個でパックを1つ獲得できます。</li>
         </ul>
@@ -422,6 +424,29 @@
       <p class="hint">部屋に入ったあとでも、対戦開始まで使用デッキを変えられます。決着のあとも部屋に戻り、デッキを変えて続けて対戦できます。相手のデッキは表示しません。</p>
       <ul class="lobby-players" id="lobby-players"></ul>
       <p class="hint" id="lobby-status">未接続</p>
+      <div id="lobby-trade" hidden>
+        <h3>トレード</h3>
+        <p class="hint" id="trade-status">カードと田中石を好きな枚数出せます。双方が承諾すると成立します。</p>
+        <div class="trade-cols">
+          <div>
+            <h4>自分が出す</h4>
+            <label class="form-field">田中石
+              <input id="trade-stones" type="number" min="0" step="1" value="0" />
+            </label>
+            <div id="trade-own-list" class="trade-list"></div>
+            <button class="btn" id="btn-trade-offer" type="button">この内容で出す</button>
+          </div>
+          <div>
+            <h4>相手が出す</h4>
+            <p class="hint" id="trade-foe-stones">田中石 0</p>
+            <div id="trade-foe-list" class="trade-list"></div>
+          </div>
+        </div>
+        <div class="row-actions">
+          <button class="btn primary" id="btn-trade-accept" type="button">承諾する</button>
+          <button class="btn" id="btn-trade-cancel" type="button">取り消す</button>
+        </div>
+      </div>
       <div class="row-actions">
         <button class="btn primary" id="btn-lobby-connect">コード発行</button>
         <button class="btn primary" id="btn-lobby-start" hidden>対戦開始</button>

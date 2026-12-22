@@ -5,6 +5,8 @@ import {
   TRADE_ENABLED,
   GACHA_ENABLED,
   UNLOCK_ALL,
+  applyTrade,
+  MAX_OWNED,
   validateDeck,
   saveDecks,
   loadDecks,
@@ -29,12 +31,12 @@ import {
 } from '../js/collection.js';
 import { STARTER_DECKS, allCardIds } from '../js/cards.js';
 
-test('トレードは閉じ、パックは開いている', () => {
-  assert.equal(TRADE_ENABLED, false);
+test('トレードとパックは開いている', () => {
+  assert.equal(TRADE_ENABLED, true);
   assert.equal(GACHA_ENABLED, true);
   assert.equal(UNLOCK_ALL, false);
-  const trade = proposeTrade({ fromOwned: { tanaka: 1 }, offerIds: ['tanaka'], requestIds: ['sato'] });
-  assert.equal(trade.ok, false);
+  const trade = proposeTrade({ fromOwned: { tanaka: 1 }, offerIds: ['tanaka'], requestIds: [] });
+  assert.equal(trade.ok, true);
 });
 
 test('同名4枚は拒否する', () => {
@@ -123,15 +125,33 @@ test('パックは4枚で、購入すると田中石が減る', () => {
   assert.equal(opened.pulled.length, PACK_SIZE);
 });
 
-test('4枚目は所持を増やさず田中石になる', () => {
+test('所持は99枚までで、100枚目は田中石になる', () => {
   const collection = loadCollection();
-  collection.owned.hanko = 3;
-  const stones = collection.stones;
+  collection.owned.hanko = 4;
   saveCollection(collection);
+  const kept = addCards(loadCollection(), ['hanko']);
+  assert.equal(kept.results[0].converted, false);
+  assert.equal(ownedCount(kept.collection, 'hanko'), 5);
+  kept.collection.owned.hanko = MAX_OWNED;
+  const stones = kept.collection.stones;
+  saveCollection(kept.collection);
   const granted = addCards(loadCollection(), ['hanko']);
   assert.equal(granted.results[0].converted, true);
-  assert.equal(ownedCount(granted.collection, 'hanko'), 3);
+  assert.equal(ownedCount(granted.collection, 'hanko'), MAX_OWNED);
   assert.equal(granted.collection.stones, stones + 1);
+});
+
+test('カードと田中石を好きな枚数トレードできる', () => {
+  const collection = loadCollection();
+  collection.owned.yamada = 5;
+  collection.owned.sato = 1;
+  collection.stones = 8;
+  saveCollection(collection);
+  const result = applyTrade(loadCollection(), { cards: { yamada: 2 }, stones: 3 }, { cards: { sato: 1 }, stones: 1 });
+  assert.equal(result.ok, true);
+  assert.equal(ownedCount(result.collection, 'yamada'), 3);
+  assert.equal(ownedCount(result.collection, 'sato'), 2);
+  assert.equal(result.collection.stones, 6);
 });
 
 test('デイリーパックは全カードから出る', () => {

@@ -706,6 +706,31 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
 .patch-note ul { margin: 0.3rem 0 0.6rem 1.2rem; }
 .patch-note li { margin: 0.2rem 0; }
 
+#screen-lobby .panel { width: min(980px, 100%); }
+#lobby-trade { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: 0.4rem; }
+.trade-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.8rem;
+  margin: 0.6rem 0;
+}
+.trade-list {
+  display: grid;
+  gap: 0.35rem;
+  max-height: 240px;
+  overflow: auto;
+  margin: 0.4rem 0 0.6rem;
+}
+.trade-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto auto;
+  gap: 0.35rem;
+  align-items: center;
+}
+@media (max-width: 800px) {
+  .trade-cols { grid-template-columns: 1fr; }
+}
+
 .title-stones { margin-top: 0.7rem; font-weight: 700; }
 .daily-banner {
   margin-top: 0.7rem;

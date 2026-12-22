@@ -20,6 +20,9 @@ import {
 import {
   PACKS,
   SHOP_PACKS,
+  applyTrade,
+  validateTradeOffer,
+  validateTradeReceive,
   buyPack,
   chooseStarterDeck,
   cpuOpponentDecks,
@@ -101,6 +104,11 @@ const app = {
   openingPack: null,
   openReturn: 'screen-title',
   pendingDailyOpen: false,
+  tradeDraft: { cards: {}, stones: 0 },
+  tradeMine: null,
+  tradeTheirs: null,
+  tradeMineAccepted: false,
+  tradeTheirsAccepted: false,
 };
 
 function toast(msg) {
@@ -982,7 +990,7 @@ function returnToLobby() {
 
 function renderCollection() {
   const collection = loadCollection();
-  $('#collection-note').textContent = '所持しているカードだけデッキに入れられます。同じカードは3枚までです。';
+  $('#collection-note').textContent = '所持しているカードだけデッキに入れられます。同じカードは99枚まで持てます。デッキでは3枚までです。';
   const filters = $('#collection-filters');
   filters.replaceChildren();
   for (const [id, label] of [['all', 'すべて'], ...Object.entries(CARD_TYPES)]) {
@@ -1380,6 +1388,185 @@ function setLobbyStatus(msg) {
   $('#lobby-status').textContent = msg;
 }
 
+function resetTrade() {
+  app.tradeDraft = { cards: {}, stones: 0 };
+  app.tradeMine = null;
+  app.tradeTheirs = null;
+  app.tradeMineAccepted = false;
+  app.tradeTheirsAccepted = false;
+}
+
+function tradeReady() {
+  return (app.mode === 'host' || app.mode === 'guest') && app.lobbyPlayers.length >= 2 && !matchInProgress();
+}
+
+function renderTrade() {
+  const box = $('#lobby-trade');
+  if (!box) return;
+  box.hidden = !tradeReady();
+  if (box.hidden) return;
+  const collection = loadCollection();
+  const list = $('#trade-own-list');
+  list.replaceChildren();
+  const ownedIds = Object.keys(collection.owned || {}).filter((id) => ownedCount(collection, id) > 0 && getCard(id));
+  ownedIds.sort((a, b) => getCard(a).name.localeCompare(getCard(b).name, 'ja'));
+  for (const id of ownedIds) {
+    const row = document.createElement('div');
+    row.className = 'trade-row';
+    const name = document.createElement('span');
+    name.textContent = `${getCard(id).name}（所持${ownedCount(collection, id)}）`;
+    const minus = document.createElement('button');
+    minus.type = 'button';
+    minus.className = 'btn small';
+    minus.textContent = '−';
+    const count = document.createElement('strong');
+    count.textContent = String(app.tradeDraft.cards[id] || 0);
+    const plus = document.createElement('button');
+    plus.type = 'button';
+    plus.className = 'btn small';
+    plus.textContent = '＋';
+    minus.onclick = () => {
+      const next = Math.max(0, (app.tradeDraft.cards[id] || 0) - 1);
+      if (next) app.tradeDraft.cards[id] = next;
+      else delete app.tradeDraft.cards[id];
+      renderTrade();
+    };
+    plus.onclick = () => {
+      const next = Math.min(ownedCount(collection, id), (app.tradeDraft.cards[id] || 0) + 1);
+      app.tradeDraft.cards[id] = next;
+      renderTrade();
+    };
+    row.append(name, minus, count, plus);
+    list.append(row);
+  }
+  const stoneInput = $('#trade-stones');
+  if (document.activeElement !== stoneInput) stoneInput.value = String(app.tradeDraft.stones || 0);
+  stoneInput.max = String(collection.stones || 0);
+  const foe = $('#trade-foe-list');
+  foe.replaceChildren();
+  const their = app.tradeTheirs;
+  $('#trade-foe-stones').textContent = `田中石 ${their?.stones || 0}`;
+  if (!their) {
+    const empty = document.createElement('p');
+    empty.className = 'hint';
+    empty.textContent = '相手はまだ出していません。';
+    foe.append(empty);
+  } else {
+    const ids = Object.keys(their.cards || {});
+    if (!ids.length) {
+      const empty = document.createElement('p');
+      empty.className = 'hint';
+      empty.textContent = 'カードはありません。';
+      foe.append(empty);
+    }
+    for (const id of ids) {
+      const row = document.createElement('div');
+      row.className = 'trade-row';
+      row.textContent = `${getCard(id)?.name || id} ×${their.cards[id]}`;
+      foe.append(row);
+    }
+  }
+  const status = [];
+  if (app.tradeMine) status.push('自分の内容を出しました');
+  if (app.tradeTheirs) status.push('相手の内容が出ています');
+  if (app.tradeMineAccepted) status.push('自分は承諾済み');
+  if (app.tradeTheirsAccepted) status.push('相手は承諾済み');
+  $('#trade-status').textContent = status.join('。') || 'カードと田中石を好きな枚数出せます。双方が承諾すると成立します。';
+  $('#btn-trade-accept').disabled = !(app.tradeMine && app.tradeTheirs) || app.tradeMineAccepted;
+}
+
+function publishTrade(payload) {
+  if (app.mode === 'host') {
+    const guest = app.lobbyPlayers.find((player) => !player.isHost);
+    if (guest) app.net?.sendTo(guest.peerId, payload);
+    return;
+  }
+  app.net?.sendToHost(payload);
+}
+
+function offerTrade() {
+  app.tradeDraft.stones = Math.max(0, Math.floor(Number($('#trade-stones').value) || 0));
+  const check = validateTradeOffer(loadCollection(), app.tradeDraft);
+  if (!check.ok) {
+    toast(check.error);
+    return;
+  }
+  app.tradeMine = check.offer;
+  app.tradeMineAccepted = false;
+  app.tradeTheirsAccepted = false;
+  publishTrade({ type: 'trade_offer', offer: app.tradeMine });
+  renderTrade();
+}
+
+function acceptTrade() {
+  if (!app.tradeMine || !app.tradeTheirs) {
+    toast('双方が出してから承諾できます');
+    return;
+  }
+  const give = validateTradeOffer(loadCollection(), app.tradeMine);
+  const receive = validateTradeReceive(loadCollection(), app.tradeTheirs);
+  if (!give.ok || !receive.ok) {
+    toast(give.error || receive.error);
+    return;
+  }
+  app.tradeMineAccepted = true;
+  publishTrade({ type: 'trade_accept' });
+  renderTrade();
+  maybeFinishTrade();
+}
+
+function cancelTrade() {
+  resetTrade();
+  publishTrade({ type: 'trade_cancel' });
+  renderTrade();
+}
+
+function maybeFinishTrade() {
+  if (app.mode !== 'host') return;
+  if (!app.tradeMineAccepted || !app.tradeTheirsAccepted || !app.tradeMine || !app.tradeTheirs) return;
+  const result = applyTrade(loadCollection(), app.tradeMine, app.tradeTheirs);
+  if (!result.ok) {
+    toast(result.error);
+    cancelTrade();
+    return;
+  }
+  const guest = app.lobbyPlayers.find((player) => !player.isHost);
+  if (guest) {
+    app.net?.sendTo(guest.peerId, {
+      type: 'trade_commit',
+      give: app.tradeTheirs,
+      receive: app.tradeMine,
+    });
+  }
+  resetTrade();
+  renderTrade();
+  toast('トレードが成立しました');
+}
+
+function receiveTradeOffer(offer) {
+  app.tradeTheirs = offer;
+  app.tradeMineAccepted = false;
+  app.tradeTheirsAccepted = false;
+  renderTrade();
+}
+
+function receiveTradeAccept() {
+  app.tradeTheirsAccepted = true;
+  renderTrade();
+  maybeFinishTrade();
+}
+
+function receiveTradeCommit(give, receive) {
+  const result = applyTrade(loadCollection(), give, receive);
+  resetTrade();
+  renderTrade();
+  if (!result.ok) {
+    toast(result.error || 'トレードできませんでした');
+    return;
+  }
+  toast('トレードが成立しました');
+}
+
 function renderLobby() {
   const list = $('#lobby-players');
   list.replaceChildren();
@@ -1388,6 +1575,7 @@ function renderLobby() {
     li.textContent = `${p.name}${p.isHost ? '（ホスト）' : ''}`;
     list.append(li);
   }
+  renderTrade();
   $('#btn-lobby-start').hidden = !(app.mode === 'host' && app.lobbyPlayers.length >= 2);
 }
 
@@ -1561,6 +1749,22 @@ function handleNetEvent({ from, data }) {
     }
     if (data.type === 'return_lobby') {
       if (app.game?.phase === 'over') app.game = null;
+      resetTrade();
+      renderLobby();
+      return;
+    }
+    if (data.type === 'trade_offer') {
+      receiveTradeOffer(data.offer);
+      return;
+    }
+    if (data.type === 'trade_accept') {
+      receiveTradeAccept();
+      return;
+    }
+    if (data.type === 'trade_cancel') {
+      resetTrade();
+      renderTrade();
+      toast('相手がトレードを取り消しました');
       return;
     }
     if (data.type === 'peer_left') {
@@ -1583,6 +1787,24 @@ function handleNetEvent({ from, data }) {
     app.lobbyPlayers = data.players || [];
     renderLobby();
     setLobbyStatus('ロビーに入りました。ホストの開始を待ちます');
+    return;
+  }
+  if (data.type === 'trade_offer') {
+    receiveTradeOffer(data.offer);
+    return;
+  }
+  if (data.type === 'trade_accept') {
+    receiveTradeAccept();
+    return;
+  }
+  if (data.type === 'trade_cancel') {
+    resetTrade();
+    renderTrade();
+    toast('相手がトレードを取り消しました');
+    return;
+  }
+  if (data.type === 'trade_commit') {
+    receiveTradeCommit(data.give, data.receive);
     return;
   }
   if (data.type === 'lobby_full' || data.type === 'game_already') {
@@ -1880,7 +2102,7 @@ function revealOpenedCards(pulled) {
     if (item.converted) {
       const note = document.createElement('div');
       note.className = 'convert-note';
-      note.textContent = '4枚目のため田中石1個に変化';
+      note.textContent = '所持上限のため田中石1個に変化';
       wrap.append(note);
     }
     root.append(wrap);
@@ -2037,9 +2259,16 @@ function bind() {
   $('#btn-lobby-back').onclick = () => {
     app.net?.destroy();
     app.net = null;
+    resetTrade();
     fillTitleDeckSelects();
     showScreen('screen-title');
   };
+  $('#btn-trade-offer').onclick = offerTrade;
+  $('#btn-trade-accept').onclick = acceptTrade;
+  $('#btn-trade-cancel').onclick = cancelTrade;
+  $('#trade-stones').addEventListener('input', () => {
+    app.tradeDraft.stones = Math.max(0, Math.floor(Number($('#trade-stones').value) || 0));
+  });
   $('#btn-lobby-start').onclick = () => {
     if (app.lobbyPlayers.length < 2) return;
     if (matchInProgress()) {
