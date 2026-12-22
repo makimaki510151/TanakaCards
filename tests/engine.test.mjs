@@ -64,11 +64,11 @@ test('初期デッキは合法', () => {
   assert.equal(STARTER_DECKS[1].leaderId, 'sato');
   assert.equal(STARTER_DECKS[2].leaderId, 'watanabe');
   for (const deck of STARTER_DECKS) {
-    const result = validateDeck(deck, collection);
+    const result = validateDeck(deck, collection, { checkOwned: false });
     assert.equal(result.ok, true, `${deck.name}: ${result.errors.join(',')}`);
     assert.ok(deck.cards.length >= 30 && deck.cards.length <= 40);
   }
-  assert.equal(UNLOCK_ALL, true);
+  assert.equal(UNLOCK_ALL, false);
 });
 
 test('初期手札のあと、両者は1度だけ引き直せる', () => {

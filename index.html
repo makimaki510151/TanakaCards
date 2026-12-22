@@ -21,6 +21,14 @@
         </div>
         <p class="version"><button class="version-link" id="app-version-label" type="button">v—</button></p>
       </header>
+      <p class="title-stones" id="title-stones">田中石 0</p>
+      <div class="daily-banner" id="daily-banner" hidden>
+        <p id="daily-banner-text"></p>
+        <div class="row-actions">
+          <button class="btn primary" id="btn-daily-open" type="button">今すぐ開封</button>
+          <button class="btn" id="btn-daily-later" type="button">あとで開封</button>
+        </div>
+      </div>
 
       <div class="title-setup">
         <label class="form-field">
@@ -42,9 +50,9 @@
             <span>相手デッキを選んで戦う</span>
           </button>
           <button class="mode-card" id="btn-offline" type="button">
-            <span class="mode-kicker">同じ画面</span>
+            <span class="mode-kicker">ひとり</span>
             <strong>オフライン戦</strong>
-            <span>画面を交代して戦う</span>
+            <span>初期デッキの相手と戦う</span>
           </button>
           <button class="mode-card" id="btn-host" type="button">
             <span class="mode-kicker">オンライン</span>
@@ -89,7 +97,8 @@
       <div class="row-actions screen-actions">
         <button class="btn primary" id="btn-shop-back" type="button">戻る</button>
       </div>
-      <p>準備中です。まだ機能はありません。</p>
+      <p class="hint" id="shop-stones"></p>
+      <div id="shop-list" class="pack-list"></div>
     </div>
   </section>
 
@@ -99,7 +108,8 @@
       <div class="row-actions screen-actions">
         <button class="btn primary" id="btn-packs-back" type="button">戻る</button>
       </div>
-      <p>準備中です。まだ機能はありません。</p>
+      <p class="hint" id="packs-empty">持っているパックはありません。</p>
+      <div id="packs-list" class="pack-list"></div>
     </div>
   </section>
 
@@ -143,6 +153,7 @@
       <section class="howto-block" id="howto-deck">
         <h3>デッキ</h3>
         <ul>
+          <li>最初に3つのデッキから1つ選びます。</li>
           <li>リーダー1枚と、メイン30〜40枚です。</li>
           <li>同じカードは3枚までです。</li>
           <li>リーダーと同じカードはメインに入れません。</li>
@@ -205,7 +216,9 @@
         <h3>対戦</h3>
         <ul>
           <li>CPU戦は、開始前に相手デッキを選びます。</li>
-          <li>オフライン戦は、同じ画面で2人が交代して戦います。</li>
+          <li>オフライン戦は、初期デッキを使う相手と戦います。勝つと田中石が1個もらえます。</li>
+          <li>オフライン戦に初めて勝つと、相手デッキの未所持カードを入手できます。</li>
+          <li>マルチ対戦では、勝者に田中石10個、敗者に田中石5個が配られます。</li>
           <li>オンラインは、部屋を作るか部屋に入ります。同じバージョンで入ります。</li>
           <li>オンラインの先行と後攻は、開始時にランダムで決まります。</li>
           <li>決着のあと部屋に戻り、デッキを変えて続けて対戦できます。</li>
@@ -215,10 +228,49 @@
       <section class="howto-block" id="howto-own">
         <h3>所持</h3>
         <ul>
-          <li>いまはどのカードも自由に使えます。</li>
-          <li>ショップと所持パックは、まだ機能がありません。</li>
+          <li>最初に選んだデッキのカードだけを持って始めます。</li>
+          <li>同じカードは3枚までです。4枚目は田中石1個になります。</li>
+          <li>ほかのデッキで使っているカードでも、デッキが違えばまた使えます。</li>
+          <li>毎日朝6時に、デイリーパックが1つ届きます。</li>
+          <li>ショップでは、田中石10個でパックを1つ獲得できます。</li>
         </ul>
       </section>
+    </div>
+  </section>
+
+  <section id="screen-starter" class="screen">
+    <div class="panel wide">
+      <h2>最初のデッキ</h2>
+      <p>3つのデッキから1つ選んでください。選んだデッキのカードだけを持って始めます。</p>
+      <div id="starter-list" class="starter-list"></div>
+    </div>
+  </section>
+
+  <section id="screen-offline" class="screen">
+    <div class="panel">
+      <h2>オフライン戦</h2>
+      <div class="row-actions screen-actions">
+        <button class="btn primary" id="btn-offline-back" type="button">戻る</button>
+      </div>
+      <p class="hint">勝つと田中石が1個もらえます。初めて勝つと、相手デッキの未所持カードを入手できます。</p>
+      <div id="offline-list" class="pack-list"></div>
+    </div>
+  </section>
+
+  <section id="screen-open" class="screen">
+    <div class="open-stage" id="open-stage">
+      <p class="open-kicker" id="open-pack-name">パック</p>
+      <div class="pack-wrap" id="pack-wrap">
+        <div class="pack-body">
+          <span>田中</span>
+        </div>
+        <button class="pack-seal" id="pack-seal" type="button">封を右へスライド</button>
+      </div>
+      <p class="hint" id="open-hint">封を右へスライドして切ってください。</p>
+      <div class="open-cards" id="open-cards"></div>
+      <div class="row-actions" id="open-actions" hidden>
+        <button class="btn primary" id="btn-open-done" type="button">閉じる</button>
+      </div>
     </div>
   </section>
 
