@@ -31,5 +31,5 @@ test('CPU同士で試合が最後まで進む', () => {
     state = result.state;
   }
   assert.equal(state.phase, 'over');
-  assert.ok(state.winner === 0 || state.winner === 1);
+  assert.ok(state.winner === 0 || state.winner === 1 || state.winner == null);
 });

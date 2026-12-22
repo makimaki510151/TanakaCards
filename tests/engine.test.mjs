@@ -469,6 +469,83 @@ test('速攻崩しは速攻を持つ相手だけ攻撃力を下げる', () => {
   state = settle(applyAction(state, 0, { type: 'play', uid: 'sokko' }).state);
   assert.equal(state.players[1].board.find((unit) => unit.uid === 'tanaka-u').atk, Math.max(0, getCard('tanaka').atk - 2));
   assert.equal(state.players[1].board.find((unit) => unit.uid === 'sato-u').atk, getCard('sato').atk);
+  state = settle(applyAction(state, 0, { type: 'end_turn' }).state);
+  assert.equal(state.players[1].board.find((unit) => unit.uid === 'tanaka-u').atk, Math.max(0, getCard('tanaka').atk - 2));
+  state = settle(applyAction(state, 1, { type: 'end_turn' }).state);
+  assert.equal(state.players[1].board.find((unit) => unit.uid === 'tanaka-u').atk, getCard('tanaka').atk);
+});
+
+test('手札が上限でも一旦保留は人物を手札に戻す', () => {
+  let state = match();
+  state.players[0].cost = 10;
+  state.players[1].hand = Array.from({ length: 10 }, (_, i) => ({ uid: `full-${i}`, cardId: 'yamada' }));
+  state.players[1].board = [boardUnit('foe', 'suzuki')];
+  state.players[0].hand = [{ uid: 'bounce', cardId: 'horyu' }];
+  state = settle(applyAction(state, 0, { type: 'play', uid: 'bounce', targetUid: 'foe' }).state);
+  assert.equal(state.players[1].board.length, 0);
+  assert.equal(state.players[1].hand.length, 11);
+  assert.equal(state.players[1].hand.some((held) => held.cardId === 'suzuki'), true);
+  assert.equal(state.players[1].grave.includes('suzuki'), false);
+});
+
+test('勝敗が決まったあとに勝利の記録を重ねない', () => {
+  let state = createMatch({
+    players: [
+      { name: '先手', deck: { leaderId: 'matsumoto', cards: STARTER_DECKS[0].cards } },
+      { name: '後手', deck: { leaderId: 'tanaka', cards: STARTER_DECKS[1].cards } },
+    ],
+    firstSeat: 0,
+  });
+  state.players[1].leader.hp = 1;
+  state = settle(applyAction(state, 0, { type: 'end_turn' }).state);
+  assert.equal(state.phase, 'over');
+  assert.equal(state.winner, 0);
+  assert.equal(state.log.filter((entry) => entry.text.includes('勝ち')).length, 1);
+});
+
+test('両者のリーダーが同時に倒れたら引き分け', () => {
+  let state = match();
+  state.players[0].leader.hp = 0;
+  state.players[1].leader.hp = 0;
+  state.players[0].cost = 10;
+  state.players[0].hand = [{ uid: 'unit', cardId: 'yamada' }];
+  state = settle(applyAction(state, 0, { type: 'play', uid: 'unit' }).state);
+  assert.equal(state.phase, 'over');
+  assert.equal(state.winner, null);
+});
+
+test('傘を外すと最初のダメージ無効もなくなる', () => {
+  let state = match();
+  state.players[0].cost = 10;
+  state.players[0].board = [boardUnit('guard', 'saito', { equip: { uid: 'eq-kasa', cardId: 'kasa' }, firstBlock: true })];
+  state.players[0].hand = [{ uid: 'meishi', cardId: 'meishi' }];
+  state.players[1].board = [boardUnit('atk', 'watanabe')];
+  state = settle(applyAction(state, 0, { type: 'play', uid: 'meishi', targetUid: 'guard' }).state);
+  assert.equal(state.players[0].board[0].equip.cardId, 'meishi');
+  assert.equal(state.players[0].board[0].firstBlock, false);
+  state = settle(applyAction(state, 0, { type: 'end_turn' }).state);
+  const hp = state.players[0].board[0].hp;
+  state = settle(applyAction(state, 1, { type: 'attack', attackerUid: 'atk', targetUid: 'guard' }).state);
+  assert.equal(state.players[0].board[0].hp, hp - getCard('watanabe').atk);
+});
+
+test('山札切れでリーダーが倒れても開始時回復では戻らない', () => {
+  let state = createMatch({
+    players: [
+      { name: '先手', deck: STARTER_DECKS[0] },
+      { name: '後手', deck: { leaderId: 'ito', cards: STARTER_DECKS[1].cards } },
+    ],
+    firstSeat: 0,
+  });
+  state = settle(applyAction(state, 0, { type: 'end_turn' }).state);
+  state = settle(applyAction(state, 1, { type: 'end_turn' }).state);
+  state.players[1].leader.hp = 1;
+  state.players[1].deck = [];
+  state.players[1].grave = ['yamada'];
+  state = settle(applyAction(state, 0, { type: 'end_turn' }).state);
+  assert.equal(state.phase, 'over');
+  assert.equal(state.winner, 0);
+  assert.equal(state.players[1].leader.hp, 0);
 });
 
 test('ダブルチェックは1枚引いて相手リーダーに1ダメージ', () => {

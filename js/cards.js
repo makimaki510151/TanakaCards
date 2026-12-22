@@ -812,11 +812,11 @@ export const CARDS = [
     cost: 2,
     effects: [{
       name: '崩し',
-      text: '相手の人物のうち、速攻を持つ人物すべての攻撃力をこのターンの間-2する。',
+      text: '相手の人物のうち、速攻を持つ人物すべての攻撃力を、相手の次のターンの間-2する。',
       op: 'debuff_keyword_enemy_units',
       keyword: 'rush',
       atk: 2,
-      duration: 'turn',
+      duration: 2,
     }],
   }),
   speech({
