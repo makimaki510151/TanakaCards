@@ -2256,6 +2256,8 @@ function openNextDailyPack() {
   beginPackOpen(daily.uid, 'screen-title');
 }
 
+let resetPackTear = () => {};
+
 function beginPackOpen(uid, returnScreen) {
   clearTimeout(toast._t);
   $('#toast').hidden = true;
@@ -2263,38 +2265,133 @@ function beginPackOpen(uid, returnScreen) {
   app.openReturn = returnScreen;
   app.openResolved = null;
   $('#open-pack-name').textContent = packName(loadCollection().packs.find((pack) => pack.uid === uid)?.packId);
-  $('#pack-wrap').classList.remove('cut');
-  $('#pack-seal').style.transform = '';
-  $('#pack-seal').textContent = '封を右へスライド';
-  $('#open-hint').textContent = '封を右へスライドして切ってください。';
+  resetPackTear();
+  const pack = $('#pack-wrap');
+  pack.classList.remove('cut', 'tearing', 'rushing');
+  pack.dataset.tear = '0';
+  pack.style.setProperty('--tear', '0');
+  $('#open-hint').textContent = '長押しして右へ動かすと、点線が伸びて開きます。';
   $('#open-cards').replaceChildren();
   $('#open-actions').hidden = true;
   showScreen('screen-open');
 }
 
-function bindPackSeal() {
-  const seal = $('#pack-seal');
-  let startX = 0;
-  let dragging = false;
-  const move = (clientX) => {
-    if (!dragging || $('#pack-wrap').classList.contains('cut')) return;
-    const dx = Math.max(0, clientX - startX);
-    seal.style.transform = `translateX(${Math.min(dx, 180)}px)`;
-    if (dx > 120) cutPackSeal();
+function bindPackTear() {
+  const tear = $('#pack-tear');
+  const wrap = $('#pack-wrap');
+  let holding = false;
+  let rushing = false;
+  let retracting = false;
+  let target = 0;
+  let shown = 0;
+  let frame = 0;
+
+  const paint = () => {
+    wrap.dataset.tear = String(shown);
+    wrap.style.setProperty('--tear', String(shown));
+    wrap.classList.toggle('tearing', shown > 0.02);
   };
-  seal.addEventListener('pointerdown', (event) => {
-    dragging = true;
-    startX = event.clientX;
-    seal.setPointerCapture(event.pointerId);
+
+  const progressFromPointer = (clientX) => {
+    const rect = wrap.getBoundingClientRect();
+    return Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+  };
+
+  const nearTearLine = (clientY) => {
+    const rect = wrap.getBoundingClientRect();
+    return clientY >= rect.top - 6 && clientY <= rect.top + 72;
+  };
+
+  const stopLoop = () => {
+    if (frame) cancelAnimationFrame(frame);
+    frame = 0;
+  };
+
+  const tick = () => {
+    frame = 0;
+    if (wrap.classList.contains('cut')) return;
+    if (rushing) {
+      shown = Math.min(1, shown + 0.08);
+    } else if (retracting) {
+      shown = Math.max(0, shown - 0.16);
+    } else if (holding) {
+      const goal = Math.max(shown, target);
+      shown += (goal - shown) * 0.28;
+      if (goal - shown < 0.004) shown = goal;
+    }
+    paint();
+    if (!rushing && holding && shown >= 0.5) {
+      rushing = true;
+      wrap.classList.add('rushing');
+      $('#open-hint').textContent = '点線に沿って、パックが開きます。';
+    }
+    if (rushing && shown >= 1) {
+      tearPackOpen();
+      return;
+    }
+    if (retracting && shown <= 0) {
+      retracting = false;
+      wrap.classList.remove('tearing');
+      $('#open-hint').textContent = '長押しして右へ動かすと、点線が伸びて開きます。';
+      return;
+    }
+    if (holding || rushing || retracting) frame = requestAnimationFrame(tick);
+  };
+
+  const startLoop = () => {
+    if (!frame) frame = requestAnimationFrame(tick);
+  };
+
+  tear.addEventListener('pointerdown', (event) => {
+    if (wrap.classList.contains('cut') || rushing || !nearTearLine(event.clientY)) return;
+    holding = true;
+    retracting = false;
+    target = progressFromPointer(event.clientX);
+    tear.setPointerCapture(event.pointerId);
+    startLoop();
   });
-  seal.addEventListener('pointermove', (event) => move(event.clientX));
-  seal.addEventListener('pointerup', () => { dragging = false; });
-  seal.addEventListener('pointercancel', () => { dragging = false; });
+  tear.addEventListener('pointermove', (event) => {
+    if (!holding || rushing || wrap.classList.contains('cut')) return;
+    target = Math.max(target, progressFromPointer(event.clientX));
+  });
+  const release = () => {
+    if (!holding || rushing) return;
+    holding = false;
+    if (shown < 0.5) {
+      retracting = true;
+      startLoop();
+    }
+  };
+  tear.addEventListener('pointerup', release);
+  tear.addEventListener('pointercancel', release);
+  tear.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    if (wrap.classList.contains('cut') || rushing) return;
+    holding = false;
+    rushing = true;
+    wrap.classList.add('rushing');
+    startLoop();
+  });
+
+  resetPackTear = () => {
+    holding = false;
+    rushing = false;
+    retracting = false;
+    target = 0;
+    shown = 0;
+    stopLoop();
+    paint();
+  };
 }
 
-function cutPackSeal() {
+function tearPackOpen() {
   if ($('#pack-wrap').classList.contains('cut') || !app.openingPack) return;
-  $('#pack-wrap').classList.add('cut');
+  const wrap = $('#pack-wrap');
+  wrap.dataset.tear = '1';
+  wrap.style.setProperty('--tear', '1');
+  wrap.classList.remove('rushing');
+  wrap.classList.add('cut');
   $('#open-hint').textContent = 'カードが出てきます。';
   playSfx('confirm');
   const opened = openOwnedPack(app.openingPack);
@@ -2304,7 +2401,7 @@ function cutPackSeal() {
     return;
   }
   app.openResolved = opened;
-  revealOpenedCards(opened.pulled);
+  setTimeout(() => revealOpenedCards(opened.pulled), 140);
 }
 
 function revealOpenedCards(pulled) {
@@ -2479,7 +2576,7 @@ function bind() {
     $('#daily-banner').hidden = true;
   };
   $('#btn-open-done').onclick = () => finishPackOpen();
-  bindPackSeal();
+  bindPackTear();
   $('#btn-foe-deck-start').onclick = startPendingMatch;
   $('#btn-foe-deck-back').onclick = () => {
     fillTitleDeckSelects();
