@@ -975,7 +975,7 @@ function renderLobby() {
   list.replaceChildren();
   for (const p of app.lobbyPlayers) {
     const li = document.createElement('li');
-    li.textContent = `${p.name}${p.isHost ? '（ホスト）' : ''} / ${p.deck?.name || 'デッキ未設定'}`;
+    li.textContent = `${p.name}${p.isHost ? '（ホスト）' : ''}`;
     list.append(li);
   }
   $('#btn-lobby-start').hidden = !(app.mode === 'host' && app.lobbyPlayers.length >= 2);
@@ -989,7 +989,6 @@ function broadcastLobby() {
       peerId: p.peerId,
       name: p.name,
       isHost: !!p.isHost,
-      deckName: p.deck?.name || '',
     })),
   });
 }
