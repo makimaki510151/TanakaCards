@@ -1106,7 +1106,7 @@ function renderDeckEditor() {
   for (const card of catalogCards) {
     const el = cardEl(card, { showLeaderHp: card.type === 'character', inspectIds: catalogIds });
     const owned = ownedCount(collection, card.id);
-    const deckCount = inDeck[card.id] || 0;
+    const deckCount = (inDeck[card.id] || 0) + (app.editingDeck.leaderId === card.id ? 1 : 0);
     if (!owned) el.classList.add('unowned');
     el.title = `所持 ${owned}　デッキ ${deckCount}`;
     el.onclick = () => addToDeck(card.id);
