@@ -9,7 +9,32 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23efe8dc'/%3E%3Crect x='2' y='2' width='12' height='12' fill='none' stroke='%231f1c18'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="./css/styles.css" />
+  <script>
+    (function () {
+      var stamp = '';
+      try { stamp = new URL(location.href).searchParams.get('u') || ''; } catch (error) { stamp = ''; }
+      if (!/^\d+$/.test(stamp)) stamp = '';
+      var files = [
+        './js/main.js',
+        './js/version.js',
+        './js/patch-notes.js',
+        './js/cards.js',
+        './js/collection.js',
+        './js/engine.js',
+        './js/ai.js',
+        './js/net.js',
+        './js/log-text.js',
+        './js/sfx.js',
+        './js/fx.js'
+      ];
+      if (stamp) {
+        var imports = {};
+        for (var i = 0; i < files.length; i++) imports[files[i]] = files[i] + '?u=' + stamp;
+        document.write('<script type="importmap">' + JSON.stringify({ imports: imports }) + '<\/script>');
+      }
+      document.write('<link rel="stylesheet" href="./css/styles.css' + (stamp ? '?u=' + stamp : '') + '" />');
+    })();
+  </script>
 </head>
 <body>
   <section id="screen-title" class="screen active">
@@ -87,6 +112,7 @@
       <nav class="title-links" aria-label="案内">
         <button class="btn ghost" id="btn-howto" type="button">遊び方</button>
         <button class="btn ghost" id="btn-patch-notes" type="button">パッチノート</button>
+        <button class="btn" id="btn-update" type="button">更新</button>
       </nav>
     </div>
   </section>
@@ -212,6 +238,7 @@
           <li>カードの文中にある助っ人の名前を押すと、その助っ人の詳細を見られます。</li>
           <li>カード一覧とデッキでは、検索と並び替えができます。</li>
           <li>名前と構築したデッキは、この端末に保存されます。</li>
+          <li>タイトルの更新を押すと、古いファイルを使わずに読み直します。</li>
         </ul>
       </section>
 

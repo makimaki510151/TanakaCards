@@ -146,6 +146,25 @@ function renderCostMeter(root, player) {
   root.append(label);
 }
 
+async function refreshApp() {
+  const button = $('#btn-update');
+  button.disabled = true;
+  button.textContent = '更新しています';
+  try {
+    if (navigator.serviceWorker) {
+      const registrations = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(registrations.map((registration) => registration.unregister()));
+    }
+    if (window.caches) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((key) => caches.delete(key)));
+    }
+  } catch (_) { /* 保存領域が使えなくても読み直しは続ける */ }
+  const url = new URL(location.href);
+  url.searchParams.set('u', String(Date.now()));
+  location.replace(url.href);
+}
+
 function showScreen(id) {
   $$('.screen').forEach((el) => el.classList.toggle('active', el.id === id));
   if (location.hash) history.replaceState(null, '', `${location.pathname}${location.search}`);
@@ -2471,6 +2490,7 @@ function bind() {
     saveFoeDeckId($('#foe-deck-select').value);
   };
 
+  $('#btn-update').onclick = () => refreshApp();
   $('#btn-howto').onclick = () => showScreen('screen-howto');
   $('#btn-howto-back').onclick = () => showScreen('screen-title');
   $$('.howto-cats a').forEach((link) => {
