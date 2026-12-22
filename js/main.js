@@ -2298,6 +2298,7 @@ function beginPackOpen(uid, returnScreen) {
 function bindPackTear() {
   const tear = $('#pack-tear');
   const wrap = $('#pack-wrap');
+  const stage = $('#screen-open');
   let holding = false;
   let rushing = false;
   let retracting = false;
@@ -2318,7 +2319,7 @@ function bindPackTear() {
 
   const nearTearLine = (clientY) => {
     const rect = wrap.getBoundingClientRect();
-    return clientY >= rect.top - 6 && clientY <= rect.top + 72;
+    return clientY >= rect.top - 18 && clientY <= rect.top + 84;
   };
 
   const stopLoop = () => {
@@ -2361,15 +2362,19 @@ function bindPackTear() {
     if (!frame) frame = requestAnimationFrame(tick);
   };
 
-  tear.addEventListener('pointerdown', (event) => {
+  stage.addEventListener('pointerdown', (event) => {
+    if (!stage.classList.contains('active')) return;
     if (wrap.classList.contains('cut') || rushing || !nearTearLine(event.clientY)) return;
+    if (event.target.closest('button') && !event.target.closest('#pack-tear')) return;
+    event.preventDefault();
+    window.getSelection()?.removeAllRanges();
     holding = true;
     retracting = false;
     target = progressFromPointer(event.clientX);
-    tear.setPointerCapture(event.pointerId);
+    stage.setPointerCapture(event.pointerId);
     startLoop();
   });
-  tear.addEventListener('pointermove', (event) => {
+  stage.addEventListener('pointermove', (event) => {
     if (!holding || rushing || wrap.classList.contains('cut')) return;
     target = Math.max(target, progressFromPointer(event.clientX));
   });
@@ -2381,8 +2386,11 @@ function bindPackTear() {
       startLoop();
     }
   };
-  tear.addEventListener('pointerup', release);
-  tear.addEventListener('pointercancel', release);
+  stage.addEventListener('pointerup', release);
+  stage.addEventListener('pointercancel', release);
+  stage.addEventListener('selectstart', (event) => {
+    if (holding || rushing) event.preventDefault();
+  });
   tear.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter' && event.key !== ' ') return;
     event.preventDefault();

@@ -845,6 +845,12 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
 }
 .pack-item strong, .starter-card strong { font-size: 1.05rem; }
 .unowned { opacity: 0.42; }
+#screen-open,
+.pack-wrap,
+.pack-body {
+  user-select: none;
+  -webkit-user-select: none;
+}
 .open-stage {
   width: min(920px, 100%);
   margin: 0 auto;
