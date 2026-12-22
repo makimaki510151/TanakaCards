@@ -3,7 +3,7 @@
  * 所持枚数を見て、デッキに入れられるカードを決める。
  */
 
-import { CARDS, STARTER_DECKS, allCardIds, getCard } from './cards.js';
+import { CARDS, STARTER_DECKS, allCardIds, catalogCards, getCard } from './cards.js';
 
 export const UNLOCK_ALL = false;
 export const TRADE_ENABLED = true;
@@ -15,9 +15,11 @@ export const PACK_SIZE = 4;
 export const PACK_COST = 10;
 export const DAILY_PACK_ID = 'daily';
 export const SERIES0_PACK_ID = 'series-0';
+export const SERIES1_PACK_ID = 'series-1';
 export const PROGRESS_EPOCH = '2026-12-22T06:00:00+09:00';
 
 const SERIES0_IDS = CARDS.filter((card) => card.pack === 'starter' || card.pack === 'series0').map((card) => card.id);
+const SERIES1_IDS = CARDS.filter((card) => card.pack === 'series1').map((card) => card.id);
 
 export const PACKS = [
   {
@@ -34,6 +36,14 @@ export const PACKS = [
     size: PACK_SIZE,
     cost: PACK_COST,
     pool: 'series0',
+    weights: { common: 68, uncommon: 25, rare: 7 },
+  },
+  {
+    id: SERIES1_PACK_ID,
+    name: '第1弾パック　召喚',
+    size: PACK_SIZE,
+    cost: PACK_COST,
+    pool: 'series1',
     weights: { common: 68, uncommon: 25, rare: 7 },
   },
 ];
@@ -206,8 +216,8 @@ export function grantDueDailyPacks(now = new Date()) {
 }
 
 function packPool(pack) {
-  if (pack.pool === 'all') return CARDS.slice();
-  const ids = new Set(SERIES0_IDS);
+  if (pack.pool === 'all') return catalogCards();
+  const ids = new Set(pack.pool === 'series1' ? SERIES1_IDS : SERIES0_IDS);
   return CARDS.filter((card) => ids.has(card.id));
 }
 
@@ -347,7 +357,7 @@ export function rewardMultiplayer(result) {
 export function validateDeck(deck, collection = loadCollection(), options = {}) {
   const checkOwned = options.checkOwned !== false;
   const errors = [];
-  if (!deck || !getCard(deck.leaderId) || getCard(deck.leaderId).type !== 'character') {
+  if (!deck || !getCard(deck.leaderId) || getCard(deck.leaderId).type !== 'character' || getCard(deck.leaderId).token) {
     errors.push('リーダーは人物カードから1枚選んでください。');
   }
   const cards = Array.isArray(deck?.cards) ? deck.cards : [];
@@ -357,7 +367,7 @@ export function validateDeck(deck, collection = loadCollection(), options = {}) 
   const counts = {};
   for (const id of cards) {
     const card = getCard(id);
-    if (!card) {
+    if (!card || card.token) {
       errors.push(`不明なカード: ${id}`);
       continue;
     }

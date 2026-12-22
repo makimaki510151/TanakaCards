@@ -1,0 +1,164 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { STARTER_DECKS, catalogCards, getCard, isHelperCard } from '../js/cards.js';
+import {
+  SERIES0_PACK_ID,
+  SERIES1_PACK_ID,
+  drawPackCards,
+  validateDeck,
+} from '../js/collection.js';
+import { applyAction, createMatch } from '../js/engine.js';
+
+function seqRng(seed = 1) {
+  let s = seed;
+  return () => {
+    s = (s * 16807) % 2147483647;
+    return (s - 1) / 2147483646;
+  };
+}
+
+function finishOpening(state) {
+  let next = state;
+  for (const seat of [0, 1]) {
+    if (next.phase !== 'mulligan' || next.players[seat].mulliganDone) continue;
+    const kept = applyAction(next, seat, { type: 'mulligan', uids: [] });
+    assert.equal(kept.ok, true, kept.error);
+    next = kept.state;
+  }
+  return next;
+}
+
+function pass(state) {
+  let next = state;
+  while (next.phase === 'confirm') {
+    const passed = applyAction(next, next.pending.responder, { type: 'pass_confirm' });
+    assert.equal(passed.ok, true, passed.error);
+    next = passed.state;
+  }
+  return next;
+}
+
+function summonDeck() {
+  return {
+    leaderId: 'tanaka',
+    cards: [
+      'nishimura', 'nishimura', 'nishimura',
+      'tetsudatte', 'tetsudatte', 'tetsudatte',
+      'yamada', 'yamada', 'yamada',
+      'ikeda', 'ikeda', 'ikeda',
+      'suzuki', 'suzuki', 'suzuki',
+      'hayashi', 'hayashi', 'hayashi',
+      'ito', 'ito', 'ito',
+      'kobayashi', 'kobayashi', 'kobayashi',
+      'sasaki', 'sasaki', 'sasaki',
+      'yamamoto', 'yamamoto', 'yamamoto',
+    ],
+  };
+}
+
+function match() {
+  return finishOpening(createMatch({
+    players: [
+      { name: '先手', deck: summonDeck() },
+      { name: '後手', deck: STARTER_DECKS[1] },
+    ],
+    rng: seqRng(3),
+    firstSeat: 0,
+  }));
+}
+
+function giveCost(state, seat, cost) {
+  state.players[seat].maxCost = Math.max(state.players[seat].maxCost, cost);
+  state.players[seat].cost = cost;
+  return state;
+}
+
+function playNamed(state, seat, cardId) {
+  const held = state.players[seat].hand.find((item) => item.cardId === cardId);
+  assert.ok(held, `${cardId}が手札にない`);
+  const played = applyAction(state, seat, { type: 'play', uid: held.uid });
+  assert.equal(played.ok, true, played.error);
+  return pass(played.state);
+}
+
+test('第1弾は44枚で、助っ人は一覧に出ない', () => {
+  const series1 = catalogCards().filter((card) => card.pack === 'series1');
+  assert.equal(series1.length, 44);
+  assert.equal(catalogCards().some((card) => card.token), false);
+  assert.equal(isHelperCard(getCard('helper')), true);
+  assert.equal(isHelperCard(getCard('helper-guard')), true);
+  assert.equal(isHelperCard(getCard('helper-rush')), true);
+  assert.equal(getCard('helper-rush').keywords[0].id, 'rush');
+});
+
+test('第1弾パックは第1弾のカードだけを出す', () => {
+  const ids = new Set(catalogCards().filter((card) => card.pack === 'series1').map((card) => card.id));
+  for (const id of drawPackCards(SERIES1_PACK_ID, () => 0.2)) {
+    assert.equal(ids.has(id), true, id);
+  }
+  const series0 = new Set(catalogCards().filter((card) => card.pack === 'starter' || card.pack === 'series0').map((card) => card.id));
+  for (const id of drawPackCards(SERIES0_PACK_ID, () => 0.2)) {
+    assert.equal(series0.has(id), true, id);
+  }
+});
+
+test('助っ人はデッキに入れられない', () => {
+  const deck = summonDeck();
+  deck.cards[0] = 'helper';
+  const checked = validateDeck(deck, null, { checkOwned: false });
+  assert.equal(checked.ok, false);
+});
+
+test('西村さんを出すと助っ人さんが召喚される', () => {
+  let state = match();
+  state = giveCost(state, 0, 2);
+  state.players[0].hand = [{ uid: 'h-nishi', cardId: 'nishimura' }];
+  state = playNamed(state, 0, 'nishimura');
+  const names = state.players[0].board.map((unit) => getCard(unit.cardId).name);
+  assert.deepEqual(names, ['西村さん', '助っ人さん']);
+  assert.equal(state.players[0].board[1].sick, true);
+});
+
+test('場が5体なら召喚に失敗する', () => {
+  let state = match();
+  state = giveCost(state, 0, 4);
+  state.players[0].board = ['yamada', 'ikeda', 'suzuki', 'hayashi'].map((cardId, index) => ({
+    uid: `b${index}`,
+    cardId,
+    atk: 1,
+    hp: 2,
+    maxHp: 2,
+    bonusAtk: 0,
+    bonusHp: 0,
+    tempBuffs: [],
+    equip: null,
+    attacksUsed: 0,
+    sick: false,
+  }));
+  state.players[0].hand = [{ uid: 'h-nishi', cardId: 'nishimura' }];
+  state = playNamed(state, 0, 'nishimura');
+  assert.equal(state.players[0].board.length, 5);
+  assert.equal(state.players[0].board.some((unit) => unit.cardId === 'helper'), false);
+  assert.equal(state.log.some((entry) => entry.text.includes('召喚に失敗')), true);
+});
+
+test('手伝ってくださいで助っ人さんを召喚する', () => {
+  let state = match();
+  state = giveCost(state, 0, 2);
+  state.players[0].hand = [{ uid: 'h-help', cardId: 'tetsudatte' }];
+  state = playNamed(state, 0, 'tetsudatte');
+  assert.equal(state.players[0].board.length, 1);
+  assert.equal(state.players[0].board[0].cardId, 'helper');
+});
+
+test('退場した助っ人は使用札に入らない', () => {
+  let state = match();
+  state = giveCost(state, 0, 2);
+  state.players[0].hand = [{ uid: 'h-help', cardId: 'tetsudatte' }];
+  state = playNamed(state, 0, 'tetsudatte');
+  state.players[0].board[0].hp = 0;
+  const ended = applyAction(state, 0, { type: 'end_turn' });
+  assert.equal(ended.ok, true, ended.error);
+  state = pass(ended.state);
+  assert.equal(state.players[0].grave.includes('helper'), false);
+});
