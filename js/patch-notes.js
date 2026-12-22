@@ -4,6 +4,14 @@
  */
 export const PATCH_NOTES = [
   {
+    version: '0.7.13',
+    date: '2026-12-22',
+    title: 'パックの裂き開封',
+    items: [
+      'パックは、上部の切れ目から右へなぞって裂いて開けるようにした。',
+    ],
+  },
+  {
     version: '0.7.12',
     date: '2026-12-22',
     title: 'パックのNEW表示',

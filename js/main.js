@@ -2263,38 +2263,74 @@ function beginPackOpen(uid, returnScreen) {
   app.openReturn = returnScreen;
   app.openResolved = null;
   $('#open-pack-name').textContent = packName(loadCollection().packs.find((pack) => pack.uid === uid)?.packId);
-  $('#pack-wrap').classList.remove('cut');
-  $('#pack-seal').style.transform = '';
-  $('#pack-seal').textContent = '封を右へスライド';
-  $('#open-hint').textContent = '封を右へスライドして切ってください。';
+  const pack = $('#pack-wrap');
+  pack.classList.remove('cut', 'tearing');
+  pack.dataset.tear = '0';
+  pack.style.setProperty('--tear', '0');
+  $('#open-hint').textContent = '上部の切れ目から右へなぞって、パックを裂いてください。';
   $('#open-cards').replaceChildren();
   $('#open-actions').hidden = true;
   showScreen('screen-open');
 }
 
-function bindPackSeal() {
-  const seal = $('#pack-seal');
-  let startX = 0;
+function bindPackTear() {
+  const tear = $('#pack-tear');
+  const wrap = $('#pack-wrap');
   let dragging = false;
-  const move = (clientX) => {
-    if (!dragging || $('#pack-wrap').classList.contains('cut')) return;
-    const dx = Math.max(0, clientX - startX);
-    seal.style.transform = `translateX(${Math.min(dx, 180)}px)`;
-    if (dx > 120) cutPackSeal();
+
+  const tearProgress = () => Number(wrap.dataset.tear || 0);
+
+  const setTear = (value) => {
+    const next = Math.max(tearProgress(), Math.max(0, Math.min(1, value)));
+    wrap.dataset.tear = String(next);
+    wrap.style.setProperty('--tear', String(next));
+    wrap.classList.toggle('tearing', next > 0.02);
+    if (next > 0.08 && next < 0.86) {
+      $('#open-hint').textContent = '切れ目に沿って、右まで裂いてください。';
+    }
+    if (next >= 0.86) tearPackOpen();
   };
-  seal.addEventListener('pointerdown', (event) => {
+
+  const progressFromPointer = (clientX) => {
+    const rect = wrap.getBoundingClientRect();
+    return (clientX - rect.left) / rect.width;
+  };
+
+  const nearTearLine = (clientY) => {
+    const rect = wrap.getBoundingClientRect();
+    return clientY >= rect.top - 6 && clientY <= rect.top + 64;
+  };
+
+  tear.addEventListener('pointerdown', (event) => {
+    if (wrap.classList.contains('cut') || !nearTearLine(event.clientY)) return;
+    const rect = wrap.getBoundingClientRect();
+    const fromNotch = event.clientX <= rect.left + 52;
+    const continuing = tearProgress() > 0 && event.clientX <= rect.left + rect.width * tearProgress() + 36;
+    if (!fromNotch && !continuing) return;
     dragging = true;
-    startX = event.clientX;
-    seal.setPointerCapture(event.pointerId);
+    tear.setPointerCapture(event.pointerId);
+    setTear(progressFromPointer(event.clientX));
   });
-  seal.addEventListener('pointermove', (event) => move(event.clientX));
-  seal.addEventListener('pointerup', () => { dragging = false; });
-  seal.addEventListener('pointercancel', () => { dragging = false; });
+  tear.addEventListener('pointermove', (event) => {
+    if (!dragging || wrap.classList.contains('cut') || !nearTearLine(event.clientY)) return;
+    setTear(progressFromPointer(event.clientX));
+  });
+  const stop = () => { dragging = false; };
+  tear.addEventListener('pointerup', stop);
+  tear.addEventListener('pointercancel', stop);
+  tear.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    setTear(1);
+  });
 }
 
-function cutPackSeal() {
+function tearPackOpen() {
   if ($('#pack-wrap').classList.contains('cut') || !app.openingPack) return;
-  $('#pack-wrap').classList.add('cut');
+  const wrap = $('#pack-wrap');
+  wrap.dataset.tear = '1';
+  wrap.style.setProperty('--tear', '1');
+  wrap.classList.add('cut');
   $('#open-hint').textContent = 'カードが出てきます。';
   playSfx('confirm');
   const opened = openOwnedPack(app.openingPack);
@@ -2479,7 +2515,7 @@ function bind() {
     $('#daily-banner').hidden = true;
   };
   $('#btn-open-done').onclick = () => finishPackOpen();
-  bindPackSeal();
+  bindPackTear();
   $('#btn-foe-deck-start').onclick = startPendingMatch;
   $('#btn-foe-deck-back').onclick = () => {
     fillTitleDeckSelects();
