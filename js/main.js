@@ -117,6 +117,8 @@ function renderCostMeter(root, player) {
 
 function showScreen(id) {
   $$('.screen').forEach((el) => el.classList.toggle('active', el.id === id));
+  if (location.hash) history.replaceState(null, '', `${location.pathname}${location.search}`);
+  window.scrollTo(0, 0);
 }
 
 function renderPatchNotes() {
@@ -1631,6 +1633,13 @@ function bind() {
 
   $('#btn-howto').onclick = () => showScreen('screen-howto');
   $('#btn-howto-back').onclick = () => showScreen('screen-title');
+  $$('.howto-cats a').forEach((link) => {
+    link.addEventListener('click', (event) => {
+      event.preventDefault();
+      const target = document.getElementById(link.getAttribute('href').slice(1));
+      target?.scrollIntoView({ block: 'start' });
+    });
+  });
   $('#btn-patch-notes').onclick = openPatchNotes;
   $('#btn-patch-notes-back').onclick = () => showScreen('screen-title');
   $('#collection-search').addEventListener('input', () => {
