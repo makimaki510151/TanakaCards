@@ -334,6 +334,94 @@ test('先制で攻撃された人物はそのターン攻撃できない', () =>
   assert.ok(state.players[1].board[0].hp > 0);
 });
 
+test('田中コールは名前に田がある味方だけを強化する', () => {
+  let state = match();
+  state.players[0].cost = 10;
+  state.players[0].board = [boardUnit('tanaka-u', 'tanaka'), boardUnit('sato-u', 'sato')];
+  state.players[0].hand = [{ uid: 'call', cardId: 'tanaka-call' }];
+  state = settle(applyAction(state, 0, { type: 'play', uid: 'call' }).state);
+  const tanaka = state.players[0].board.find((unit) => unit.uid === 'tanaka-u');
+  const sato = state.players[0].board.find((unit) => unit.uid === 'sato-u');
+  assert.equal(tanaka.atk, getCard('tanaka').atk + 1);
+  assert.equal(tanaka.maxHp, getCard('tanaka').hp + 1);
+  assert.equal(sato.atk, getCard('sato').atk);
+  assert.equal(sato.maxHp, getCard('sato').hp);
+});
+
+test('田中印の判子は田の名前なら攻撃力を2上げる', () => {
+  let state = match();
+  state.players[0].cost = 10;
+  state.players[0].board = [boardUnit('tanaka-u', 'tanaka'), boardUnit('sato-u', 'sato')];
+  state.players[0].hand = [
+    { uid: 'hanko1', cardId: 'hanko' },
+    { uid: 'hanko2', cardId: 'hanko' },
+  ];
+  state = settle(applyAction(state, 0, { type: 'play', uid: 'hanko1', targetUid: 'tanaka-u' }).state);
+  state.players[0].cost = 10;
+  state = settle(applyAction(state, 0, { type: 'play', uid: 'hanko2', targetUid: 'sato-u' }).state);
+  assert.equal(state.players[0].board.find((unit) => unit.uid === 'tanaka-u').atk, getCard('tanaka').atk + 2);
+  assert.equal(state.players[0].board.find((unit) => unit.uid === 'sato-u').atk, getCard('sato').atk + 1);
+});
+
+test('田植えは名前に田がある人物だけを上げる', () => {
+  let state = match();
+  state.players[0].cost = 10;
+  state.players[0].board = [boardUnit('ikeda-u', 'ikeda')];
+  state.players[1].board = [boardUnit('suzuki-u', 'suzuki')];
+  state.players[0].hand = [{ uid: 'taue', cardId: 'taue' }];
+  state = settle(applyAction(state, 0, { type: 'play', uid: 'taue' }).state);
+  assert.equal(state.players[0].board[0].atk, getCard('ikeda').atk + 1);
+  assert.equal(state.players[0].board[0].maxHp, getCard('ikeda').hp + 1);
+  assert.equal(state.players[1].board[0].atk, getCard('suzuki').atk);
+});
+
+test('ダブルチェックは1枚引いて相手リーダーに1ダメージ', () => {
+  let state = match();
+  state.players[0].cost = 10;
+  state.players[0].hand = [{ uid: 'dc', cardId: 'doublecheck' }];
+  state.players[1].leaderId = 'tanaka';
+  state.players[1].leader.cardId = 'tanaka';
+  state.players[1].leader.hp = getCard('tanaka').leaderHp;
+  state.players[1].leader.maxHp = getCard('tanaka').leaderHp;
+  const handBefore = state.players[0].hand.length;
+  const hp = state.players[1].leader.hp;
+  state = settle(applyAction(state, 0, { type: 'play', uid: 'dc' }).state);
+  assert.equal(state.players[0].hand.length, handBefore);
+  assert.equal(state.players[1].leader.hp, hp - 1);
+});
+
+test('ちょっと黙っては相手人物の攻撃力を相手のターンまで0にする', () => {
+  let state = match();
+  state.players[0].cost = 10;
+  state.players[1].board = [boardUnit('foe', 'watanabe')];
+  state.players[0].hand = [{ uid: 'mute', cardId: 'damatte' }];
+  state = settle(applyAction(state, 0, { type: 'play', uid: 'mute', targetUid: 'foe' }).state);
+  assert.equal(state.players[1].board[0].atk, 0);
+  state = settle(applyAction(state, 0, { type: 'end_turn' }).state);
+  assert.equal(state.players[1].board[0].atk, 0);
+  state = settle(applyAction(state, 1, { type: 'end_turn' }).state);
+  assert.equal(state.players[1].board[0].atk, getCard('watanabe').atk);
+});
+
+test('安全靴を装備した人物は受けるダメージが1減る', () => {
+  let state = match();
+  state.players[0].cost = 10;
+  state.players[1].board = [boardUnit('guard', 'suzuki', { equip: { uid: 'eq1', cardId: 'anzengutsu' } })];
+  state.players[0].board = [boardUnit('atk', 'tanaka')];
+  const hp = state.players[1].board[0].hp;
+  state = settle(applyAction(state, 0, { type: 'attack', attackerUid: 'atk', targetUid: 'guard' }).state);
+  assert.equal(state.players[1].board[0].hp, hp - 1);
+});
+
+test('苦情箱は攻撃してきた相手に1ダメージ', () => {
+  let state = match();
+  state.players[1].board = [boardUnit('box', 'suzuki', { equip: { uid: 'eq2', cardId: 'kujo-bako' } })];
+  state.players[0].board = [boardUnit('atk', 'watanabe')];
+  const hp = state.players[0].board[0].hp;
+  state = settle(applyAction(state, 0, { type: 'attack', attackerUid: 'atk', targetUid: 'box' }).state);
+  assert.equal(state.players[0].board[0].hp, hp - 1);
+});
+
 test('使用カードの記録にカードIDが残る', () => {
   let state = match();
   state.players[0].cost = 10;

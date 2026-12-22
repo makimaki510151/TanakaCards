@@ -104,6 +104,11 @@ export function keywordSummary(card) {
     .join('・');
 }
 
+export function nameHasMark(cardOrId, mark = '田') {
+  const card = typeof cardOrId === 'string' ? getCard(cardOrId) : cardOrId;
+  return Boolean(card?.name && mark && card.name.includes(mark));
+}
+
 function character(def) {
   return {
     type: 'character',
@@ -619,6 +624,107 @@ export const CARDS = [
     timing: 'counter',
     effects: [{ name: '疑義', text: '相手の発言を無効にし、自分のリーダーを2回復する。', op: 'counter_cancel_heal', value: 2 }],
   }),
+  speech({
+    id: 'tanaka-call',
+    name: '田中コール',
+    cost: 2,
+    effects: [{
+      name: '呼び声',
+      text: '味方の人物のうち、名前に「田」が入っている人物すべての攻撃力と体力を永続で+1する。',
+      op: 'buff_named_units',
+      mark: '田',
+      atk: 1,
+      hp: 1,
+      duration: 'permanent',
+    }],
+  }),
+  speech({
+    id: 'ta-hitokoe',
+    name: '田の一声',
+    cost: 1,
+    needsTarget: 'ally_unit',
+    effects: [{
+      name: '一声',
+      text: '味方の人物1体を選ぶ。名前に「田」が入っていれば、攻撃力と体力をこのターンの間+2する。入っていなければ、攻撃力をこのターンの間+1する。',
+      op: 'buff_if_named',
+      mark: '田',
+      namedAtk: 2,
+      namedHp: 2,
+      atk: 1,
+      hp: 0,
+      duration: 'turn',
+    }],
+  }),
+  speech({
+    id: 'doublecheck',
+    name: 'ダブルチェック',
+    cost: 3,
+    rarity: 'uncommon',
+    effects: [
+      { name: '再確認', text: 'カードを1枚引く。', op: 'draw', value: 1 },
+      { name: '指摘', text: '相手リーダーに1ダメージ。', op: 'damage_enemy_leader', value: 1 },
+    ],
+  }),
+  speech({
+    id: 'sashiire',
+    name: '差し入れ',
+    cost: 2,
+    effects: [
+      { name: '差し入れ', text: '自分のリーダーを2回復する。', op: 'heal_leader', value: 2 },
+      { name: '分配', text: '味方の人物すべての体力を1回復する。', op: 'heal_ally_units', value: 1 },
+    ],
+  }),
+  speech({
+    id: 'tsuika-shiryo',
+    name: '追加の資料',
+    cost: 2,
+    effects: [{
+      name: '追記',
+      text: '使ったあと、手札が4枚以下ならカードを2枚引く。そうでなければカードを1枚引く。',
+      op: 'draw_by_hand',
+      value: 4,
+      drawLow: 2,
+      drawHigh: 1,
+    }],
+  }),
+  speech({
+    id: 'damatte',
+    name: 'ちょっと黙って',
+    cost: 3,
+    rarity: 'uncommon',
+    needsTarget: 'enemy_unit',
+    effects: [{
+      name: '制止',
+      text: '相手の人物1体の攻撃力を2ターンの間0にする。',
+      op: 'silence_atk',
+      duration: 2,
+    }],
+  }),
+  speech({
+    id: 'namae-kakunin',
+    name: '名前確認',
+    cost: 1,
+    effects: [{
+      name: '点呼',
+      text: '場に、名前へ「田」が入っている味方の人物が1体以上いれば、カードを1枚引く。',
+      op: 'draw_if_named_ally',
+      mark: '田',
+      value: 1,
+    }],
+  }),
+  speech({
+    id: 'kiitenai',
+    name: 'それは聞いてない',
+    cost: 2,
+    timing: 'counter',
+    rarity: 'uncommon',
+    effects: [{
+      name: '聞き逃し',
+      text: '相手の発言を無効にする。使ったあと手札が5枚以下なら、カードを1枚引く。',
+      op: 'counter_cancel_draw_if_hand',
+      value: 5,
+    }],
+  }),
 
   equipment({
     id: 'meishi',
@@ -693,6 +799,51 @@ export const CARDS = [
     hp: 1,
     effects: [{ name: '観察', text: '装備している間、装備者の攻撃力と体力を+1する。' }],
   }),
+  equipment({
+    id: 'hanko',
+    name: '田中印の判子',
+    cost: 2,
+    namedMark: '田',
+    namedAtk: 2,
+    otherAtk: 1,
+    effects: [{ name: '押印', text: '装備している間、装備者の名前に「田」が入っていれば攻撃力+2、入っていなければ攻撃力+1。' }],
+  }),
+  equipment({
+    id: 'nafuda',
+    name: '名札',
+    cost: 1,
+    namedMark: '田',
+    namedHp: 2,
+    effects: [{ name: '表示', text: '装備している間、装備者の名前に「田」が入っていれば体力+2。' }],
+  }),
+  equipment({
+    id: 'anzengutsu',
+    name: '安全靴',
+    cost: 2,
+    keywords: [{ id: 'sturdy' }],
+    effects: [{ name: '足元', text: '装備している間、装備者は堅牢を持つ。受けるダメージが1減る。' }],
+  }),
+  equipment({
+    id: 'megaphone',
+    name: 'メガホン',
+    cost: 3,
+    rarity: 'uncommon',
+    keywords: [{ id: 'intimidate' }],
+    effects: [{ name: '拡声', text: '装備している間、装備者は威圧を持つ。相手の人物の攻撃力を1下げる。' }],
+  }),
+  equipment({
+    id: 'hikitsugi-memo',
+    name: '引き継ぎメモ',
+    cost: 2,
+    effects: [{ name: '申し送り', text: '装備している間、装備者が退場したとき、カードを1枚引く。', trigger: 'death', op: 'draw', value: 1 }],
+  }),
+  equipment({
+    id: 'kujo-bako',
+    name: '苦情箱',
+    cost: 3,
+    rarity: 'rare',
+    effects: [{ name: '投書', text: '装備している間、装備者が攻撃されたとき、攻撃してきた相手に1ダメージ。', trigger: 'attacked', op: 'retaliate', value: 1 }],
+  }),
 
   field({
     id: 'kaigi',
@@ -733,6 +884,51 @@ export const CARDS = [
     cost: 3,
     rarity: 'rare',
     effects: [{ name: '退勤', text: 'ターン終了時、自分と相手のすべての人物に1ダメージ。', trigger: 'end_turn', op: 'damage_all_units', value: 1 }],
+  }),
+  field({
+    id: 'taue',
+    name: '田植え',
+    cost: 3,
+    namedMark: '田',
+    namedUnitAtk: 1,
+    namedUnitHp: 1,
+    effects: [{ name: '苗', text: 'このフィールドがある間、名前に「田」が入っている人物の攻撃力と体力を+1する。' }],
+  }),
+  field({
+    id: 'godo-kaigi',
+    name: '合同会議',
+    cost: 4,
+    unitAtk: 1,
+    unitHp: 1,
+    effects: [{ name: '同席', text: 'このフィールドがある間、すべての人物の攻撃力と体力を+1する。' }],
+  }),
+  field({
+    id: 'shime-gorei',
+    name: '締めの号令',
+    cost: 3,
+    rarity: 'rare',
+    effects: [{
+      name: '締め',
+      text: 'ターン終了時、ターンプレイヤーの人物のうちこのターンに攻撃した人数だけ、相手リーダーに1ダメージ。最大2。',
+      trigger: 'end_turn',
+      op: 'damage_foe_leader_per_attack',
+      value: 1,
+      max: 2,
+    }],
+  }),
+  field({
+    id: 'kyuto',
+    name: '給湯室',
+    cost: 2,
+    effects: [{
+      name: '一杯',
+      text: 'ターン開始時、ターンプレイヤーのリーダーを1回復する。場に名前へ「田」が入っているターンプレイヤーの人物がいれば、さらに1回復する。',
+      trigger: 'start_turn',
+      op: 'heal_active_leader_named',
+      mark: '田',
+      value: 1,
+      bonus: 1,
+    }],
   }),
 ];
 

@@ -2,13 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   KEYWORDS,
+  cardsByType,
   characterCards,
   effectSummary,
   getCard,
   keywordSummary,
+  nameHasMark,
 } from '../js/cards.js';
 
-const DURATION_MARKERS = ['永続', 'このターンの間', 'ターンの間', '装備している間', '場にいる間', 'フィールドがある間'];
+const DURATION_MARKERS = ['永続', 'このターンの間', 'ターンの間', '装備している間', '場にいる間', 'フィールドがある間', 'このフィールドがある間'];
 
 test('汎用効果の定義がある', () => {
   for (const id of ['rush', 'block', 'multi', 'first', 'pierce', 'drain', 'stealth', 'sturdy', 'regen', 'intimidate']) {
@@ -85,6 +87,14 @@ test('傘の内部キーワード名は表示しない', () => {
   assert.equal(effectSummary(getCard('kasa')).includes('first_block'), false);
 });
 
+test('発言と装備とフィールドが増えている', () => {
+  assert.ok(cardsByType('speech').length >= 24);
+  assert.ok(cardsByType('equipment').length >= 16);
+  assert.ok(cardsByType('field').length >= 10);
+  assert.equal(nameHasMark(getCard('tanaka'), '田'), true);
+  assert.equal(nameHasMark(getCard('sato'), '田'), false);
+});
+
 test('数値上昇の効果文に持続を書く', () => {
   const cards = [
     getCard('hayashi'),
@@ -96,6 +106,12 @@ test('数値上昇の効果文に持続を書く', () => {
     getCard('hanbo'),
     getCard('abe'),
     getCard('nakamura'),
+    getCard('tanaka-call'),
+    getCard('ta-hitokoe'),
+    getCard('hanko'),
+    getCard('nafuda'),
+    getCard('taue'),
+    getCard('godo-kaigi'),
   ];
   for (const card of cards) {
     const text = effectSummary(card);
