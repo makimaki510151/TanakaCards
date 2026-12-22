@@ -131,13 +131,13 @@ export function createNet({ role, roomCode, onEvent, onStatus }) {
   function setupClient(conn) {
     conn.on('open', () => {
       clients.set(conn.peer, conn);
-      status(`プレイヤー参加: ${conn.peer}`, 'ok');
+      status('相手が部屋に入りました', 'ok');
       onEvent?.({ from: conn.peer, data: { type: 'peer_joined', peerId: conn.peer } });
     });
     conn.on('data', (data) => onEvent?.({ from: conn.peer, data }));
     conn.on('close', () => {
       clients.delete(conn.peer);
-      status(`切断: ${conn.peer}`, 'warn');
+      status('相手との接続が切れました', 'warn');
       onEvent?.({ from: conn.peer, data: { type: 'peer_left', peerId: conn.peer } });
     });
   }

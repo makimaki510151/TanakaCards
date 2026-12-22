@@ -1439,6 +1439,7 @@ function renderTrade() {
     row.append(name, minus, count, plus);
     list.append(row);
   }
+  $('#trade-own-stones').textContent = `所持の田中石 ${collection.stones || 0}`;
   const stoneInput = $('#trade-stones');
   if (document.activeElement !== stoneInput) stoneInput.value = String(app.tradeDraft.stones || 0);
   stoneInput.max = String(collection.stones || 0);
