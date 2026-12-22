@@ -1729,7 +1729,7 @@ function renderShop() {
       openNow.type = 'button';
       openNow.textContent = '今すぐ開封';
       openNow.onclick = () => beginPackOpen(bought.pack.uid, 'screen-shop');
-      $('#shop-list').prepend(openNow);
+      $('#shop-list .pack-item')?.append(openNow);
     };
     item.append(button);
     list.append(item);
