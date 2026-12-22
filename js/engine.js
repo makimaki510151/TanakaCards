@@ -190,8 +190,19 @@ function namedEquipBonus(eq, card, key) {
 
 function namedFieldBonus(state, card, key) {
   const field = fieldCard(state);
-  if (!field || !nameHasMark(card, field.namedMark || '田')) return 0;
+  if (!field?.namedMark || !nameHasMark(card, field.namedMark)) return 0;
   return key === 'atk' ? (field.namedUnitAtk || 0) : (field.namedUnitHp || 0);
+}
+
+function keywordEquipBonus(eq, unit, kind, key) {
+  if (!eq?.keywordMark || !unitHasKeyword(unit, eq.keywordMark, kind)) return 0;
+  return key === 'atk' ? (eq.keywordAtk || 0) : (eq.keywordHp || 0);
+}
+
+function keywordFieldBonus(state, unit, key) {
+  const field = fieldCard(state);
+  if (!field?.keywordMark || !unitHasKeyword(unit, field.keywordMark, 'unit')) return 0;
+  return key === 'atk' ? (field.keywordUnitAtk || 0) : (field.keywordUnitHp || 0);
 }
 
 function unitKeywordValue(unit, id, kind = 'unit') {
@@ -266,10 +277,12 @@ export function computedAtk(state, seat, unit, kind) {
     if (kind === 'leader' && eq.leaderAtk) atk += eq.leaderAtk;
     else atk += eq.atk || 0;
     atk += namedEquipBonus(eq, card, 'atk');
+    atk += keywordEquipBonus(eq, unit, kind, 'atk');
   }
   if (kind === 'unit') {
     atk += fieldCard(state)?.unitAtk || 0;
     atk += namedFieldBonus(state, card, 'atk');
+    atk += keywordFieldBonus(state, unit, 'atk');
     atk += auraAtkBonus(state, seat, unit.uid);
     atk += leaderAura(state, seat, 'aura_ally_atk');
     atk -= intimidatePenalty(state, seat);
@@ -288,10 +301,12 @@ export function computedMaxHp(state, unit, kind) {
   if (eq) {
     hp += eq.hp || 0;
     hp += namedEquipBonus(eq, card, 'hp');
+    hp += keywordEquipBonus(eq, unit, kind, 'hp');
   }
   if (kind === 'unit') {
     hp += fieldCard(state)?.unitHp || 0;
     hp += namedFieldBonus(state, card, 'hp');
+    hp += keywordFieldBonus(state, unit, 'hp');
     const owner = state.players.findIndex((p) => p.board.some((u) => u.uid === unit.uid));
     if (owner >= 0) hp += leaderAura(state, owner, 'aura_ally_hp');
   }
@@ -575,6 +590,24 @@ function applyOps(state, seat, card, targetUid) {
       for (const unit of state.players[seat].board) {
         if (!nameHasMark(getCard(unit.cardId), ef.mark || '田')) continue;
         addBuff(unit, { atk: ef.atk || 0, hp: ef.hp || 0, duration: ef.duration || 'permanent' });
+      }
+    }
+    if (ef.op === 'debuff_named_enemy_units') {
+      for (const unit of state.players[foeSeat].board) {
+        if (!nameHasMark(getCard(unit.cardId), ef.mark)) continue;
+        addBuff(unit, { atk: -(ef.atk || 0), hp: -(ef.hp || 0), duration: ef.duration || 'turn' });
+      }
+    }
+    if (ef.op === 'buff_keyword_units') {
+      for (const unit of state.players[seat].board) {
+        if (!unitHasKeyword(unit, ef.keyword)) continue;
+        addBuff(unit, { atk: ef.atk || 0, hp: ef.hp || 0, duration: ef.duration || 'permanent' });
+      }
+    }
+    if (ef.op === 'debuff_keyword_enemy_units') {
+      for (const unit of state.players[foeSeat].board) {
+        if (!unitHasKeyword(unit, ef.keyword)) continue;
+        addBuff(unit, { atk: -(ef.atk || 0), hp: -(ef.hp || 0), duration: ef.duration || 'turn' });
       }
     }
     if (ef.op === 'buff_if_named' && targetUid) {

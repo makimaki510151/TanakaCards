@@ -422,6 +422,46 @@ test('田植えは名前に田がある人物だけを上げる', () => {
   assert.equal(state.players[1].board[0].atk, getCard('suzuki').atk);
 });
 
+test('山の呼び声は名前に山がある味方だけを強化する', () => {
+  let state = match();
+  state.players[0].cost = 10;
+  state.players[0].board = [boardUnit('yama-u', 'yamamoto'), boardUnit('tanaka-u', 'tanaka')];
+  state.players[0].hand = [{ uid: 'yama-call', cardId: 'yama-yobigoe' }];
+  state = settle(applyAction(state, 0, { type: 'play', uid: 'yama-call' }).state);
+  assert.equal(state.players[0].board.find((unit) => unit.uid === 'yama-u').atk, getCard('yamamoto').atk + 1);
+  assert.equal(state.players[0].board.find((unit) => unit.uid === 'tanaka-u').atk, getCard('tanaka').atk);
+});
+
+test('山崩しは名前に山がある相手だけ攻撃力を下げる', () => {
+  let state = match();
+  state.players[0].cost = 10;
+  state.players[1].board = [boardUnit('yama-u', 'yamamoto'), boardUnit('sato-u', 'sato')];
+  state.players[0].hand = [{ uid: 'kuzushi', cardId: 'yama-kuzushi' }];
+  state = settle(applyAction(state, 0, { type: 'play', uid: 'kuzushi' }).state);
+  assert.equal(state.players[1].board.find((unit) => unit.uid === 'yama-u').atk, getCard('yamamoto').atk - 1);
+  assert.equal(state.players[1].board.find((unit) => unit.uid === 'sato-u').atk, getCard('sato').atk);
+});
+
+test('防壁訓練はブロックを持つ人物の体力を上げる', () => {
+  let state = match();
+  state.players[0].cost = 10;
+  state.players[0].board = [boardUnit('ito-u', 'ito'), boardUnit('suzuki-u', 'suzuki')];
+  state.players[0].hand = [{ uid: 'kunren', cardId: 'boheki-kunren' }];
+  state = settle(applyAction(state, 0, { type: 'play', uid: 'kunren' }).state);
+  assert.equal(state.players[0].board.find((unit) => unit.uid === 'ito-u').maxHp, getCard('ito').hp + 1);
+  assert.equal(state.players[0].board.find((unit) => unit.uid === 'suzuki-u').maxHp, getCard('suzuki').hp);
+});
+
+test('速攻崩しは速攻を持つ相手だけ攻撃力を下げる', () => {
+  let state = match();
+  state.players[0].cost = 10;
+  state.players[1].board = [boardUnit('tanaka-u', 'tanaka'), boardUnit('sato-u', 'sato')];
+  state.players[0].hand = [{ uid: 'sokko', cardId: 'sokko-kuzushi' }];
+  state = settle(applyAction(state, 0, { type: 'play', uid: 'sokko' }).state);
+  assert.equal(state.players[1].board.find((unit) => unit.uid === 'tanaka-u').atk, Math.max(0, getCard('tanaka').atk - 2));
+  assert.equal(state.players[1].board.find((unit) => unit.uid === 'sato-u').atk, getCard('sato').atk);
+});
+
 test('ダブルチェックは1枚引いて相手リーダーに1ダメージ', () => {
   let state = match();
   state.players[0].cost = 10;

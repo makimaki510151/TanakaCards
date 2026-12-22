@@ -97,11 +97,17 @@ test('カウンター専用の発言はコスト0か1', () => {
 });
 
 test('発言と装備とフィールドが増えている', () => {
-  assert.ok(cardsByType('speech').length >= 24);
-  assert.ok(cardsByType('equipment').length >= 16);
-  assert.ok(cardsByType('field').length >= 10);
+  assert.ok(cardsByType('speech').length >= 32);
+  assert.ok(cardsByType('equipment').length >= 20);
+  assert.ok(cardsByType('field').length >= 15);
   assert.equal(nameHasMark(getCard('tanaka'), '田'), true);
   assert.equal(nameHasMark(getCard('sato'), '田'), false);
+  assert.equal(nameHasMark(getCard('yamamoto'), '山'), true);
+  assert.equal(nameHasMark(getCard('kimura'), '木'), true);
+  assert.equal(nameHasMark(getCard('sato'), '藤'), true);
+  assert.ok(getCard('yama-yobigoe'));
+  assert.ok(getCard('sokko-kuzushi'));
+  assert.ok(getCard('nukarumi'));
 });
 
 test('数値上昇の効果文に持続を書く', () => {
@@ -121,6 +127,19 @@ test('数値上昇の効果文に持続を書く', () => {
     getCard('nafuda'),
     getCard('taue'),
     getCard('godo-kaigi'),
+    getCard('yama-yobigoe'),
+    getCard('ki-no-shirei'),
+    getCard('fuji-no-wa'),
+    getCard('yama-kuzushi'),
+    getCard('mamori-gatame'),
+    getCard('sokko-kuzushi'),
+    getCard('tozan-gutsu'),
+    getCard('bokuto'),
+    getCard('fuji-wansho'),
+    getCard('tate-tome'),
+    getCard('yamamichi'),
+    getCard('nukarumi'),
+    getCard('boheki-kunren'),
   ];
   for (const card of cards) {
     const text = effectSummary(card);
