@@ -705,9 +705,32 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
   .lane, .lane.me { grid-template-columns: 1fr; }
   .row.units { flex-wrap: wrap; }
   h1 { font-size: 1.6rem; }
-  .title-hero, .title-setup, .title-split, .mode-grid, .title-actions {
-    grid-template-columns: 1fr;
+  #screen-title.screen { padding: 0.7rem; }
+  .title-shell { padding: 0.9rem 0.85rem 0.8rem; }
+  .title-hero {
+    display: flex;
+    align-items: flex-start;
+    padding-bottom: 0.7rem;
   }
-  .title-hero { display: grid; }
-  .mode-card { min-height: 0; }
+  .title-hero .lead { font-size: 0.9rem; }
+  .title-setup {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    gap: 0.55rem;
+    margin-top: 0.75rem;
+  }
+  .title-block { margin-top: 0.8rem; }
+  .mode-grid, .title-split {
+    grid-template-columns: 1fr 1fr;
+  }
+  .title-actions { grid-template-columns: 1fr; }
+  .mode-grid { gap: 0.45rem; }
+  .mode-card {
+    min-height: 0;
+    padding: 0.6rem 0.65rem 0.55rem;
+  }
+  .mode-card strong { font-size: 1rem; }
+  .mode-card span:last-child { font-size: 0.78rem; }
+  .title-split { gap: 0.55rem; }
+  .title-actions { gap: 0.4rem; }
+  .title-links { margin-top: 0.8rem; padding-top: 0.7rem; }
 }
