@@ -1819,6 +1819,8 @@ function openNextDailyPack() {
 }
 
 function beginPackOpen(uid, returnScreen) {
+  clearTimeout(toast._t);
+  $('#toast').hidden = true;
   app.openingPack = uid;
   app.openReturn = returnScreen;
   app.openResolved = null;
