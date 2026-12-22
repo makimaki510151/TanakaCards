@@ -1,36 +1,64 @@
 /**
- * 所持・デッキ・将来のガチャ／トレード用の保管層。
- * いまは UNLOCK_ALL = true のため、全カードを自由に使える。
- * 開発者が切り替えるときは UNLOCK_ALL を false にし、所持枚数を見る。
+ * 所持・デッキ・パック・田中石の保管層。
+ * 所持枚数を見て、デッキに入れられるカードを決める。
  */
 
 import { CARDS, STARTER_DECKS, allCardIds, getCard } from './cards.js';
 
-export const UNLOCK_ALL = true;
+export const UNLOCK_ALL = false;
 export const TRADE_ENABLED = false;
-export const GACHA_ENABLED = false;
+export const GACHA_ENABLED = true;
+export const MAX_COPIES = 3;
+export const PACK_SIZE = 4;
+export const PACK_COST = 10;
+export const DAILY_PACK_ID = 'daily';
+export const SERIES0_PACK_ID = 'series-0';
+export const PROGRESS_EPOCH = '2026-12-22T06:00:00+09:00';
+
+const SERIES0_IDS = CARDS.filter((card) => card.pack === 'starter' || card.pack === 'series0').map((card) => card.id);
 
 export const PACKS = [
   {
-    id: 'starter-pack',
-    name: '基本パック',
-    size: 5,
-    cost: 100,
+    id: DAILY_PACK_ID,
+    name: 'デイリーパック',
+    size: PACK_SIZE,
+    cost: 0,
+    pool: 'all',
     weights: { common: 70, uncommon: 24, rare: 6 },
   },
+  {
+    id: SERIES0_PACK_ID,
+    name: '第0弾パック',
+    size: PACK_SIZE,
+    cost: PACK_COST,
+    pool: 'series0',
+    weights: { common: 68, uncommon: 25, rare: 7 },
+  },
 ];
+
+export const SHOP_PACKS = PACKS.filter((pack) => pack.cost > 0);
 
 const STORAGE_KEY = 'tanaka.collection.v1';
 const DECK_KEY = 'tanaka.decks.v1';
 const ACTIVE_DECK_KEY = 'tanaka.activeDeck.v1';
 const FOE_DECK_KEY = 'tanaka.foeDeck.v1';
 const NAME_KEY = 'tanaka.playerName';
+const RESET_KEY = 'tanaka.dataReset.2026-12-22';
+const PLAYER_KEYS = [
+  STORAGE_KEY,
+  DECK_KEY,
+  ACTIVE_DECK_KEY,
+  FOE_DECK_KEY,
+  NAME_KEY,
+  'tanaka.rejoin',
+];
 
 function memoryStore() {
   const map = new Map();
   return {
     getItem: (k) => (map.has(k) ? map.get(k) : null),
     setItem: (k, v) => { map.set(k, String(v)); },
+    removeItem: (k) => { map.delete(k); },
   };
 }
 
@@ -46,34 +74,57 @@ function store() {
 
 function emptyOwned() {
   const owned = {};
-  for (const id of allCardIds()) owned[id] = UNLOCK_ALL ? 99 : 0;
+  for (const id of allCardIds()) owned[id] = 0;
   return owned;
 }
 
+function freshCollection() {
+  return {
+    owned: emptyOwned(),
+    stones: 0,
+    packs: [],
+    starterId: null,
+    dailyGranted: 0,
+    offlineFirstWins: {},
+    unlockedAll: false,
+  };
+}
+
+export function wipePlayerDataOnce() {
+  if (store().getItem(RESET_KEY) === '1') return false;
+  for (const key of PLAYER_KEYS) store().removeItem(key);
+  store().setItem(RESET_KEY, '1');
+  saveCollection(freshCollection());
+  return true;
+}
+
 export function loadCollection() {
+  wipePlayerDataOnce();
   const raw = store().getItem(STORAGE_KEY);
   if (!raw) {
-    const fresh = {
-      owned: emptyOwned(),
-      currency: 0,
-      unlockedAll: UNLOCK_ALL,
-    };
+    const fresh = freshCollection();
     saveCollection(fresh);
     return fresh;
   }
   try {
     const data = JSON.parse(raw);
     const owned = { ...emptyOwned(), ...(data.owned || {}) };
-    if (UNLOCK_ALL) {
-      for (const id of allCardIds()) owned[id] = Math.max(owned[id] || 0, 99);
+    for (const id of Object.keys(owned)) {
+      owned[id] = Math.max(0, Math.min(MAX_COPIES, Number(owned[id]) || 0));
     }
     return {
       owned,
-      currency: Number(data.currency) || 0,
-      unlockedAll: UNLOCK_ALL,
+      stones: Math.max(0, Number(data.stones ?? data.currency) || 0),
+      packs: Array.isArray(data.packs) ? data.packs : [],
+      starterId: data.starterId || null,
+      dailyGranted: Math.max(0, Number(data.dailyGranted) || 0),
+      offlineFirstWins: data.offlineFirstWins && typeof data.offlineFirstWins === 'object' ? data.offlineFirstWins : {},
+      unlockedAll: false,
     };
   } catch (_) {
-    return { owned: emptyOwned(), currency: 0, unlockedAll: UNLOCK_ALL };
+    const fresh = freshCollection();
+    saveCollection(fresh);
+    return fresh;
   }
 }
 
@@ -82,27 +133,80 @@ export function saveCollection(collection) {
 }
 
 export function ownedCount(collection, cardId) {
-  if (UNLOCK_ALL) return 99;
   return collection?.owned?.[cardId] || 0;
 }
 
 export function canUseCard(collection, cardId, copiesNeeded = 1) {
   if (!getCard(cardId)) return false;
-  if (UNLOCK_ALL) return true;
   return ownedCount(collection, cardId) >= copiesNeeded;
 }
 
-export function addCards(collection, cardIds) {
-  const next = {
-    ...collection,
-    owned: { ...collection.owned },
-  };
-  for (const id of cardIds) {
-    if (!getCard(id)) continue;
-    next.owned[id] = (next.owned[id] || 0) + 1;
-  }
+export function addStones(collection, amount) {
+  const next = { ...collection, stones: Math.max(0, (collection.stones || 0) + amount) };
   saveCollection(next);
   return next;
+}
+
+function grantCard(collection, cardId) {
+  if (!getCard(cardId)) return { collection, converted: false };
+  const owned = collection.owned[cardId] || 0;
+  if (owned >= MAX_COPIES) {
+    return {
+      collection: { ...collection, stones: (collection.stones || 0) + 1 },
+      converted: true,
+    };
+  }
+  return {
+    collection: {
+      ...collection,
+      owned: { ...collection.owned, [cardId]: owned + 1 },
+    },
+    converted: false,
+  };
+}
+
+export function addCards(collection, cardIds) {
+  let next = { ...collection, owned: { ...collection.owned } };
+  const results = [];
+  for (const id of cardIds) {
+    const granted = grantCard(next, id);
+    next = granted.collection;
+    results.push({ id, converted: granted.converted });
+  }
+  saveCollection(next);
+  return { collection: next, results };
+}
+
+export function earnedDailyPacks(now = new Date()) {
+  const start = Date.parse(PROGRESS_EPOCH);
+  const time = now instanceof Date ? now.getTime() : Number(now);
+  if (!Number.isFinite(time) || time < start) return 0;
+  return Math.floor((time - start) / 86400000) + 1;
+}
+
+export function grantDueDailyPacks(now = new Date()) {
+  const collection = loadCollection();
+  if (!collection.starterId) return { collection, granted: 0 };
+  const earned = earnedDailyPacks(now);
+  const due = Math.max(0, earned - (collection.dailyGranted || 0));
+  if (!due) return { collection, granted: 0 };
+  const packs = collection.packs.slice();
+  for (let i = 0; i < due; i++) {
+    packs.push({
+      uid: `daily-${collection.dailyGranted + i + 1}-${Date.now()}-${i}`,
+      packId: DAILY_PACK_ID,
+      source: 'daily',
+    });
+  }
+  const next = { ...collection, packs, dailyGranted: earned };
+  saveCollection(next);
+  return { collection: next, granted: due };
+}
+
+function packPool(pack) {
+  if (pack.pool === 'all') return CARDS.slice();
+  const ids = new Set(SERIES0_IDS);
+  return CARDS.filter((card) => ids.has(card.id));
 }
 
 function pickRarity(weights, rng) {
@@ -116,23 +220,126 @@ function pickRarity(weights, rng) {
   return entries[0][0];
 }
 
-/** 将来のガチャ用。GACHA_ENABLED が false のあいだは呼ばない想定。 */
-export function openPack(collection, packId, rng = Math.random) {
-  const pack = PACKS.find((p) => p.id === packId);
+export function drawPackCards(packId, rng = Math.random) {
+  const pack = PACKS.find((item) => item.id === packId);
   if (!pack) throw new Error('パックがありません');
+  const pool = packPool(pack);
   const pulled = [];
   for (let i = 0; i < pack.size; i++) {
     const rarity = pickRarity(pack.weights, rng);
-    const pool = CARDS.filter((c) => c.rarity === rarity);
-    const fallback = pool.length ? pool : CARDS;
+    const matched = pool.filter((card) => card.rarity === rarity);
+    const fallback = matched.length ? matched : pool;
     const card = fallback[Math.floor(rng() * fallback.length)];
     pulled.push(card.id);
   }
-  const next = addCards(collection, pulled);
-  return { collection: next, pulled };
+  return pulled;
 }
 
-export function validateDeck(deck, collection = loadCollection()) {
+export function buyPack(packId) {
+  const pack = SHOP_PACKS.find((item) => item.id === packId);
+  if (!pack) return { ok: false, error: 'そのパックはありません。' };
+  const collection = loadCollection();
+  if ((collection.stones || 0) < pack.cost) return { ok: false, error: '田中石が足りません。' };
+  const entry = {
+    uid: `shop-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
+    packId: pack.id,
+    source: 'shop',
+  };
+  const next = {
+    ...collection,
+    stones: collection.stones - pack.cost,
+    packs: [...collection.packs, entry],
+  };
+  saveCollection(next);
+  return { ok: true, collection: next, pack: entry };
+}
+
+export function openOwnedPack(uid, rng = Math.random) {
+  const collection = loadCollection();
+  const index = collection.packs.findIndex((pack) => pack.uid === uid);
+  if (index < 0) return { ok: false, error: 'そのパックは持っていません。' };
+  const entry = collection.packs[index];
+  const pulled = drawPackCards(entry.packId, rng);
+  const packs = collection.packs.filter((pack) => pack.uid !== uid);
+  const granted = addCards({ ...collection, packs }, pulled);
+  return {
+    ok: true,
+    collection: granted.collection,
+    pack: entry,
+    pulled: granted.results,
+  };
+}
+
+export function starterCardCounts(starter) {
+  const counts = {};
+  const ids = [starter.leaderId, ...(starter.cards || [])];
+  for (const id of ids) counts[id] = (counts[id] || 0) + 1;
+  return counts;
+}
+
+export function chooseStarterDeck(starterId) {
+  const starter = STARTER_DECKS.find((deck) => deck.id === starterId);
+  if (!starter) return { ok: false, error: 'そのデッキはありません。' };
+  const collection = loadCollection();
+  if (collection.starterId) return { ok: false, error: '最初のデッキはすでに選んでいます。' };
+  const owned = emptyOwned();
+  for (const [id, count] of Object.entries(starterCardCounts(starter))) {
+    owned[id] = Math.min(MAX_COPIES, count);
+  }
+  const next = { ...collection, owned, starterId: starter.id };
+  saveCollection(next);
+  const deck = {
+    id: starter.id,
+    name: starter.name,
+    leaderId: starter.leaderId,
+    cards: starter.cards.slice(),
+  };
+  saveDecks([deck]);
+  saveActiveDeckId(deck.id);
+  grantDueDailyPacks();
+  return { ok: true, collection: loadCollection(), deck };
+}
+
+export function missingCardsFromDeck(collection, deck) {
+  const missing = [];
+  const seen = new Set();
+  for (const id of [deck.leaderId, ...(deck.cards || [])]) {
+    if (seen.has(id)) continue;
+    seen.add(id);
+    if ((collection.owned?.[id] || 0) > 0) continue;
+    const copies = (id === deck.leaderId ? 1 : 0) + (deck.cards || []).filter((cardId) => cardId === id).length;
+    for (let i = 0; i < Math.min(MAX_COPIES, copies); i++) missing.push(id);
+  }
+  return missing;
+}
+
+export function rewardOfflineWin(battleId, foeDeck) {
+  let collection = loadCollection();
+  collection = addStones(collection, 1);
+  const first = !collection.offlineFirstWins?.[battleId];
+  let gained = [];
+  if (first) {
+    const missing = missingCardsFromDeck(collection, foeDeck);
+    const granted = addCards(collection, missing);
+    collection = granted.collection;
+    gained = granted.results.filter((item) => !item.converted).map((item) => item.id);
+    collection = {
+      ...collection,
+      offlineFirstWins: { ...collection.offlineFirstWins, [battleId]: true },
+    };
+    saveCollection(collection);
+  }
+  return { collection: loadCollection(), stones: 1, first, gained };
+}
+
+export function rewardMultiplayer(result) {
+  const amount = result === 'win' ? 10 : 5;
+  const collection = addStones(loadCollection(), amount);
+  return { collection, stones: amount };
+}
+
+export function validateDeck(deck, collection = loadCollection(), options = {}) {
+  const checkOwned = options.checkOwned !== false;
   const errors = [];
   if (!deck || !getCard(deck.leaderId) || getCard(deck.leaderId).type !== 'character') {
     errors.push('リーダーは人物カードから1枚選んでください。');
@@ -149,13 +356,13 @@ export function validateDeck(deck, collection = loadCollection()) {
       continue;
     }
     counts[id] = (counts[id] || 0) + 1;
-    if (counts[id] > 3) errors.push(`${card.name}は3枚までです。`);
+    if (counts[id] > MAX_COPIES) errors.push(`${card.name}は3枚までです。`);
     if (id === deck.leaderId) errors.push('リーダーと同じカードはメインデッキに入れられません。');
-    if (!canUseCard(collection, id, counts[id])) {
+    if (checkOwned && !canUseCard(collection, id, counts[id])) {
       errors.push(`${card.name}の所持枚数が足りません。`);
     }
   }
-  if (deck?.leaderId && !canUseCard(collection, deck.leaderId, 1)) {
+  if (checkOwned && deck?.leaderId && !canUseCard(collection, deck.leaderId, 1)) {
     errors.push('リーダーの所持がありません。');
   }
   return { ok: errors.length === 0, errors: [...new Set(errors)] };
@@ -170,121 +377,16 @@ export function defaultDeckList() {
   }));
 }
 
-const PREVIOUS_STARTER_DECKS = [
-  {
-    id: 'tanaka-basic',
-    name: '田中さんの基本',
-    leaderId: 'tanaka',
-    cards: [
-      'suzuki', 'suzuki', 'suzuki',
-      'yamada', 'yamada',
-      'ikeda', 'ikeda',
-      'kobayashi', 'kobayashi',
-      'hayashi', 'hayashi',
-      'ito', 'ito',
-      'sato', 'sato',
-      'yamamoto', 'yamamoto',
-      'takahashi', 'takahashi',
-      'kato',
-      'watanabe',
-      'nakamura',
-      'aisatsu', 'aisatsu',
-      'sumimasen', 'sumimasen',
-      'onegai',
-      'honki',
-      'isoide',
-      'matte', 'matte',
-      'meishi', 'meishi',
-      'suit',
-      'kaigi',
-    ],
-  },
-  {
-    id: 'sato-guard',
-    name: '佐藤さんの守り',
-    leaderId: 'sato',
-    cards: [
-      'ikeda', 'ikeda', 'ikeda',
-      'ito', 'ito', 'ito',
-      'suzuki', 'suzuki',
-      'goto', 'goto',
-      'sasaki', 'sasaki',
-      'kato', 'kato',
-      'yamaguchi',
-      'saito',
-      'maeda',
-      'sumimasen', 'sumimasen',
-      'tasukaru',
-      'honto', 'honto',
-      'chigau',
-      'nemawashi',
-      'shainsho', 'shainsho',
-      'helmet',
-      'kasa',
-      'kyukei',
-      'kakunin', 'kakunin',
-    ],
-  },
-];
-
-function sameStarter(deck, starter) {
-  return deck?.id === starter.id
-    && deck.name === starter.name
-    && deck.leaderId === starter.leaderId
-    && Array.isArray(deck.cards)
-    && deck.cards.join(',') === starter.cards.join(',');
-}
-
-function migrateStarterDecks(decks) {
-  let changed = false;
-  const next = decks.map((deck) => {
-    const previous = PREVIOUS_STARTER_DECKS.find((starter) => sameStarter(deck, starter));
-    const current = previous && STARTER_DECKS.find((starter) => starter.id === previous.id);
-    if (!current) return deck;
-    changed = true;
-    return {
-      id: current.id,
-      name: current.name,
-      leaderId: current.leaderId,
-      cards: current.cards.slice(),
-    };
-  });
-  const hadPreviousPair = PREVIOUS_STARTER_DECKS.every((starter) => decks.some((deck) => deck.id === starter.id));
-  if (hadPreviousPair) {
-    for (const starter of STARTER_DECKS) {
-      if (next.some((deck) => deck.id === starter.id)) continue;
-      next.push({
-        id: starter.id,
-        name: starter.name,
-        leaderId: starter.leaderId,
-        cards: starter.cards.slice(),
-      });
-      changed = true;
-    }
-  }
-  if (changed) saveDecks(next);
-  return next;
-}
-
 export function loadDecks() {
+  wipePlayerDataOnce();
   const raw = store().getItem(DECK_KEY);
-  if (!raw) {
-    const decks = defaultDeckList();
-    saveDecks(decks);
-    return decks;
-  }
+  if (!raw) return [];
   try {
     const decks = JSON.parse(raw);
-    if (!Array.isArray(decks) || !decks.length) {
-      const fallback = defaultDeckList();
-      saveDecks(fallback);
-      return fallback;
-    }
-    return migrateStarterDecks(decks);
+    if (!Array.isArray(decks)) return [];
+    return decks;
   } catch (_) {
-    const fallback = defaultDeckList();
-    saveDecks(fallback);
-    return fallback;
+    return [];
   }
 }
 
@@ -293,7 +395,7 @@ export function saveDecks(decks) {
 }
 
 export function loadActiveDeckId() {
-  return store().getItem(ACTIVE_DECK_KEY) || STARTER_DECKS[0].id;
+  return store().getItem(ACTIVE_DECK_KEY) || loadDecks()[0]?.id || '';
 }
 
 export function saveActiveDeckId(id) {
@@ -303,7 +405,7 @@ export function saveActiveDeckId(id) {
 export function getActiveDeck() {
   const decks = loadDecks();
   const id = loadActiveDeckId();
-  return decks.find((d) => d.id === id) || decks[0];
+  return decks.find((d) => d.id === id) || decks[0] || null;
 }
 
 export function loadFoeDeckId() {
@@ -314,13 +416,27 @@ export function saveFoeDeckId(id) {
   store().setItem(FOE_DECK_KEY, id);
 }
 
+export function cpuOpponentDecks() {
+  const custom = loadDecks().filter((deck) => !STARTER_DECKS.some((starter) => starter.id === deck.id));
+  return [
+    ...STARTER_DECKS.map((deck) => ({
+      id: deck.id,
+      name: deck.name,
+      leaderId: deck.leaderId,
+      cards: deck.cards.slice(),
+    })),
+    ...custom,
+  ];
+}
+
 export function getFoeDeck() {
-  const decks = loadDecks();
+  const decks = cpuOpponentDecks();
   const id = loadFoeDeckId();
-  return decks.find((d) => d.id === id) || decks.find((d) => d.id !== loadActiveDeckId()) || decks[0];
+  return decks.find((d) => d.id === id) || decks[0];
 }
 
 export function loadPlayerName() {
+  wipePlayerDataOnce();
   return store().getItem(NAME_KEY) || '';
 }
 
@@ -328,10 +444,6 @@ export function savePlayerName(name) {
   store().setItem(NAME_KEY, String(name || '').trim());
 }
 
-/**
- * 将来のプレイヤー間トレード用。
- * TRADE_ENABLED が false のあいだは成立させない。
- */
 export function proposeTrade({ fromOwned, offerIds, requestIds }) {
   if (!TRADE_ENABLED) {
     return { ok: false, error: 'トレードはまだ開始していません。' };

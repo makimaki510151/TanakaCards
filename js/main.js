@@ -6,6 +6,7 @@ import { createNet } from './net.js';
 import {
   CARDS,
   CARD_TYPES,
+  STARTER_DECKS,
   characterCards,
   effectSummary,
   cardMatchesQuery,
@@ -17,15 +18,23 @@ import {
   cardKeywordEntries,
 } from './cards.js';
 import {
-  UNLOCK_ALL,
+  PACKS,
+  SHOP_PACKS,
+  buyPack,
+  chooseStarterDeck,
+  cpuOpponentDecks,
   getActiveDeck,
   getFoeDeck,
+  grantDueDailyPacks,
   loadActiveDeckId,
   loadCollection,
   loadDecks,
   loadFoeDeckId,
   loadPlayerName,
+  openOwnedPack,
   ownedCount,
+  rewardMultiplayer,
+  rewardOfflineWin,
   saveActiveDeckId,
   saveDecks,
   saveFoeDeckId,
@@ -88,6 +97,10 @@ const app = {
   pendingLobbyDeckId: null,
   outcomeShown: false,
   mulliganUids: [],
+  rewardGranted: false,
+  openingPack: null,
+  openReturn: 'screen-title',
+  pendingDailyOpen: false,
 };
 
 function toast(msg) {
@@ -450,7 +463,7 @@ function isTargetable(uid) {
 
 function mulliganSeat() {
   if (app.mode === 'local') return app.viewingSeat;
-  if (app.mode === 'cpu') return 0;
+  if (app.mode === 'cpu' || app.mode === 'offline') return 0;
   return app.localSeat;
 }
 
@@ -461,7 +474,7 @@ function canControl() {
     const seat = mulliganSeat();
     return !app.game.players[seat]?.mulliganReady;
   }
-  if (app.mode === 'cpu') {
+  if (app.mode === 'cpu' || app.mode === 'offline') {
     if (app.game.phase === 'confirm') return app.game.pending?.responder === 0;
     return app.game.active === 0;
   }
@@ -822,7 +835,7 @@ function scheduleAi() {
   clearTimeout(app.aiTimer);
   if (!app.game || app.game.phase === 'over') return;
   let seat = null;
-  if (app.mode === 'cpu') {
+  if (app.mode === 'cpu' || app.mode === 'offline') {
     if (app.game.phase === 'mulligan' && !app.game.players[1].mulliganReady) seat = 1;
     else if (app.game.phase === 'confirm' && app.game.pending.responder === 1) seat = 1;
     else if (app.game.phase === 'main' && app.game.active === 1) seat = 1;
@@ -870,6 +883,7 @@ function startMatch({ mode, players, firstSeat = 0 }) {
   app.handoffSeat = null;
   app.lastAction = null;
   app.outcomeShown = false;
+  app.rewardGranted = false;
   app.mulliganUids = [];
   $('#handoff-overlay').hidden = true;
   $('#mulligan-overlay').hidden = true;
@@ -923,6 +937,8 @@ function showOutcome(state) {
   overlay.hidden = false;
   $('#btn-concede').hidden = true;
   $('#btn-end-turn').disabled = true;
+  const rewardText = grantMatchReward(state, copy.kind);
+  if (rewardText) $('#outcome-text').textContent = `${copy.text} ${rewardText}`;
   playSfx(copy.kind === 'win' ? 'win' : copy.kind === 'loss' ? 'loss' : 'confirm');
 }
 
@@ -966,9 +982,7 @@ function returnToLobby() {
 
 function renderCollection() {
   const collection = loadCollection();
-  $('#collection-note').textContent = UNLOCK_ALL
-    ? '現在は全カードを自由に使えます。所持の仕組みは、後のパック開封とトレード用です。'
-    : '所持しているカードだけデッキに入れられます。';
+  $('#collection-note').textContent = '所持しているカードだけデッキに入れられます。同じカードは3枚までです。';
   const filters = $('#collection-filters');
   filters.replaceChildren();
   for (const [id, label] of [['all', 'すべて'], ...Object.entries(CARD_TYPES)]) {
@@ -985,6 +999,7 @@ function renderCollection() {
   grid.replaceChildren();
   for (const card of cards) {
     const el = cardEl(card, { showLeaderHp: card.type === 'character', inspectIds: ids });
+    if (!ownedCount(collection, card.id)) el.classList.add('unowned');
     el.onclick = () => openCardInspect(card.id, { inspectIds: ids, showLeaderHp: card.type === 'character' });
     const count = document.createElement('div');
     count.className = 'hint';
@@ -1001,6 +1016,10 @@ function currentDecks() {
 
 function openDeckEditor() {
   const decks = currentDecks();
+  if (!decks.length) {
+    showStarterScreen();
+    return;
+  }
   const active = decks.find((d) => d.id === loadActiveDeckId()) || decks[0];
   app.editingDeck = structuredClone(active);
   fillDeckSelect(decks);
@@ -1025,7 +1044,7 @@ function fillLeaderSelect() {
   const sel = $('#deck-leader');
   const selectedId = app.editingDeck.leaderId;
   const leaders = sortCards(
-    characterCards().filter((card) => card.id === selectedId || cardMatchesQuery(card, app.leaderQuery)),
+    characterCards().filter((card) => (card.id === selectedId || ownedCount(loadCollection(), card.id) > 0) && cardMatchesQuery(card, app.leaderQuery)),
     app.leaderSort,
     app.leaderOrder,
   );
@@ -1064,6 +1083,9 @@ function renderDeckEditor() {
   $('#deck-empty').hidden = catalogCards.length > 0;
   for (const card of catalogCards) {
     const el = cardEl(card, { showLeaderHp: card.type === 'character', inspectIds: catalogIds });
+    const owned = ownedCount(loadCollection(), card.id);
+    if (!owned) el.classList.add('unowned');
+    el.title = `所持 ${owned}`;
     el.onclick = () => addToDeck(card.id);
     catalog.append(el);
   }
@@ -1184,6 +1206,10 @@ function addToDeck(cardId) {
     toast('同じカードは3枚までです');
     return;
   }
+  if (n + 1 > ownedCount(loadCollection(), cardId)) {
+    toast('所持枚数が足りません');
+    return;
+  }
   if (cardId === app.editingDeck.leaderId) {
     toast('リーダーと同じカードは入れられません');
     return;
@@ -1226,8 +1252,18 @@ function fillTitleDeckSelects() {
     else if (decks[0]) sel.value = decks[0].id;
   };
   fill($('#title-deck'), loadActiveDeckId());
-  fill($('#foe-deck-select'), loadFoeDeckId());
   fill($('#lobby-deck'), loadActiveDeckId());
+  const foeSel = $('#foe-deck-select');
+  foeSel.replaceChildren();
+  const foes = cpuOpponentDecks();
+  for (const deck of foes) {
+    const opt = document.createElement('option');
+    opt.value = deck.id;
+    opt.textContent = deck.name;
+    foeSel.append(opt);
+  }
+  const foeId = loadFoeDeckId();
+  foeSel.value = foes.some((deck) => deck.id === foeId) ? foeId : foes[0]?.id || '';
 }
 
 function fillDeckSelectOptions(sel, selected) {
@@ -1290,19 +1326,9 @@ function startPendingMatch() {
   const foeId = $('#foe-deck-select').value;
   saveFoeDeckId(foeId);
   const foe = getFoeDeck();
-  const check = validateDeck(foe);
+  const check = validateDeck(foe, loadCollection(), { checkOwned: false });
   if (!check.ok) {
     toast(check.errors[0]);
-    return;
-  }
-  if (app.pendingMatchMode === 'local') {
-    startMatch({
-      mode: 'local',
-      players: [
-        { name: `${playerName()}（先手）`, deck },
-        { name: '後手', deck: foe },
-      ],
-    });
     return;
   }
   startMatch({
@@ -1336,6 +1362,11 @@ function deleteEditingDeck() {
 
 function requireDeck() {
   const deck = getActiveDeck();
+  if (!deck) {
+    toast('先にデッキを選んでください');
+    showStarterScreen();
+    return null;
+  }
   const check = validateDeck(deck);
   if (!check.ok) {
     toast(check.errors[0]);
@@ -1480,7 +1511,7 @@ function handleNetEvent({ from, data }) {
         app.net.sendTo(from, { type: 'version_mismatch', hostVersion: APP_VERSION, clientVersion: data.version || '?' });
         return;
       }
-      const check = validateDeck(data.deck);
+      const check = validateDeck(data.deck, loadCollection(), { checkOwned: false });
       if (!check.ok) {
         app.net.sendTo(from, { type: 'reject', reason: check.errors[0] });
         return;
@@ -1512,7 +1543,7 @@ function handleNetEvent({ from, data }) {
     }
     if (data.type === 'deck_update') {
       if (matchInProgress()) return;
-      const check = validateDeck(data.deck);
+      const check = validateDeck(data.deck, loadCollection(), { checkOwned: false });
       if (!check.ok) {
         app.net.sendTo(from, { type: 'reject', reason: check.errors[0] });
         return;
@@ -1613,12 +1644,277 @@ function handleNetEvent({ from, data }) {
   }
 }
 
+function packName(packId) {
+  return PACKS.find((pack) => pack.id === packId)?.name || 'パック';
+}
+
+function renderTitleMeta() {
+  const collection = loadCollection();
+  $('#title-stones').textContent = `田中石 ${collection.stones || 0}`;
+  const daily = collection.packs.filter((pack) => pack.source === 'daily');
+  const banner = $('#daily-banner');
+  if (app.pendingDailyOpen && daily.length) {
+    banner.hidden = false;
+    $('#daily-banner-text').textContent = `デイリーパックが${daily.length}個あります。`;
+  } else {
+    banner.hidden = true;
+  }
+}
+
+function showStarterScreen() {
+  const list = $('#starter-list');
+  list.replaceChildren();
+  for (const deck of STARTER_DECKS) {
+    const card = document.createElement('article');
+    card.className = 'starter-card';
+    const leader = getCard(deck.leaderId);
+    card.innerHTML = `<strong>${deck.name}</strong><span class="hint">リーダー ${leader?.name || ''}　${deck.cards.length}枚</span>`;
+    const button = document.createElement('button');
+    button.className = 'btn primary';
+    button.type = 'button';
+    button.textContent = 'このデッキで始める';
+    button.onclick = () => {
+      const result = chooseStarterDeck(deck.id);
+      if (!result.ok) {
+        toast(result.error);
+        return;
+      }
+      fillTitleDeckSelects();
+      enterTitle();
+    };
+    card.append(button);
+    list.append(card);
+  }
+  showScreen('screen-starter');
+}
+
+function enterTitle() {
+  const collection = loadCollection();
+  if (!collection.starterId) {
+    showStarterScreen();
+    return;
+  }
+  const granted = grantDueDailyPacks();
+  if (granted.granted > 0 || granted.collection.packs.some((pack) => pack.source === 'daily')) {
+    app.pendingDailyOpen = true;
+  }
+  fillTitleDeckSelects();
+  renderTitleMeta();
+  showScreen('screen-title');
+}
+
+function renderShop() {
+  const collection = loadCollection();
+  $('#shop-stones').textContent = `田中石 ${collection.stones || 0}　パック1つは田中石10個です。`;
+  const list = $('#shop-list');
+  list.replaceChildren();
+  for (const pack of SHOP_PACKS) {
+    const item = document.createElement('article');
+    item.className = 'pack-item';
+    item.innerHTML = `<strong>${pack.name}</strong><span class="hint">カード${pack.size}枚　田中石${pack.cost}個</span>`;
+    const button = document.createElement('button');
+    button.className = 'btn primary';
+    button.type = 'button';
+    button.textContent = '獲得する';
+    button.onclick = () => {
+      const bought = buyPack(pack.id);
+      if (!bought.ok) {
+        toast(bought.error);
+        return;
+      }
+      renderShop();
+      toast('パックを獲得しました');
+      const openNow = document.createElement('button');
+      openNow.className = 'btn';
+      openNow.type = 'button';
+      openNow.textContent = '今すぐ開封';
+      openNow.onclick = () => beginPackOpen(bought.pack.uid, 'screen-shop');
+      $('#shop-list .pack-item')?.append(openNow);
+    };
+    item.append(button);
+    list.append(item);
+  }
+}
+
+function renderPacks() {
+  const collection = loadCollection();
+  const list = $('#packs-list');
+  list.replaceChildren();
+  $('#packs-empty').hidden = collection.packs.length > 0;
+  for (const pack of collection.packs) {
+    const item = document.createElement('article');
+    item.className = 'pack-item';
+    item.innerHTML = `<strong>${packName(pack.packId)}</strong><span class="hint">${pack.source === 'daily' ? 'デイリー' : 'ショップ'}</span>`;
+    const button = document.createElement('button');
+    button.className = 'btn primary';
+    button.type = 'button';
+    button.textContent = '開封する';
+    button.onclick = () => beginPackOpen(pack.uid, 'screen-packs');
+    item.append(button);
+    list.append(item);
+  }
+}
+
+function renderOffline() {
+  const list = $('#offline-list');
+  list.replaceChildren();
+  const wins = loadCollection().offlineFirstWins || {};
+  for (const deck of STARTER_DECKS) {
+    const battleId = `offline-${deck.id}`;
+    const item = document.createElement('article');
+    item.className = 'pack-item';
+    const first = wins[battleId] ? '初勝利済み' : '初勝利で未所持カードを入手';
+    item.innerHTML = `<strong>${deck.name}</strong><span class="hint">勝利で田中石1個　${first}</span>`;
+    const button = document.createElement('button');
+    button.className = 'btn primary';
+    button.type = 'button';
+    button.textContent = '対戦する';
+    button.onclick = () => startOfflineBattle(deck, battleId);
+    item.append(button);
+    list.append(item);
+  }
+}
+
+function startOfflineBattle(foeDeck, battleId) {
+  const deck = requireDeck();
+  if (!deck) return;
+  app.offlineBattleId = battleId;
+  app.offlineFoeDeck = foeDeck;
+  startMatch({
+    mode: 'offline',
+    players: [
+      { name: playerName(), deck },
+      { name: foeDeck.name, deck: foeDeck, isCPU: true },
+    ],
+  });
+}
+
+function grantMatchReward(state, kind) {
+  if (app.rewardGranted) return '';
+  app.rewardGranted = true;
+  if (app.mode === 'offline') {
+    if (kind !== 'win') return '';
+    const result = rewardOfflineWin(app.offlineBattleId, app.offlineFoeDeck);
+    const extra = result.first && result.gained.length
+      ? ` 未所持カードを${result.gained.length}枚入手しました。`
+      : '';
+    return `田中石を1個獲得しました。${extra}`;
+  }
+  if (app.mode === 'host' || app.mode === 'guest') {
+    const result = kind === 'win' ? 'win' : 'loss';
+    const reward = rewardMultiplayer(result);
+    return `田中石を${reward.stones}個獲得しました。`;
+  }
+  return '';
+}
+
+function openNextDailyPack() {
+  const daily = loadCollection().packs.find((pack) => pack.source === 'daily');
+  if (!daily) {
+    app.pendingDailyOpen = false;
+    renderTitleMeta();
+    return;
+  }
+  beginPackOpen(daily.uid, 'screen-title');
+}
+
+function beginPackOpen(uid, returnScreen) {
+  clearTimeout(toast._t);
+  $('#toast').hidden = true;
+  app.openingPack = uid;
+  app.openReturn = returnScreen;
+  app.openResolved = null;
+  $('#open-pack-name').textContent = packName(loadCollection().packs.find((pack) => pack.uid === uid)?.packId);
+  $('#pack-wrap').classList.remove('cut');
+  $('#pack-seal').style.transform = '';
+  $('#pack-seal').textContent = '封を右へスライド';
+  $('#open-hint').textContent = '封を右へスライドして切ってください。';
+  $('#open-cards').replaceChildren();
+  $('#open-actions').hidden = true;
+  showScreen('screen-open');
+}
+
+function bindPackSeal() {
+  const seal = $('#pack-seal');
+  let startX = 0;
+  let dragging = false;
+  const move = (clientX) => {
+    if (!dragging || $('#pack-wrap').classList.contains('cut')) return;
+    const dx = Math.max(0, clientX - startX);
+    seal.style.transform = `translateX(${Math.min(dx, 180)}px)`;
+    if (dx > 120) cutPackSeal();
+  };
+  seal.addEventListener('pointerdown', (event) => {
+    dragging = true;
+    startX = event.clientX;
+    seal.setPointerCapture(event.pointerId);
+  });
+  seal.addEventListener('pointermove', (event) => move(event.clientX));
+  seal.addEventListener('pointerup', () => { dragging = false; });
+  seal.addEventListener('pointercancel', () => { dragging = false; });
+}
+
+function cutPackSeal() {
+  if ($('#pack-wrap').classList.contains('cut') || !app.openingPack) return;
+  $('#pack-wrap').classList.add('cut');
+  $('#open-hint').textContent = 'カードが出てきます。';
+  playSfx('confirm');
+  const opened = openOwnedPack(app.openingPack);
+  if (!opened.ok) {
+    toast(opened.error);
+    finishPackOpen();
+    return;
+  }
+  app.openResolved = opened;
+  revealOpenedCards(opened.pulled);
+}
+
+function revealOpenedCards(pulled) {
+  const root = $('#open-cards');
+  root.replaceChildren();
+  pulled.forEach((item, index) => {
+    const card = getCard(item.id);
+    const wrap = document.createElement('div');
+    wrap.className = 'open-card';
+    wrap.append(cardEl(card, { showLeaderHp: card.type === 'character' }));
+    if (item.converted) {
+      const note = document.createElement('div');
+      note.className = 'convert-note';
+      note.textContent = '4枚目のため田中石1個に変化';
+      wrap.append(note);
+    }
+    root.append(wrap);
+    setTimeout(() => wrap.classList.add('show'), 280 + index * 420);
+  });
+  setTimeout(() => {
+    $('#open-hint').textContent = '獲得したカードです。';
+    $('#open-actions').hidden = false;
+  }, 280 + pulled.length * 420 + 200);
+}
+
+function finishPackOpen() {
+  const nextDaily = app.openReturn === 'screen-title'
+    && loadCollection().packs.some((pack) => pack.source === 'daily');
+  app.openingPack = null;
+  if (nextDaily) {
+    app.pendingDailyOpen = true;
+    enterTitle();
+    return;
+  }
+  app.pendingDailyOpen = false;
+  if (app.openReturn === 'screen-shop') renderShop();
+  if (app.openReturn === 'screen-packs') renderPacks();
+  renderTitleMeta();
+  showScreen(app.openReturn || 'screen-title');
+}
+
 function bind() {
   $('#app-version-label').textContent = `v${APP_VERSION}`;
   $('#app-version-label').onclick = openPatchNotes;
   $('#btn-mute').textContent = isMuted() ? '音オフ' : '音';
   $('#player-name').value = loadPlayerName();
   fillTitleDeckSelects();
+  enterTitle();
   $('#player-name').addEventListener('input', () => {
     savePlayerName($('#player-name').value);
   });
@@ -1691,7 +1987,7 @@ function bind() {
     app.editingDeck = {
       id: `deck-${Date.now()}`,
       name: '新しいデッキ',
-      leaderId: 'tanaka',
+      leaderId: characterCards().find((card) => ownedCount(loadCollection(), card.id) > 0)?.id || 'tanaka',
       cards: [],
     };
     fillDeckSelect([...currentDecks(), app.editingDeck]);
@@ -1716,11 +2012,19 @@ function bind() {
   };
 
   $('#btn-cpu').onclick = () => openFoeDeckScreen('cpu');
-  $('#btn-offline').onclick = () => openFoeDeckScreen('local');
-  $('#btn-shop').onclick = () => showScreen('screen-shop');
-  $('#btn-shop-back').onclick = () => showScreen('screen-title');
-  $('#btn-packs').onclick = () => showScreen('screen-packs');
-  $('#btn-packs-back').onclick = () => showScreen('screen-title');
+  $('#btn-offline').onclick = () => { renderOffline(); showScreen('screen-offline'); };
+  $('#btn-offline-back').onclick = () => showScreen('screen-title');
+  $('#btn-shop').onclick = () => { renderShop(); showScreen('screen-shop'); };
+  $('#btn-shop-back').onclick = () => { renderTitleMeta(); showScreen('screen-title'); };
+  $('#btn-packs').onclick = () => { renderPacks(); showScreen('screen-packs'); };
+  $('#btn-packs-back').onclick = () => { renderTitleMeta(); showScreen('screen-title'); };
+  $('#btn-daily-open').onclick = () => openNextDailyPack();
+  $('#btn-daily-later').onclick = () => {
+    app.pendingDailyOpen = false;
+    $('#daily-banner').hidden = true;
+  };
+  $('#btn-open-done').onclick = () => finishPackOpen();
+  bindPackSeal();
   $('#btn-foe-deck-start').onclick = startPendingMatch;
   $('#btn-foe-deck-back').onclick = () => {
     fillTitleDeckSelects();
@@ -1752,7 +2056,7 @@ function bind() {
     app.lobbyPlayers[0].deck = hostDeck;
     const host = app.lobbyPlayers[0];
     const guest = app.lobbyPlayers[1];
-    const guestCheck = validateDeck(guest.deck);
+    const guestCheck = validateDeck(guest.deck, loadCollection(), { checkOwned: false });
     if (!guestCheck.ok) {
       toast(guestCheck.errors[0] || '相手のデッキが不正です');
       return;
@@ -1836,8 +2140,7 @@ function bind() {
     app.net?.destroy();
     app.net = null;
     app.mode = null;
-    fillTitleDeckSelects();
-    showScreen('screen-title');
+    enterTitle();
   };
   document.addEventListener('pointerdown', () => unlockSfx(), { once: true });
   document.addEventListener('click', (event) => {
