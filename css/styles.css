@@ -64,6 +64,15 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
 .btn.small { padding: 0.25rem 0.5rem; font-size: 0.85rem; }
 .btn:disabled { opacity: 0.45; cursor: default; }
 .row-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
+.screen-actions {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  margin-top: 0.7rem;
+  padding: 0.45rem 0 0.55rem;
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+}
 
 .panel-head { display: flex; justify-content: space-between; gap: 1rem; align-items: baseline; }
 .filters { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.8rem 0; }
@@ -590,6 +599,13 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
   .battle-shell { grid-template-columns: 1fr; height: auto; }
   .log-panel { max-height: 180px; }
   .battle { height: auto; }
+  .battle-bottom {
+    position: sticky;
+    bottom: 0;
+    z-index: 6;
+    background: var(--paper);
+    padding: 0.35rem 0;
+  }
   .lane, .lane.me { grid-template-columns: 1fr; }
   .row.units { flex-wrap: wrap; }
   h1 { font-size: 1.6rem; }

@@ -41,6 +41,9 @@
   <section id="screen-howto" class="screen">
     <div class="panel wide">
       <h2>遊び方</h2>
+      <div class="row-actions screen-actions">
+        <button class="btn primary" id="btn-howto-back">戻る</button>
+      </div>
       <p>相手リーダーの体力を0以下にしたら勝ちです。リーダーの体力は人物ごとに20〜40です。</p>
       <h3>デッキ</h3>
       <p>リーダー1枚と、メインデッキ30〜40枚。同じカードは3枚まで。リーダーと同じカードはメインに入れません。</p>
@@ -82,9 +85,6 @@
       <p>CPUと対戦するときは、ボタンを押したあとに相手デッキを選びます。</p>
       <h3>所持</h3>
       <p>いまはどのカードも自由に使えます。あとからパック開封とトレードへ切り替えられるよう、所持の仕組みだけ先に入れてあります。</p>
-      <div class="row-actions">
-        <button class="btn primary" id="btn-howto-back">戻る</button>
-      </div>
     </div>
   </section>
 
@@ -93,6 +93,9 @@
       <div class="panel-head">
         <h2>カード一覧</h2>
         <p class="hint" id="collection-note"></p>
+      </div>
+      <div class="row-actions screen-actions">
+        <button class="btn primary" id="btn-collection-back">戻る</button>
       </div>
       <div class="filters" id="collection-filters"></div>
       <div class="card-tools">
@@ -116,9 +119,6 @@
       </div>
       <p class="hint" id="collection-empty" hidden>該当するカードはありません。</p>
       <div class="card-grid" id="collection-grid"></div>
-      <div class="row-actions">
-        <button class="btn primary" id="btn-collection-back">戻る</button>
-      </div>
     </div>
   </section>
 
@@ -127,6 +127,12 @@
       <div class="panel-head">
         <h2>デッキ</h2>
         <p class="hint" id="deck-status"></p>
+      </div>
+      <div class="row-actions screen-actions">
+        <button class="btn" id="btn-deck-new">新規</button>
+        <button class="btn" id="btn-deck-delete">削除</button>
+        <button class="btn primary" id="btn-deck-save">保存して使う</button>
+        <button class="btn ghost" id="btn-deck-back">戻る</button>
       </div>
       <div class="deck-toolbar">
         <label class="form-field">保存デッキ
@@ -193,12 +199,6 @@
           <div id="deck-summary" class="deck-summary"></div>
           <div class="card-grid compact" id="deck-cards"></div>
         </div>
-      </div>
-      <div class="row-actions">
-        <button class="btn" id="btn-deck-new">新規</button>
-        <button class="btn" id="btn-deck-delete">削除</button>
-        <button class="btn primary" id="btn-deck-save">保存して使う</button>
-        <button class="btn ghost" id="btn-deck-back">戻る</button>
       </div>
     </div>
   </section>
