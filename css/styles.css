@@ -913,16 +913,38 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 0.7rem;
+  gap: 1.45rem 0.9rem;
   min-height: 8rem;
+  padding-top: 0.7rem;
 }
 .open-card {
+  position: relative;
   width: 132px;
   opacity: 0;
   transform: translateY(80px) rotate(-8deg) scale(0.7);
 }
 .open-card.show {
   animation: card-burst 0.7s ease forwards;
+}
+.open-card.is-new .card {
+  outline: 2px solid var(--stamp);
+  outline-offset: 1px;
+}
+.open-card .new-mark {
+  position: absolute;
+  top: -1.05rem;
+  right: -0.05rem;
+  z-index: 2;
+  padding: 0.12rem 0.4rem;
+  border: 1px solid var(--ink);
+  background: var(--stamp);
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  line-height: 1.2;
+  transform: rotate(8deg);
+  pointer-events: none;
 }
 .open-card .convert-note {
   margin-top: 0.3rem;

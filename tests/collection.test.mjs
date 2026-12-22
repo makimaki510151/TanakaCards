@@ -23,6 +23,7 @@ import {
   grantDueDailyPacks,
   buyPack,
   openOwnedPack,
+  markNewPackCards,
   addCards,
   rewardOfflineWin,
   rewardMultiplayer,
@@ -125,6 +126,43 @@ test('パックは4枚で、購入すると田中石が減る', () => {
   const opened = openOwnedPack(bought.pack.uid, () => 0);
   assert.equal(opened.ok, true);
   assert.equal(opened.pulled.length, PACK_SIZE);
+});
+
+test('パックで初めて手に入れたカードだけNEWになる', () => {
+  const collection = loadCollection();
+  collection.owned.watanabe = 0;
+  collection.owned.hanko = 2;
+  saveCollection(collection);
+  const marked = markNewPackCards(loadCollection(), [
+    { id: 'watanabe', converted: false },
+    { id: 'watanabe', converted: false },
+    { id: 'hanko', converted: false },
+    { id: 'hanko', converted: true },
+  ]);
+  assert.equal(marked[0].isNew, true);
+  assert.equal(marked[1].isNew, true);
+  assert.equal(marked[2].isNew, false);
+  assert.equal(marked[3].isNew, false);
+
+  collection.stones = 20;
+  collection.packs = [];
+  saveCollection(collection);
+  const bought = buyPack(SERIES0_PACK_ID);
+  const before = loadCollection();
+  const opened = openOwnedPack(bought.pack.uid, () => 0);
+  assert.equal(opened.ok, true);
+  for (const item of opened.pulled) {
+    assert.equal(item.isNew, ownedCount(before, item.id) === 0);
+  }
+  const againBuy = buyPack(SERIES0_PACK_ID);
+  const ownedBeforeSecond = loadCollection();
+  const second = openOwnedPack(againBuy.pack.uid, () => 0);
+  for (const item of second.pulled) {
+    assert.equal(item.isNew, ownedCount(ownedBeforeSecond, item.id) === 0);
+    if (ownedCount(before, item.id) > 0 || opened.pulled.some((first) => first.id === item.id)) {
+      assert.equal(item.isNew, false);
+    }
+  }
 });
 
 test('所持は99枚までで、100枚目は田中石になる', () => {

@@ -4,6 +4,14 @@
  */
 export const PATCH_NOTES = [
   {
+    version: '0.7.12',
+    date: '2026-12-22',
+    title: 'パックのNEW表示',
+    items: [
+      'パックを開けたとき、まだ持っていなかったカードにNEWを付けるようにした。',
+    ],
+  },
+  {
     version: '0.7.11',
     date: '2026-12-22',
     title: 'トレードに出せるカード',
