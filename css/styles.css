@@ -45,6 +45,14 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
 .eyebrow { color: var(--muted); font-size: 0.85rem; margin-bottom: 0.35rem; }
 .lead { margin: 0.7rem 0 0.4rem; }
 .version, .hint { color: var(--muted); font-size: 0.9rem; }
+.version-link {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
 .stack { display: grid; gap: 0.5rem; margin-top: 1rem; }
 [hidden] { display: none !important; }
 .form-field { display: grid; gap: 0.25rem; margin: 0.8rem 0; font-size: 0.92rem; }
@@ -589,6 +597,15 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
 
 #screen-howto ol, #screen-howto ul { margin: 0.3rem 0 0.8rem 1.2rem; }
 #screen-howto p { margin: 0.4rem 0; }
+.patch-note {
+  border-top: 1px solid var(--line);
+  padding: 0.85rem 0 0.2rem;
+  margin-top: 0.7rem;
+}
+.patch-note h3 { margin: 0.15rem 0 0.35rem; }
+.patch-note .patch-meta { color: var(--muted); font-size: 0.88rem; }
+.patch-note ul { margin: 0.3rem 0 0.6rem 1.2rem; }
+.patch-note li { margin: 0.2rem 0; }
 
 @media (max-width: 800px) {
   .card-tools { grid-template-columns: 1fr; }
