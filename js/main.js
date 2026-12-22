@@ -39,6 +39,7 @@ import {
   loadPlayerName,
   openOwnedPack,
   ownedCount,
+  tradeableCount,
   OFFLINE_WIN_STONES,
   rewardMultiplayer,
   rewardOfflineWin,
@@ -1596,8 +1597,20 @@ function renderTrade() {
   const collection = loadCollection();
   const list = $('#trade-own-list');
   list.replaceChildren();
-  const ownedIds = Object.keys(collection.owned || {}).filter((id) => ownedCount(collection, id) > 0 && getCard(id));
+  const decks = loadDecks();
+  for (const id of Object.keys(app.tradeDraft.cards)) {
+    const spare = tradeableCount(collection, id, decks);
+    if (spare <= 0) delete app.tradeDraft.cards[id];
+    else if (app.tradeDraft.cards[id] > spare) app.tradeDraft.cards[id] = spare;
+  }
+  const ownedIds = Object.keys(collection.owned || {}).filter((id) => tradeableCount(collection, id, decks) > 0 && getCard(id));
   ownedIds.sort((a, b) => getCard(a).name.localeCompare(getCard(b).name, 'ja'));
+  if (!ownedIds.length) {
+    const empty = document.createElement('p');
+    empty.className = 'hint';
+    empty.textContent = '出せるカードはありません。';
+    list.append(empty);
+  }
   for (const id of ownedIds) {
     const row = document.createElement('div');
     row.className = 'trade-row';
@@ -1623,7 +1636,7 @@ function renderTrade() {
       renderTrade();
     };
     plus.onclick = () => {
-      const next = Math.min(ownedCount(collection, id), (app.tradeDraft.cards[id] || 0) + 1);
+      const next = Math.min(tradeableCount(collection, id, decks), (app.tradeDraft.cards[id] || 0) + 1);
       app.tradeDraft.cards[id] = next;
       renderTrade();
     };
