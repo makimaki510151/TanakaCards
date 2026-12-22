@@ -106,6 +106,7 @@ const app = {
   outcomeShown: false,
   mulliganUids: [],
   rewardGranted: false,
+  lastReward: null,
   openingPack: null,
   openReturn: 'screen-title',
   pendingDailyOpen: false,
@@ -896,6 +897,7 @@ function startMatch({ mode, players, firstSeat = 0 }) {
   app.lastAction = null;
   app.outcomeShown = false;
   app.rewardGranted = false;
+  app.lastReward = null;
   app.mulliganUids = [];
   $('#handoff-overlay').hidden = true;
   $('#mulligan-overlay').hidden = true;
@@ -949,8 +951,9 @@ function showOutcome(state) {
   overlay.hidden = false;
   $('#btn-concede').hidden = true;
   $('#btn-end-turn').disabled = true;
-  const rewardText = grantMatchReward(state, copy.kind);
-  if (rewardText) $('#outcome-text').textContent = `${copy.text} ${rewardText}`;
+  grantMatchReward(state, copy.kind);
+  renderMatchReward($('#outcome-reward'), { compact: true });
+  $('#outcome-panel').classList.toggle('has-reward', !$('#outcome-reward').hidden);
   playSfx(copy.kind === 'win' ? 'win' : copy.kind === 'loss' ? 'loss' : 'confirm');
 }
 
@@ -958,10 +961,98 @@ function showResult(state) {
   const copy = outcomeCopy(state);
   $('#result-title').textContent = copy.title;
   $('#result-text').textContent = copy.text;
+  renderMatchReward($('#result-reward'));
+  const resultPanel = $('#screen-result .panel');
+  resultPanel.classList.toggle('wide', Boolean(app.lastReward?.cards?.length));
   const online = app.mode === 'host' || app.mode === 'guest';
   $('#btn-result-lobby').hidden = !online;
   $('#btn-result-title').className = online ? 'btn' : 'btn primary';
   showScreen('screen-result');
+}
+
+let tanakaStoneSeq = 0;
+function tanakaStone() {
+  const stone = document.createElement('span');
+  const uid = `tanaka-stone-${++tanakaStoneSeq}`;
+  stone.className = 'tanaka-stone';
+  stone.setAttribute('aria-hidden', 'true');
+  stone.innerHTML = `
+    <svg viewBox="0 0 84 72" focusable="false">
+      <defs>
+        <linearGradient id="${uid}-face" x1="12%" y1="4%" x2="90%" y2="96%">
+          <stop offset="0%" stop-color="#f8f2e8"/>
+          <stop offset="34%" stop-color="#d8c9b4"/>
+          <stop offset="72%" stop-color="#b09f8c"/>
+          <stop offset="100%" stop-color="#7d6f61"/>
+        </linearGradient>
+        <linearGradient id="${uid}-side" x1="8%" y1="0%" x2="30%" y2="100%">
+          <stop offset="0%" stop-color="#8d7e70"/>
+          <stop offset="100%" stop-color="#3a332d"/>
+        </linearGradient>
+      </defs>
+      <ellipse cx="44" cy="64" rx="26" ry="5.2" fill="rgba(32, 27, 23, 0.26)"/>
+      <path d="M18 40c-2-14 10-26 24-24 12-6 30 1 33 16 6 12-2 26-18 29-18 6-36-3-39-21z" transform="translate(2.4 5.2)" fill="url(#${uid}-side)"/>
+      <path d="M16 36c-2-15 11-27 26-25 13-6 31 2 34 17 5 13-4 27-20 30-18 5-37-4-40-22z" fill="url(#${uid}-face)" stroke="#5f5449" stroke-width="1.35"/>
+      <path d="M24 20c7-8 17-10 25-6-11 1-18 7-22 15-3-2-4-5-3-9z" fill="rgba(255, 252, 246, 0.8)"/>
+      <ellipse cx="58" cy="46" rx="7" ry="3.2" fill="rgba(62, 52, 44, 0.16)"/>
+      <text x="44.4" y="39.4" text-anchor="middle" class="tanaka-stone-lip">田中</text>
+      <text x="42.2" y="37.2" text-anchor="middle" class="tanaka-stone-carve">田中</text>
+      <text x="41.5" y="36.5" text-anchor="middle" class="tanaka-stone-cut">田中</text>
+    </svg>`;
+  return stone;
+}
+
+function renderMatchReward(root, options = {}) {
+  root.replaceChildren();
+  const reward = app.mode === 'offline' ? app.lastReward : null;
+  const hasReward = Boolean(reward && (reward.stones > 0 || reward.cards.length || reward.converted.length));
+  root.hidden = !hasReward;
+  if (!hasReward) return;
+
+  const heading = document.createElement('p');
+  heading.className = 'match-reward-title';
+  heading.textContent = '入手したもの';
+  root.append(heading);
+
+  if (reward.stones > 0) {
+    const stoneRow = document.createElement('div');
+    stoneRow.className = 'stone-reward';
+    const pile = document.createElement('div');
+    pile.className = 'stone-pile';
+    const shown = Math.min(reward.stones, 5);
+    for (let i = 0; i < shown; i++) pile.append(tanakaStone());
+    const label = document.createElement('p');
+    label.className = 'stone-reward-label';
+    label.textContent = `田中石 ${reward.stones}個`;
+    stoneRow.append(pile, label);
+    root.append(stoneRow);
+  }
+
+  if (reward.cards.length) {
+    const cardHeading = document.createElement('p');
+    cardHeading.className = 'match-reward-cards-title';
+    cardHeading.textContent = `カード ${reward.cards.length}枚`;
+    root.append(cardHeading);
+    if (!options.compact) {
+      const grid = document.createElement('div');
+      grid.className = 'card-grid compact reward-cards';
+      const ids = reward.cards;
+      for (const id of ids) {
+        const card = getCard(id);
+        const el = cardEl(card, { showLeaderHp: card.type === 'character', inspectIds: ids });
+        el.onclick = () => openCardInspect(card.id, { inspectIds: ids, showLeaderHp: card.type === 'character' });
+        grid.append(el);
+      }
+      root.append(grid);
+    }
+  }
+
+  if (reward.converted.length) {
+    const converted = document.createElement('p');
+    converted.className = 'hint';
+    converted.textContent = `所持上限のため、${reward.converted.length}枚は田中石に変わりました。`;
+    root.append(converted);
+  }
 }
 
 function matchInProgress() {
@@ -2059,22 +2150,26 @@ function startOfflineBattle(foeDeck, battleId) {
 }
 
 function grantMatchReward(state, kind) {
-  if (app.rewardGranted) return '';
+  if (app.rewardGranted) return app.lastReward;
   app.rewardGranted = true;
+  app.lastReward = null;
   if (app.mode === 'offline') {
-    if (kind !== 'win') return '';
+    if (kind !== 'win') return null;
     const result = rewardOfflineWin(app.offlineBattleId, app.offlineFoeDeck);
-    const extra = result.first && result.gained.length
-      ? ` 未所持カードを${result.gained.length}枚入手しました。`
-      : '';
-    return `田中石を${OFFLINE_WIN_STONES}個獲得しました。${extra}`;
+    app.lastReward = {
+      stones: result.stones,
+      cards: result.gained,
+      converted: result.converted || [],
+    };
+    return app.lastReward;
   }
   if (app.mode === 'host' || app.mode === 'guest') {
     const result = kind === 'win' ? 'win' : 'loss';
     const reward = rewardMultiplayer(result);
-    return `田中石を${reward.stones}個獲得しました。`;
+    $('#outcome-text').textContent = `${$('#outcome-text').textContent} 田中石を${reward.stones}個獲得しました。`;
+    return null;
   }
-  return '';
+  return null;
 }
 
 function openNextDailyPack() {

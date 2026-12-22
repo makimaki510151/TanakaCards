@@ -334,18 +334,20 @@ export function rewardOfflineWin(battleId, foeDeck) {
   collection = addStones(collection, OFFLINE_WIN_STONES);
   const first = !collection.offlineFirstWins?.[battleId];
   let gained = [];
+  let converted = [];
   if (first) {
     const missing = missingCardsFromDeck(collection, foeDeck);
     const granted = addCards(collection, missing);
     collection = granted.collection;
     gained = granted.results.filter((item) => !item.converted).map((item) => item.id);
+    converted = granted.results.filter((item) => item.converted).map((item) => item.id);
     collection = {
       ...collection,
       offlineFirstWins: { ...collection.offlineFirstWins, [battleId]: true },
     };
     saveCollection(collection);
   }
-  return { collection: loadCollection(), stones: OFFLINE_WIN_STONES, first, gained };
+  return { collection: loadCollection(), stones: OFFLINE_WIN_STONES, first, gained, converted };
 }
 
 export function rewardMultiplayer(result) {

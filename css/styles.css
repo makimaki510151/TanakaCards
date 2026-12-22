@@ -571,6 +571,68 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
 .outcome-panel.loss h2 { color: var(--stamp); }
 .outcome-panel.draw h2 { color: var(--ink); }
 .outcome-panel .btn { margin-top: 0.8rem; }
+.outcome-panel.has-reward { width: min(540px, 100%); }
+
+.match-reward {
+  margin-top: 0.9rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--line);
+  text-align: left;
+}
+.match-reward[hidden] { display: none; }
+.match-reward-title {
+  font-weight: 700;
+  margin-bottom: 0.55rem;
+}
+.match-reward-cards-title {
+  margin: 0.8rem 0 0.45rem;
+  font-weight: 700;
+}
+.stone-reward {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+.stone-pile {
+  display: flex;
+  align-items: flex-end;
+  gap: 0;
+  min-height: 4.6rem;
+  padding: 0.1rem 0.15rem 0.2rem 0;
+}
+.stone-reward-label {
+  font-weight: 700;
+  white-space: nowrap;
+}
+.tanaka-stone {
+  position: relative;
+  width: 4.55rem;
+  height: 3.9rem;
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  margin-right: -0.15rem;
+}
+.tanaka-stone svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.tanaka-stone:nth-child(odd) { transform: rotate(-8deg); }
+.tanaka-stone:nth-child(even) { transform: rotate(7deg) translateY(0.14rem); }
+.tanaka-stone:nth-child(3n) { transform: rotate(-3deg) translateY(0.08rem); }
+.tanaka-stone-lip,
+.tanaka-stone-cut,
+.tanaka-stone-carve {
+  font-family: "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+.tanaka-stone-lip { fill: rgba(255, 250, 242, 0.95); }
+.tanaka-stone-carve { fill: #241f1b; }
+.tanaka-stone-cut { fill: rgba(58, 48, 40, 0.55); }
+.reward-cards { margin-top: 0.2rem; }
 @keyframes outcome-pop {
   from { transform: scale(0.86); opacity: 0; }
   to { transform: scale(1); opacity: 1; }
@@ -916,4 +978,10 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
   .title-actions { gap: 0.4rem; }
   .title-links { margin-top: 0.8rem; padding-top: 0.7rem; }
   #screen-howto ol, #screen-howto ul { margin-left: 1rem; padding-left: 0.2rem; }
+  .stone-reward { flex-wrap: wrap; }
+  .outcome-panel.has-reward { width: min(100%, 540px); }
+  .tanaka-stone { width: 3.55rem; height: 3.05rem; }
+  .tanaka-stone-lip,
+  .tanaka-stone-cut,
+  .tanaka-stone-carve { font-size: 13px; }
 }
