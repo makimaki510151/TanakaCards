@@ -1040,6 +1040,11 @@ export function unusedAttackers(state, seat) {
   return [p.leader, ...p.board].filter((unit) => canUnitAttack(state, seat, unit.uid));
 }
 
+export function shouldHoldEndTurn(state, seat, alreadyHeld) {
+  if (alreadyHeld || !state || state.phase !== 'main' || state.active !== seat) return false;
+  return unusedAttackers(state, seat).length > 0;
+}
+
 export function publicUnit(state, seat, unit, kind) {
   return {
     ...unit,

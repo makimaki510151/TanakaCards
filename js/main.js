@@ -38,7 +38,7 @@ import {
   legalAttackTargets,
   listLegalTargets,
   restoreState,
-  unusedAttackers,
+  shouldHoldEndTurn,
   viewForSeat,
 } from './engine.js';
 import { nextAiAction } from './ai.js';
@@ -65,6 +65,8 @@ const app = {
   deckFilter: 'all',
   editingDeck: null,
   aiTimer: null,
+  endTurnHeld: false,
+  endTurnKey: '',
   hotseatReady: true,
   inspectIds: [],
   inspectIndex: 0,
@@ -428,6 +430,11 @@ function renderBattle() {
   for (let i = 0; i < hiddenCount; i++) foeHand.append(cardEl(null));
 
   renderLog([...(state.log || [])].reverse());
+  const endTurnKey = `${state.turn}:${state.active}:${state.phase}`;
+  if (app.endTurnKey !== endTurnKey) {
+    app.endTurnKey = endTurnKey;
+    app.endTurnHeld = false;
+  }
   $('#btn-end-turn').disabled = !(canControl() && state.phase === 'main' && state.active === me);
   $('#btn-cancel').hidden = !(app.selectedHandUid || app.selectedAttacker || app.pendingPlay);
 
@@ -663,6 +670,8 @@ function startMatch({ mode, players, firstSeat = 0 }) {
   app.viewingSeat = app.localSeat;
   app.hotseatReady = mode !== 'local';
   app.game = createMatch({ players, firstSeat });
+  app.endTurnHeld = false;
+  app.endTurnKey = '';
   showScreen('screen-battle');
   if (mode === 'local') {
     app.hotseatReady = false;
@@ -1200,6 +1209,8 @@ function handleNetEvent({ from, data }) {
     app.localSeat = data.seat ?? 1;
     app.viewingSeat = app.localSeat;
     app.game = restoreState(data.state);
+    app.endTurnHeld = false;
+    app.endTurnKey = '';
     saveRejoin(app.net.roomCode, app.localName, app.localSeat);
     showScreen('screen-battle');
     renderBattle();
@@ -1316,11 +1327,14 @@ function bind() {
 
   $('#btn-end-turn').onclick = () => {
     unlockSfx();
-    const state = app.game;
-    if (state && unusedAttackers(state, app.viewingSeat).length) {
-      toast('まだ攻撃できる人物かリーダーがいます');
+    const state = currentView();
+    if (shouldHoldEndTurn(state, app.viewingSeat, app.endTurnHeld)) {
+      app.endTurnHeld = true;
+      toast('まだ攻撃できる人物かリーダーがいます。もう一度押すとターンを終了します');
       playSfx('warn');
+      return;
     }
+    app.endTurnHeld = false;
     sendAction({ type: 'end_turn' });
   };
   $('#btn-cancel').onclick = clearSelection;
