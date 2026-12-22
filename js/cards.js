@@ -598,14 +598,14 @@ export const CARDS = [
   speech({
     id: 'matte',
     name: 'ちょっと待って',
-    cost: 2,
+    cost: 0,
     timing: 'counter',
     effects: [{ name: '制止', text: '相手の発言を無効にする。', op: 'counter_cancel' }],
   }),
   speech({
     id: 'chigau',
     name: 'それは違う',
-    cost: 3,
+    cost: 1,
     timing: 'counter',
     rarity: 'uncommon',
     effects: [{ name: '訂正', text: '相手の発言を無効にし、カードを1枚引く。', op: 'counter_cancel_draw' }],
@@ -613,14 +613,14 @@ export const CARDS = [
   speech({
     id: 'hanron',
     name: '反論します',
-    cost: 2,
+    cost: 1,
     timing: 'counter',
     effects: [{ name: '反論', text: '相手の発言を無効にし、相手リーダーに2ダメージ。', op: 'counter_cancel_damage', value: 2 }],
   }),
   speech({
     id: 'honto',
     name: '本当ですか',
-    cost: 2,
+    cost: 1,
     timing: 'counter',
     effects: [{ name: '疑義', text: '相手の発言を無効にし、自分のリーダーを2回復する。', op: 'counter_cancel_heal', value: 2 }],
   }),
@@ -715,7 +715,7 @@ export const CARDS = [
   speech({
     id: 'kiitenai',
     name: 'それは聞いてない',
-    cost: 2,
+    cost: 1,
     timing: 'counter',
     rarity: 'uncommon',
     effects: [{

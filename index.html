@@ -79,7 +79,7 @@
         <li>発言・装備・フィールドには、名前に「田」が入っている人物を強化するもの、既存の効果を組み合わせたもの、ほかにない効果のものがあります。</li>
       </ul>
       <h3>オンライン</h3>
-      <p>部屋を作った側がホストです。部屋コードを相手に伝え、同じバージョンで入室します。操作はホストが判定し、盤面を送ります。</p>
+      <p>部屋を作った側がホストです。コード発行で部屋コードを出し、コピーして相手に伝えます。入る側は部屋コードを入力します。同じバージョンで入室します。操作はホストが判定し、盤面を送ります。</p>
       <h3>所持</h3>
       <p>いまはどのカードも自由に使えます。あとからパック開封とトレードへ切り替えられるよう、所持の仕組みだけ先に入れてあります。</p>
       <div class="row-actions">
@@ -146,7 +146,9 @@
   <section id="screen-lobby" class="screen">
     <div class="panel">
       <h2 id="lobby-title">部屋</h2>
-      <p class="room-code">部屋コード <strong id="lobby-code">------</strong></p>
+      <p class="room-code">部屋コード <strong id="lobby-code">------</strong>
+        <button class="btn small" id="btn-copy-code" type="button" hidden>コードをコピー</button>
+      </p>
       <label class="field" id="join-code-field" hidden>
         部屋コード
         <input id="join-code" maxlength="6" placeholder="AB12CD" />
@@ -154,7 +156,7 @@
       <ul class="lobby-players" id="lobby-players"></ul>
       <p class="hint" id="lobby-status">未接続</p>
       <div class="row-actions">
-        <button class="btn primary" id="btn-lobby-connect">接続</button>
+        <button class="btn primary" id="btn-lobby-connect">コード発行</button>
         <button class="btn primary" id="btn-lobby-start" hidden>対戦開始</button>
         <button class="btn" id="btn-lobby-reconnect" hidden>再接続</button>
         <button class="btn ghost" id="btn-lobby-back">戻る</button>

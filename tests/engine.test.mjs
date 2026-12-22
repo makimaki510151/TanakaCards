@@ -134,6 +134,18 @@ test('装備は破壊されるまで残る', () => {
   assert.equal(result.state.players[0].leader.atk, getCard('tanaka').leaderAtk + 1);
 });
 
+test('コスト0のカウンターは残りコストがなくても使える', () => {
+  let state = match();
+  state.players[0].cost = 10;
+  state.players[1].cost = 0;
+  state.players[0].hand = [{ uid: 'sp1', cardId: 'aisatsu' }];
+  state.players[1].hand = [{ uid: 'ct1', cardId: 'matte' }];
+  state = applyAction(state, 0, { type: 'play', uid: 'sp1' }).state;
+  const countered = applyAction(state, 1, { type: 'play', uid: 'ct1' });
+  assert.equal(countered.ok, true);
+  assert.equal(countered.state.players[1].cost, 0);
+});
+
 test('カウンターで発言を無効にできる', () => {
   let state = match();
   state.players[0].cost = 10;

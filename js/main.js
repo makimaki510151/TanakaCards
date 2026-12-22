@@ -975,7 +975,7 @@ function renderLobby() {
   list.replaceChildren();
   for (const p of app.lobbyPlayers) {
     const li = document.createElement('li');
-    li.textContent = `${p.name}${p.isHost ? '（ホスト）' : ''} / ${p.deck?.name || 'デッキ未設定'}`;
+    li.textContent = `${p.name}${p.isHost ? '（ホスト）' : ''}`;
     list.append(li);
   }
   $('#btn-lobby-start').hidden = !(app.mode === 'host' && app.lobbyPlayers.length >= 2);
@@ -989,7 +989,6 @@ function broadcastLobby() {
       peerId: p.peerId,
       name: p.name,
       isHost: !!p.isHost,
-      deckName: p.deck?.name || '',
     })),
   });
 }
@@ -1010,11 +1009,38 @@ async function openLobby(mode) {
   $('#lobby-title').textContent = mode === 'host' ? '部屋を作る' : '部屋に入る';
   $('#join-code-field').hidden = mode !== 'guest';
   $('#btn-lobby-connect').hidden = false;
+  $('#btn-lobby-connect').textContent = mode === 'host' ? 'コード発行' : '接続';
+  $('#btn-copy-code').hidden = true;
   $('#btn-lobby-start').hidden = true;
   $('#btn-lobby-reconnect').hidden = true;
   $('#lobby-code').textContent = '------';
-  setLobbyStatus('未接続');
+  setLobbyStatus(mode === 'host' ? 'コード未発行' : '未接続');
+  renderLobby();
   showScreen('screen-lobby');
+}
+
+async function copyRoomCode() {
+  const code = ($('#lobby-code').textContent || '').trim().toUpperCase();
+  if (!/^[A-Z0-9]{6}$/.test(code)) {
+    toast('先にコードを発行してください');
+    return;
+  }
+  try {
+    if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(code);
+    else throw new Error('clipboard unavailable');
+    toast('部屋コードをコピーしました');
+  } catch (_) {
+    const input = document.createElement('textarea');
+    input.value = code;
+    input.setAttribute('readonly', '');
+    input.style.position = 'fixed';
+    input.style.left = '-9999px';
+    document.body.append(input);
+    input.select();
+    const copied = document.execCommand('copy');
+    input.remove();
+    toast(copied ? '部屋コードをコピーしました' : 'コピーできませんでした');
+  }
 }
 
 async function connectLobby() {
@@ -1038,6 +1064,7 @@ async function connectLobby() {
     const info = await app.net.start();
     $('#lobby-code').textContent = info.roomCode;
     $('#btn-lobby-connect').hidden = true;
+    $('#btn-copy-code').hidden = false;
     if (role === 'host') {
       app.lobbyPlayers = [{ peerId: info.peerId, name, isHost: true, deck }];
       renderLobby();
@@ -1233,6 +1260,7 @@ function bind() {
   $('#btn-host').onclick = () => openLobby('host');
   $('#btn-join').onclick = () => openLobby('guest');
   $('#btn-lobby-connect').onclick = connectLobby;
+  $('#btn-copy-code').onclick = copyRoomCode;
   $('#btn-lobby-back').onclick = () => {
     app.net?.destroy();
     app.net = null;
