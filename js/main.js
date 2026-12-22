@@ -8,6 +8,7 @@ import {
   catalogCards,
   CARD_TYPES,
   STARTER_DECKS,
+  offlineDecks,
   characterCards,
   effectSummary,
   cardMatchesQuery,
@@ -2119,7 +2120,7 @@ function renderOffline() {
   const list = $('#offline-list');
   list.replaceChildren();
   const wins = loadCollection().offlineFirstWins || {};
-  for (const deck of STARTER_DECKS) {
+  for (const deck of offlineDecks()) {
     const battleId = `offline-${deck.id}`;
     const item = document.createElement('article');
     item.className = 'pack-item';
