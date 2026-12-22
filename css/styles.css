@@ -913,8 +913,9 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 0.7rem;
+  gap: 1.45rem 0.9rem;
   min-height: 8rem;
+  padding-top: 0.7rem;
 }
 .open-card {
   position: relative;
@@ -931,8 +932,8 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
 }
 .open-card .new-mark {
   position: absolute;
-  top: -0.45rem;
-  right: -0.4rem;
+  top: -1.05rem;
+  right: -0.05rem;
   z-index: 2;
   padding: 0.12rem 0.4rem;
   border: 1px solid var(--ink);
