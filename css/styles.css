@@ -69,6 +69,14 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
 .filters { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.8rem 0; }
 .filters button { border: 1px solid var(--line); background: #fff; padding: 0.25rem 0.55rem; }
 .filters button.active { background: var(--ink); color: #fff; border-color: var(--ink); }
+.card-tools {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.5fr) minmax(120px, 0.7fr) minmax(100px, 0.5fr);
+  gap: 0.6rem;
+  align-items: end;
+  margin: 0.2rem 0 0.7rem;
+}
+.card-tools .field { margin: 0; }
 
 .card-grid {
   display: grid;
@@ -500,6 +508,7 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
 #screen-howto p { margin: 0.4rem 0; }
 
 @media (max-width: 800px) {
+  .card-tools { grid-template-columns: 1fr; }
   .deck-toolbar, .deck-cols { grid-template-columns: 1fr; }
   .deck-cols { display: flex; flex-direction: column; }
   .deck-cols > div:last-child { order: -1; }

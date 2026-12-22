@@ -7,6 +7,8 @@ import {
   CARD_TYPES,
   characterCards,
   effectSummary,
+  cardMatchesQuery,
+  sortCards,
   getCard,
   keywordLabel,
   keywordSummary,
@@ -62,7 +64,16 @@ const app = {
   selectedAttacker: null,
   pendingPlay: null,
   collectionFilter: 'all',
+  collectionQuery: '',
+  collectionSort: 'default',
+  collectionOrder: 'asc',
   deckFilter: 'all',
+  deckQuery: '',
+  deckSort: 'default',
+  deckOrder: 'asc',
+  leaderQuery: '',
+  leaderSort: 'default',
+  leaderOrder: 'asc',
   editingDeck: null,
   aiTimer: null,
   endTurnHeld: false,
@@ -161,6 +172,11 @@ function bindCardInspect(el, cardId, extra = {}) {
 
 function inspectableIds(filter = 'all') {
   return CARDS.filter((card) => filter === 'all' || card.type === filter).map((card) => card.id);
+}
+
+function visibleCards(filter, query, sort, order) {
+  const list = CARDS.filter((card) => (filter === 'all' || card.type === filter) && cardMatchesQuery(card, query));
+  return sortCards(list, sort, order);
 }
 
 function openCardInspect(cardId, extra = {}) {
@@ -735,11 +751,12 @@ function renderCollection() {
     b.onclick = () => { app.collectionFilter = id; renderCollection(); };
     filters.append(b);
   }
+  const cards = visibleCards(app.collectionFilter, app.collectionQuery, app.collectionSort, app.collectionOrder);
+  const ids = cards.map((card) => card.id);
+  $('#collection-empty').hidden = cards.length > 0;
   const grid = $('#collection-grid');
   grid.replaceChildren();
-  for (const card of CARDS) {
-    if (app.collectionFilter !== 'all' && card.type !== app.collectionFilter) continue;
-    const ids = inspectableIds(app.collectionFilter);
+  for (const card of cards) {
     const el = cardEl(card, { showLeaderHp: card.type === 'character', inspectIds: ids });
     el.onclick = () => openCardInspect(card.id, { inspectIds: ids, showLeaderHp: card.type === 'character' });
     const count = document.createElement('div');
@@ -779,18 +796,25 @@ function fillDeckSelect(decks) {
 
 function fillLeaderSelect() {
   const sel = $('#deck-leader');
+  const selectedId = app.editingDeck.leaderId;
+  const leaders = sortCards(
+    characterCards().filter((card) => card.id === selectedId || cardMatchesQuery(card, app.leaderQuery)),
+    app.leaderSort,
+    app.leaderOrder,
+  );
   sel.replaceChildren();
-  for (const card of characterCards()) {
+  for (const card of leaders) {
     const opt = document.createElement('option');
     opt.value = card.id;
-    opt.textContent = `${card.name}（攻${card.leaderAtk ?? card.atk}）`;
+    opt.textContent = `${card.name}（攻${card.leaderAtk ?? card.atk} / 体${card.leaderHp}）`;
     sel.append(opt);
   }
-  sel.value = app.editingDeck.leaderId;
+  sel.value = selectedId;
 }
 
 function renderDeckEditor() {
   $('#deck-name').value = app.editingDeck.name;
+  fillLeaderSelect();
   $('#deck-leader').value = app.editingDeck.leaderId;
   const check = validateDeck(app.editingDeck);
   $('#deck-status').textContent = check.ok ? 'このデッキで対戦できます。' : check.errors[0];
@@ -808,9 +832,10 @@ function renderDeckEditor() {
 
   const catalog = $('#deck-catalog');
   catalog.replaceChildren();
-  const catalogIds = inspectableIds(app.deckFilter);
-  for (const card of CARDS) {
-    if (app.deckFilter !== 'all' && card.type !== app.deckFilter) continue;
+  const catalogCards = visibleCards(app.deckFilter, app.deckQuery, app.deckSort, app.deckOrder);
+  const catalogIds = catalogCards.map((card) => card.id);
+  $('#deck-empty').hidden = catalogCards.length > 0;
+  for (const card of catalogCards) {
     const el = cardEl(card, { showLeaderHp: card.type === 'character', inspectIds: catalogIds });
     el.onclick = () => addToDeck(card.id);
     catalog.append(el);
@@ -841,11 +866,16 @@ function renderDeckContents() {
 
   const counts = {};
   for (const id of app.editingDeck.cards) counts[id] = (counts[id] || 0) + 1;
-  const uniqueIds = Object.keys(counts);
+  const uniqueCards = sortCards(
+    Object.keys(counts).map((id) => getCard(id)).filter((card) => card && cardMatchesQuery(card, app.deckQuery)),
+    app.deckSort,
+    app.deckOrder,
+  );
+  const uniqueIds = uniqueCards.map((card) => card.id);
   const grid = $('#deck-cards');
   grid.replaceChildren();
-  for (const id of uniqueIds) {
-    const card = getCard(id);
+  for (const card of uniqueCards) {
+    const id = card.id;
     const wrap = document.createElement('div');
     wrap.className = 'deck-card';
     const el = cardEl(card, {
@@ -1364,6 +1394,42 @@ function bind() {
 
   $('#btn-howto').onclick = () => showScreen('screen-howto');
   $('#btn-howto-back').onclick = () => showScreen('screen-title');
+  $('#collection-search').addEventListener('input', () => {
+    app.collectionQuery = $('#collection-search').value;
+    renderCollection();
+  });
+  $('#collection-sort').onchange = () => {
+    app.collectionSort = $('#collection-sort').value;
+    renderCollection();
+  };
+  $('#collection-order').onchange = () => {
+    app.collectionOrder = $('#collection-order').value;
+    renderCollection();
+  };
+  $('#deck-search').addEventListener('input', () => {
+    app.deckQuery = $('#deck-search').value;
+    if (app.editingDeck) renderDeckEditor();
+  });
+  $('#deck-sort').onchange = () => {
+    app.deckSort = $('#deck-sort').value;
+    if (app.editingDeck) renderDeckEditor();
+  };
+  $('#deck-order').onchange = () => {
+    app.deckOrder = $('#deck-order').value;
+    if (app.editingDeck) renderDeckEditor();
+  };
+  $('#leader-search').addEventListener('input', () => {
+    app.leaderQuery = $('#leader-search').value;
+    if (app.editingDeck) fillLeaderSelect();
+  });
+  $('#leader-sort').onchange = () => {
+    app.leaderSort = $('#leader-sort').value;
+    if (app.editingDeck) fillLeaderSelect();
+  };
+  $('#leader-order').onchange = () => {
+    app.leaderOrder = $('#leader-order').value;
+    if (app.editingDeck) fillLeaderSelect();
+  };
   $('#btn-collection').onclick = () => { renderCollection(); showScreen('screen-collection'); };
   $('#btn-collection-back').onclick = () => showScreen('screen-title');
   $('#btn-deck').onclick = openDeckEditor;
