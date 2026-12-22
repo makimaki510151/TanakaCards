@@ -92,11 +92,16 @@ test('初期手札のあと、両者は1度だけ引き直せる', () => {
   assert.equal(state.phase, 'mulligan');
   assert.equal(state.players[1].hand.length, 4);
   assert.equal(state.players[1].mulliganDone, true);
+  assert.equal(state.players[1].mulliganReady, false);
   assert.equal(returned.every((uid) => state.players[1].hand.some((held) => held.uid === uid)), false);
   assert.equal(state.log.some((entry) => entry.text === '後手が手札を2枚引き直した'), true);
   assert.equal(state.log.some((entry) => entry.cards?.length && entry.text.includes('引き直した')), false);
   const again = applyAction(state, 1, { type: 'mulligan', uids: [] });
   assert.equal(again.ok, false);
+  const confirmed = applyAction(state, 1, { type: 'mulligan_confirm' });
+  assert.equal(confirmed.ok, true, confirmed.error);
+  state = confirmed.state;
+  assert.equal(state.phase, 'mulligan');
   const kept = applyAction(state, 0, { type: 'mulligan', uids: [] });
   assert.equal(kept.ok, true, kept.error);
   state = kept.state;

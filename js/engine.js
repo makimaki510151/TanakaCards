@@ -101,6 +101,7 @@ function makePlayer(name, deck, isCPU = false) {
     fatigue: 0,
     playedUnits: 0,
     mulliganDone: false,
+    mulliganReady: false,
   };
 }
 
@@ -1059,7 +1060,19 @@ function mulligan(state, seat, uids = []) {
     log(state, `${p.name}はこの手札で始める`, [], seat);
   }
   p.mulliganDone = true;
-  if (state.players.every((player) => player.mulliganDone)) startTurn(state, state.firstSeat);
+  if (!returning.length) p.mulliganReady = true;
+  if (state.players.every((player) => player.mulliganReady)) startTurn(state, state.firstSeat);
+  return { ok: true };
+}
+
+function confirmMulligan(state, seat) {
+  if (state.phase !== 'mulligan') return { ok: false, error: '今は手札を確定できません' };
+  const p = state.players[seat];
+  if (!p?.mulliganDone) return { ok: false, error: '先に手札を決めてください' };
+  if (p.mulliganReady) return { ok: false, error: 'この手札は確定済みです' };
+  p.mulliganReady = true;
+  log(state, `${p.name}はこの手札で始める`, [], seat);
+  if (state.players.every((player) => player.mulliganReady)) startTurn(state, state.firstSeat);
   return { ok: true };
 }
 
@@ -1068,6 +1081,7 @@ export function applyAction(state, seat, action) {
   const next = clone(state);
   let result = { ok: false, error: '不明な操作です' };
   if (action?.type === 'mulligan') result = mulligan(next, seat, action.uids || []);
+  else if (action?.type === 'mulligan_confirm') result = confirmMulligan(next, seat);
   else if (action?.type === 'play') result = playFromHand(next, seat, action.uid, action.targetUid || null);
   else if (action?.type === 'attack') result = attack(next, seat, action.attackerUid, action.targetUid);
   else if (action?.type === 'end_turn') result = endTurn(next, seat);

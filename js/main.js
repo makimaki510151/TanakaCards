@@ -381,7 +381,7 @@ function canControl() {
   if (app.mode === 'local' && !app.hotseatReady) return false;
   if (app.game.phase === 'mulligan') {
     const seat = mulliganSeat();
-    return !app.game.players[seat]?.mulliganDone;
+    return !app.game.players[seat]?.mulliganReady;
   }
   if (app.mode === 'cpu') {
     if (app.game.phase === 'confirm') return app.game.pending?.responder === 0;
@@ -494,14 +494,17 @@ function renderMulligan(state) {
   }
   const seat = mulliganSeat();
   const player = state.players[seat];
-  const waiting = !!player?.mulliganDone;
+  const waiting = !!player?.mulliganReady;
+  const reviewing = !!player?.mulliganDone && !waiting;
   overlay.hidden = false;
   $('#mulligan-text').textContent = waiting
     ? '相手の引き直しを待っています。'
-    : '戻すカードを選んでください。選んだ枚数だけ引き直せます。引き直しは1度だけです。';
+    : reviewing
+      ? '引き直した手札です。この手札で始めます。'
+      : '戻すカードを選んでください。選んだ枚数だけ引き直せます。引き直しは1度だけです。';
   const box = $('#mulligan-cards');
   box.replaceChildren();
-  $('#btn-mulligan-redraw').hidden = waiting;
+  $('#btn-mulligan-redraw').hidden = waiting || reviewing;
   $('#btn-mulligan-keep').hidden = waiting;
   if (waiting) return;
   const selected = new Set(app.mulliganUids);
@@ -509,8 +512,8 @@ function renderMulligan(state) {
     const card = getCard(held.cardId);
     const el = cardEl(card, { className: 'side-ally' });
     el.dataset.uid = held.uid;
-    if (selected.has(held.uid)) el.classList.add('mulligan-pick');
-    el.onclick = () => {
+    if (!reviewing && selected.has(held.uid)) el.classList.add('mulligan-pick');
+    el.onclick = reviewing ? null : () => {
       if (selected.has(held.uid)) app.mulliganUids = app.mulliganUids.filter((uid) => uid !== held.uid);
       else app.mulliganUids = [...app.mulliganUids, held.uid];
       renderMulligan(currentView());
@@ -723,7 +726,7 @@ function maybeHandoff() {
   if (app.mode !== 'local' || app.game.phase === 'over') return;
   let nextSeat = app.game.phase === 'confirm' ? app.game.pending.responder : app.game.active;
   if (app.game.phase === 'mulligan') {
-    const pendingSeat = app.game.players.findIndex((player) => !player.mulliganDone);
+    const pendingSeat = app.game.players.findIndex((player) => !player.mulliganReady);
     if (pendingSeat < 0) return;
     nextSeat = pendingSeat;
   }
@@ -742,14 +745,14 @@ function scheduleAi() {
   if (!app.game || app.game.phase === 'over') return;
   let seat = null;
   if (app.mode === 'cpu') {
-    if (app.game.phase === 'mulligan' && !app.game.players[1].mulliganDone) seat = 1;
+    if (app.game.phase === 'mulligan' && !app.game.players[1].mulliganReady) seat = 1;
     else if (app.game.phase === 'confirm' && app.game.pending.responder === 1) seat = 1;
     else if (app.game.phase === 'main' && app.game.active === 1) seat = 1;
   }
   if (app.mode === 'host') {
     const cpuSeat = app.game.players.findIndex((p) => p.isCPU);
     if (cpuSeat >= 0) {
-      if (app.game.phase === 'mulligan' && !app.game.players[cpuSeat].mulliganDone) seat = cpuSeat;
+      if (app.game.phase === 'mulligan' && !app.game.players[cpuSeat].mulliganReady) seat = cpuSeat;
       else if (app.game.phase === 'confirm' && app.game.pending.responder === cpuSeat) seat = cpuSeat;
       else if (app.game.phase === 'main' && app.game.active === cpuSeat) seat = cpuSeat;
     }
@@ -758,7 +761,7 @@ function scheduleAi() {
   app.aiTimer = setTimeout(() => {
     if (!app.game || app.game.phase === 'over') return;
     const fallback = app.game.phase === 'mulligan'
-      ? { type: 'mulligan', uids: [] }
+      ? (app.game.players[seat].mulliganDone ? { type: 'mulligan_confirm' } : { type: 'mulligan', uids: [] })
       : app.game.phase === 'confirm' ? { type: 'pass_confirm' } : { type: 'end_turn' };
     const action = nextAiAction(app.game, seat) || fallback;
     const before = app.game;
@@ -1601,7 +1604,9 @@ function bind() {
   $('#btn-pass-counter').onclick = () => sendAction({ type: 'pass_confirm' });
   $('#btn-mulligan-keep').onclick = () => {
     app.mulliganUids = [];
-    sendAction({ type: 'mulligan', uids: [] });
+    const player = app.game?.players[mulliganSeat()];
+    if (player?.mulliganDone && !player.mulliganReady) sendAction({ type: 'mulligan_confirm' });
+    else sendAction({ type: 'mulligan', uids: [] });
   };
   $('#btn-mulligan-redraw').onclick = () => {
     if (!app.mulliganUids.length) {

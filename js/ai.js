@@ -76,6 +76,9 @@ export function nextAiAction(state, seat, rng = Math.random) {
   if (state.phase === 'mulligan' && !state.players[seat]?.mulliganDone) {
     return chooseMulliganAction(state, seat);
   }
+  if (state.phase === 'mulligan' && state.players[seat]?.mulliganDone && !state.players[seat]?.mulliganReady) {
+    return { type: 'mulligan_confirm' };
+  }
   if (state.phase === 'confirm' && state.pending?.responder === seat) {
     return chooseConfirmAction(state, seat, rng);
   }
