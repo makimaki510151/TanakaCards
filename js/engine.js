@@ -5,6 +5,7 @@ import {
   cardLogRef,
   getCard,
   hasCardKeyword,
+  nameHasMark,
 } from './cards.js';
 
 export const LEADER_HP_DEFAULT = 30;
@@ -180,6 +181,19 @@ function equipCard(unit) {
   return unit?.equip ? getCard(unit.equip.cardId) : null;
 }
 
+function namedEquipBonus(eq, card, key) {
+  if (!eq) return 0;
+  const named = nameHasMark(card, eq.namedMark || '田');
+  if (key === 'atk') return named ? (eq.namedAtk || 0) : (eq.otherAtk || 0);
+  return named ? (eq.namedHp || 0) : (eq.otherHp || 0);
+}
+
+function namedFieldBonus(state, card, key) {
+  const field = fieldCard(state);
+  if (!field || !nameHasMark(card, field.namedMark || '田')) return 0;
+  return key === 'atk' ? (field.namedUnitAtk || 0) : (field.namedUnitHp || 0);
+}
+
 function unitKeywordValue(unit, id, kind = 'unit') {
   if (!unit) return 0;
   let value = 0;
@@ -234,7 +248,11 @@ function auraAtkBonus(state, seat, unitUid) {
 
 function intimidatePenalty(state, seat) {
   const foe = state.players[opponentOf(seat)];
-  return foe.board.reduce((sum, unit) => sum + (unitHasKeyword(unit, 'intimidate') ? 1 : 0), 0);
+  const sources = [
+    { unit: foe.leader, kind: 'leader' },
+    ...foe.board.map((unit) => ({ unit, kind: 'unit' })),
+  ];
+  return sources.reduce((sum, src) => sum + (unitHasKeyword(src.unit, 'intimidate', src.kind) ? 1 : 0), 0);
 }
 
 export function computedAtk(state, seat, unit, kind) {
@@ -247,9 +265,11 @@ export function computedAtk(state, seat, unit, kind) {
   if (eq) {
     if (kind === 'leader' && eq.leaderAtk) atk += eq.leaderAtk;
     else atk += eq.atk || 0;
+    atk += namedEquipBonus(eq, card, 'atk');
   }
   if (kind === 'unit') {
     atk += fieldCard(state)?.unitAtk || 0;
+    atk += namedFieldBonus(state, card, 'atk');
     atk += auraAtkBonus(state, seat, unit.uid);
     atk += leaderAura(state, seat, 'aura_ally_atk');
     atk -= intimidatePenalty(state, seat);
@@ -265,9 +285,13 @@ export function computedMaxHp(state, unit, kind) {
     : (card?.hp || 0);
   hp += unit.bonusHp || 0;
   hp += tempBonus(unit, 'hp');
-  if (eq) hp += eq.hp || 0;
+  if (eq) {
+    hp += eq.hp || 0;
+    hp += namedEquipBonus(eq, card, 'hp');
+  }
   if (kind === 'unit') {
     hp += fieldCard(state)?.unitHp || 0;
+    hp += namedFieldBonus(state, card, 'hp');
     const owner = state.players.findIndex((p) => p.board.some((u) => u.uid === unit.uid));
     if (owner >= 0) hp += leaderAura(state, owner, 'aura_ally_hp');
   }
@@ -343,6 +367,9 @@ function applyCounterEffects(state, seat, card) {
       dealDamage(state, { unit: state.players[opponentOf(seat)].leader, kind: 'leader' }, ef.value || 0);
     }
     if (ef.op === 'counter_cancel_heal') healLeader(state, seat, ef.value || 0);
+    if (ef.op === 'counter_cancel_draw_if_hand' && state.players[seat].hand.length <= (ef.value || 5)) {
+      drawCards(state, seat, 1);
+    }
   }
 }
 
@@ -392,7 +419,7 @@ function dealDamage(state, targetInfo, amount) {
     return 0;
   }
   let dealt = amount;
-  if (targetInfo.kind === 'unit' && unitHasKeyword(unit, 'sturdy')) {
+  if (unitHasKeyword(unit, 'sturdy', targetInfo.kind)) {
     dealt = Math.max(0, dealt - 1);
   }
   if (targetInfo.kind === 'leader') {
@@ -420,10 +447,11 @@ function destroyDead(state) {
         continue;
       }
       const card = getCard(unit.cardId);
+      const equipped = equipCard(unit);
       log(state, `${card.name}が退場した`, [card.id]);
       p.grave.push(unit.cardId);
       if (unit.equip) p.grave.push(unit.equip.cardId);
-      for (const ef of card.effects || []) {
+      for (const ef of [...(card.effects || []), ...(equipped?.effects || [])]) {
         if (ef.trigger !== 'death') continue;
         if (ef.op === 'draw') drawCards(state, seat, ef.value || 1);
         if (ef.op === 'damage_enemy_leader') {
@@ -483,6 +511,11 @@ function startTurn(state, seat) {
     if (ef.trigger === 'start_turn' && ef.op === 'heal_active_leader') {
       p.leader.hp = Math.min(p.leader.maxHp, p.leader.hp + (ef.value || 0));
     }
+    if (ef.trigger === 'start_turn' && ef.op === 'heal_active_leader_named') {
+      let amount = ef.value || 0;
+      if (p.board.some((unit) => nameHasMark(getCard(unit.cardId), ef.mark || '田'))) amount += ef.bonus || 0;
+      healLeader(state, seat, amount);
+    }
   }
   drawCards(state, seat, 1);
   applyLeaderEffects(state, seat, 'start_turn');
@@ -537,6 +570,37 @@ function applyOps(state, seat, card, targetUid) {
       for (const unit of state.players[seat].board) {
         addBuff(unit, { atk: ef.atk || 0, hp: ef.hp || 0, duration: ef.duration || 'permanent' });
       }
+    }
+    if (ef.op === 'buff_named_units') {
+      for (const unit of state.players[seat].board) {
+        if (!nameHasMark(getCard(unit.cardId), ef.mark || '田')) continue;
+        addBuff(unit, { atk: ef.atk || 0, hp: ef.hp || 0, duration: ef.duration || 'permanent' });
+      }
+    }
+    if (ef.op === 'buff_if_named' && targetUid) {
+      const info = findUnit(state, targetUid);
+      if (info?.kind === 'unit') {
+        const named = nameHasMark(getCard(info.unit.cardId), ef.mark || '田');
+        addBuff(info.unit, named
+          ? { atk: ef.namedAtk || 0, hp: ef.namedHp || 0, duration: ef.duration || 'turn' }
+          : { atk: ef.atk || 0, hp: ef.hp || 0, duration: ef.duration || 'turn' });
+      }
+    }
+    if (ef.op === 'silence_atk' && targetUid) {
+      const info = findUnit(state, targetUid);
+      if (info?.kind === 'unit') {
+        const current = computedAtk(state, info.seat, info.unit, 'unit');
+        addBuff(info.unit, { atk: -current, hp: 0, duration: ef.duration || 'turn' });
+      }
+    }
+    if (ef.op === 'draw_by_hand') {
+      const p = state.players[seat];
+      const n = p.hand.length <= (ef.value || 4) ? (ef.drawLow || 2) : (ef.drawHigh || 1);
+      drawCards(state, seat, n);
+    }
+    if (ef.op === 'draw_if_named_ally') {
+      const hasNamed = state.players[seat].board.some((unit) => nameHasMark(getCard(unit.cardId), ef.mark || '田'));
+      if (hasNamed) drawCards(state, seat, ef.value || 1);
     }
     if (ef.op === 'damage_target' && targetUid) {
       const info = findUnit(state, targetUid);
@@ -716,6 +780,20 @@ function strike(state, attackerInfo, targetInfo) {
   return dealt;
 }
 
+function applyRetaliate(state, attackerInfo, targetInfo) {
+  const eq = equipCard(targetInfo.unit);
+  const ef = (eq?.effects || []).find((effect) => effect.trigger === 'attacked' && effect.op === 'retaliate');
+  if (!ef) return;
+  const dealt = dealDamage(state, attackerInfo, ef.value || 1);
+  if (dealt > 0) {
+    log(
+      state,
+      `${getCard(targetInfo.unit.cardId).name}の${eq.name}で${getCard(attackerInfo.unit.cardId).name}に${dealt}ダメージ`,
+      [targetInfo.unit.cardId, eq.id, attackerInfo.unit.cardId],
+    );
+  }
+}
+
 function applyFirstStrike(state, attackerInfo, targetInfo) {
   if (attackerInfo.kind !== 'unit' || !unitHasKeyword(attackerInfo.unit, 'first')) return;
   if (targetInfo.kind === 'unit') {
@@ -772,6 +850,7 @@ function attack(state, seat, attackerUid, targetUid) {
 
   const dealt = strike(state, attacker, target);
   applyFirstStrike(state, attacker, target);
+  applyRetaliate(state, attacker, target);
   if (attacker.kind === 'leader') {
     applyLeaderEffects(state, seat, 'after_attack', {
       targetKind: target.kind,
@@ -812,6 +891,13 @@ function endTurn(state, seat) {
     if (ef.op === 'damage_all_units') {
       for (const pl of state.players) {
         for (const unit of pl.board) dealDamage(state, { unit, kind: 'unit' }, ef.value || 0);
+      }
+    }
+    if (ef.op === 'damage_foe_leader_per_attack') {
+      const attacked = p.board.filter((unit) => (unit.attacksUsed || 0) > 0).length;
+      const dmg = Math.min(ef.max || 2, attacked * (ef.value || 1));
+      if (dmg > 0) {
+        dealDamage(state, { unit: state.players[opponentOf(seat)].leader, kind: 'leader' }, dmg);
       }
     }
   }
