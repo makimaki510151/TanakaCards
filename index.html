@@ -240,7 +240,7 @@
           <li>デッキに必要な枚数しか持っていないカードは、トレードに出せません。4枚以上持っていれば、1枚は出せます。</li>
           <li>毎日朝6時に、デイリーパックが1つ届きます。</li>
           <li>ショップでは、田中石10個でパックを1つ獲得できます。第0弾パックと第1弾パック　召喚があります。</li>
-          <li>パックは、上部の切れ目から右へなぞって裂いて開けます。</li>
+          <li>パックは、上部を長押しして右へ動かすと点線が伸び、半分を過ぎると開きます。</li>
           <li>パックを開けたとき、まだ持っていなかったカードにはNEWが付きます。</li>
         </ul>
       </section>
@@ -277,14 +277,12 @@
         <div class="pack-top" aria-hidden="true">
           <div class="pack-crimp"></div>
         </div>
-        <button class="pack-tear" id="pack-tear" type="button" aria-label="上部の切れ目から右へなぞってパックを裂く">
-          <span class="pack-notch" aria-hidden="true"></span>
+        <button class="pack-tear" id="pack-tear" type="button" aria-label="上部を長押しして右へ動かし、パックを開く">
           <span class="pack-tear-guide" aria-hidden="true"></span>
           <span class="pack-tear-cut" id="pack-tear-cut" aria-hidden="true"></span>
-          <span class="pack-tear-label">切れ目</span>
         </button>
       </div>
-      <p class="hint" id="open-hint">上部の切れ目から右へなぞって裂いてください。</p>
+      <p class="hint" id="open-hint">長押しして右へ動かすと、点線が伸びて開きます。</p>
       <div class="open-cards" id="open-cards"></div>
       <div class="row-actions" id="open-actions" hidden>
         <button class="btn primary" id="btn-open-done" type="button">閉じる</button>

@@ -2256,6 +2256,8 @@ function openNextDailyPack() {
   beginPackOpen(daily.uid, 'screen-title');
 }
 
+let resetPackTear = () => {};
+
 function beginPackOpen(uid, returnScreen) {
   clearTimeout(toast._t);
   $('#toast').hidden = true;
@@ -2263,11 +2265,12 @@ function beginPackOpen(uid, returnScreen) {
   app.openReturn = returnScreen;
   app.openResolved = null;
   $('#open-pack-name').textContent = packName(loadCollection().packs.find((pack) => pack.uid === uid)?.packId);
+  resetPackTear();
   const pack = $('#pack-wrap');
-  pack.classList.remove('cut', 'tearing');
+  pack.classList.remove('cut', 'tearing', 'rushing');
   pack.dataset.tear = '0';
   pack.style.setProperty('--tear', '0');
-  $('#open-hint').textContent = '上部の切れ目から右へなぞって裂いてください。';
+  $('#open-hint').textContent = '長押しして右へ動かすと、点線が伸びて開きます。';
   $('#open-cards').replaceChildren();
   $('#open-actions').hidden = true;
   showScreen('screen-open');
@@ -2276,53 +2279,110 @@ function beginPackOpen(uid, returnScreen) {
 function bindPackTear() {
   const tear = $('#pack-tear');
   const wrap = $('#pack-wrap');
-  let dragging = false;
+  let holding = false;
+  let rushing = false;
+  let retracting = false;
+  let target = 0;
+  let shown = 0;
+  let frame = 0;
 
-  const tearProgress = () => Number(wrap.dataset.tear || 0);
-
-  const setTear = (value) => {
-    const next = Math.max(tearProgress(), Math.max(0, Math.min(1, value)));
-    wrap.dataset.tear = String(next);
-    wrap.style.setProperty('--tear', String(next));
-    wrap.classList.toggle('tearing', next > 0.02);
-    if (next > 0.08 && next < 0.86) {
-      $('#open-hint').textContent = '切れ目に沿って、右まで裂いてください。';
-    }
-    if (next >= 0.86) tearPackOpen();
+  const paint = () => {
+    wrap.dataset.tear = String(shown);
+    wrap.style.setProperty('--tear', String(shown));
+    wrap.classList.toggle('tearing', shown > 0.02);
   };
 
   const progressFromPointer = (clientX) => {
     const rect = wrap.getBoundingClientRect();
-    return (clientX - rect.left) / rect.width;
+    return Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
   };
 
   const nearTearLine = (clientY) => {
     const rect = wrap.getBoundingClientRect();
-    return clientY >= rect.top - 6 && clientY <= rect.top + 64;
+    return clientY >= rect.top - 6 && clientY <= rect.top + 72;
+  };
+
+  const stopLoop = () => {
+    if (frame) cancelAnimationFrame(frame);
+    frame = 0;
+  };
+
+  const tick = () => {
+    frame = 0;
+    if (wrap.classList.contains('cut')) return;
+    if (rushing) {
+      shown = Math.min(1, shown + 0.08);
+    } else if (retracting) {
+      shown = Math.max(0, shown - 0.16);
+    } else if (holding) {
+      const goal = Math.max(shown, target);
+      shown += (goal - shown) * 0.28;
+      if (goal - shown < 0.004) shown = goal;
+    }
+    paint();
+    if (!rushing && holding && shown >= 0.5) {
+      rushing = true;
+      wrap.classList.add('rushing');
+      $('#open-hint').textContent = '点線に沿って、パックが開きます。';
+    }
+    if (rushing && shown >= 1) {
+      tearPackOpen();
+      return;
+    }
+    if (retracting && shown <= 0) {
+      retracting = false;
+      wrap.classList.remove('tearing');
+      $('#open-hint').textContent = '長押しして右へ動かすと、点線が伸びて開きます。';
+      return;
+    }
+    if (holding || rushing || retracting) frame = requestAnimationFrame(tick);
+  };
+
+  const startLoop = () => {
+    if (!frame) frame = requestAnimationFrame(tick);
   };
 
   tear.addEventListener('pointerdown', (event) => {
-    if (wrap.classList.contains('cut') || !nearTearLine(event.clientY)) return;
-    const rect = wrap.getBoundingClientRect();
-    const fromNotch = event.clientX <= rect.left + 52;
-    const continuing = tearProgress() > 0 && event.clientX <= rect.left + rect.width * tearProgress() + 36;
-    if (!fromNotch && !continuing) return;
-    dragging = true;
+    if (wrap.classList.contains('cut') || rushing || !nearTearLine(event.clientY)) return;
+    holding = true;
+    retracting = false;
+    target = progressFromPointer(event.clientX);
     tear.setPointerCapture(event.pointerId);
-    setTear(progressFromPointer(event.clientX));
+    startLoop();
   });
   tear.addEventListener('pointermove', (event) => {
-    if (!dragging || wrap.classList.contains('cut') || !nearTearLine(event.clientY)) return;
-    setTear(progressFromPointer(event.clientX));
+    if (!holding || rushing || wrap.classList.contains('cut')) return;
+    target = Math.max(target, progressFromPointer(event.clientX));
   });
-  const stop = () => { dragging = false; };
-  tear.addEventListener('pointerup', stop);
-  tear.addEventListener('pointercancel', stop);
+  const release = () => {
+    if (!holding || rushing) return;
+    holding = false;
+    if (shown < 0.5) {
+      retracting = true;
+      startLoop();
+    }
+  };
+  tear.addEventListener('pointerup', release);
+  tear.addEventListener('pointercancel', release);
   tear.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter' && event.key !== ' ') return;
     event.preventDefault();
-    setTear(1);
+    if (wrap.classList.contains('cut') || rushing) return;
+    holding = false;
+    rushing = true;
+    wrap.classList.add('rushing');
+    startLoop();
   });
+
+  resetPackTear = () => {
+    holding = false;
+    rushing = false;
+    retracting = false;
+    target = 0;
+    shown = 0;
+    stopLoop();
+    paint();
+  };
 }
 
 function tearPackOpen() {
@@ -2330,6 +2390,7 @@ function tearPackOpen() {
   const wrap = $('#pack-wrap');
   wrap.dataset.tear = '1';
   wrap.style.setProperty('--tear', '1');
+  wrap.classList.remove('rushing');
   wrap.classList.add('cut');
   $('#open-hint').textContent = 'カードが出てきます。';
   playSfx('confirm');
@@ -2340,7 +2401,7 @@ function tearPackOpen() {
     return;
   }
   app.openResolved = opened;
-  revealOpenedCards(opened.pulled);
+  setTimeout(() => revealOpenedCards(opened.pulled), 140);
 }
 
 function revealOpenedCards(pulled) {

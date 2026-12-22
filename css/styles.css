@@ -873,7 +873,7 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
   letter-spacing: 0.3em;
   box-shadow: 8px 10px 0 rgba(31, 28, 24, 0.12);
   overflow: hidden;
-  transition: transform 0.45s ease, clip-path 0.4s ease;
+  transition: transform 0.18s ease;
 }
 .pack-crimp {
   position: absolute;
@@ -893,110 +893,55 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
   right: 0;
   height: 36px;
   border: 2px solid var(--ink);
-  border-bottom: 1px dashed rgba(140, 58, 46, 0.7);
+  border-bottom: 0;
   background: #e7d8c8;
-  transform-origin: 12% 100%;
-  transition: transform 0.45s ease, opacity 0.35s ease;
+  transition: transform 0.18s ease, opacity 0.18s ease;
   pointer-events: none;
   z-index: 1;
 }
-.pack-wrap.tearing .pack-top {
-  transform: translateY(calc(var(--tear) * -10px)) rotate(calc(var(--tear) * -7deg));
-  clip-path: polygon(
-    0 0,
-    100% 0,
-    100% 100%,
-    calc(var(--tear) * 100%) 100%,
-    calc(var(--tear) * 100% - 8px) 58%,
-    calc(var(--tear) * 100%) 22%,
-    0 100%
-  );
-}
 .pack-wrap.cut .pack-top {
-  transform: translate(-18px, -46px) rotate(-16deg);
-  opacity: 0;
-  clip-path: none;
+  transform: translateY(-38px);
 }
 .pack-wrap.cut .pack-body {
-  transform: translateY(6px);
-  clip-path: polygon(
-    0 14%, 6% 8%, 12% 15%, 18% 7%, 25% 14%, 32% 8%, 39% 15%,
-    46% 7%, 53% 14%, 60% 8%, 67% 15%, 74% 7%, 81% 14%, 88% 8%,
-    94% 15%, 100% 9%, 100% 100%, 0 100%
-  );
-}
-.pack-wrap.cut .pack-body::before {
-  content: "";
-  position: absolute;
-  top: 18px;
-  left: 8px;
-  right: 8px;
-  height: 28px;
-  background: linear-gradient(#3a312b, transparent);
-  opacity: 0.28;
-  pointer-events: none;
+  transform: translateY(20px);
 }
 .pack-tear {
   position: absolute;
-  top: 0;
+  top: 16px;
   left: 0;
   width: 100%;
-  height: 72px;
+  height: 56px;
   padding: 0;
   border: 0;
   background: transparent;
   touch-action: none;
   z-index: 2;
 }
-.pack-notch {
-  position: absolute;
-  top: 34px;
-  left: -2px;
-  width: 22px;
-  height: 24px;
-  background: var(--paper);
-  clip-path: polygon(0 0, 100% 50%, 0 100%);
-  box-shadow: inset -2px 0 0 var(--ink);
-}
-.pack-notch::after {
-  content: "";
-  position: absolute;
-  top: 10px;
-  left: 16px;
-  width: 18px;
-  border-top: 3px solid #1f1c18;
-}
 .pack-tear-guide {
   position: absolute;
-  top: 52px;
-  left: 28px;
-  right: 12px;
-  border-top: 2px dashed rgba(140, 58, 46, 0.8);
+  top: 28px;
+  left: 10px;
+  right: 10px;
+  height: 4px;
+  background: radial-gradient(circle, rgba(140, 58, 46, 0.7) 1.5px, transparent 1.7px) 0 50% / 10px 4px repeat-x;
 }
 .pack-tear-cut {
   position: absolute;
-  top: 46px;
-  left: 0;
-  width: calc(var(--tear) * 100%);
-  height: 12px;
-  background:
-    linear-gradient(#f7f1e8, #f7f1e8) 0 4px / 100% 4px no-repeat,
-    linear-gradient(135deg, transparent 40%, #1f1c18 41% 59%, transparent 60%) 0 0 / 11px 12px;
+  top: 26px;
+  left: 8px;
+  width: calc(var(--tear) * (100% - 16px));
+  height: 8px;
+  background: radial-gradient(circle, #8c3a2e 2.1px, transparent 2.3px) 0 50% / 10px 8px repeat-x;
   pointer-events: none;
 }
-.pack-tear-label {
-  position: absolute;
-  top: 4px;
-  left: 8px;
-  color: var(--stamp);
-  font-size: 0.78rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
+.pack-wrap.cut .pack-tear-guide {
+  opacity: 0;
+}
+.pack-wrap.cut .pack-tear-cut {
+  top: 22px;
 }
 .pack-wrap.cut .pack-tear {
-  opacity: 0;
   pointer-events: none;
-  transition: opacity 0.25s ease;
 }
 @media (prefers-reduced-motion: reduce) {
   .pack-top,
