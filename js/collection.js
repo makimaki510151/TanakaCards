@@ -312,42 +312,40 @@ export function chooseStarterDeck(starterId) {
   return { ok: true, collection: loadCollection(), deck };
 }
 
-export function missingCardsFromDeck(collection, deck) {
+export function unownedCardIdsFromDeck(collection, deck) {
   const missing = [];
   const seen = new Set();
-  for (const id of [deck.leaderId, ...(deck.cards || [])]) {
-    if (seen.has(id)) continue;
+  for (const id of [deck?.leaderId, ...(deck?.cards || [])]) {
+    if (!id || seen.has(id)) continue;
     seen.add(id);
     if ((collection.owned?.[id] || 0) > 0) continue;
-    const copies = (id === deck.leaderId ? 1 : 0) + (deck.cards || []).filter((cardId) => cardId === id).length;
-    for (let i = 0; i < Math.min(MAX_OWNED, copies); i++) missing.push(id);
+    missing.push(id);
   }
   return missing;
 }
 
 export const OFFLINE_WIN_STONES = 5;
+export const OFFLINE_COMPLETE_BONUS_STONES = 1;
 export const MULTI_WIN_STONES = 20;
 export const MULTI_LOSS_STONES = 10;
 
-export function rewardOfflineWin(battleId, foeDeck) {
+export function rewardOfflineWin(_battleId, foeDeck, random = Math.random) {
   let collection = loadCollection();
-  collection = addStones(collection, OFFLINE_WIN_STONES);
-  const first = !collection.offlineFirstWins?.[battleId];
+  const missing = unownedCardIdsFromDeck(collection, foeDeck);
+  let stones = OFFLINE_WIN_STONES;
   let gained = [];
   let converted = [];
-  if (first) {
-    const missing = missingCardsFromDeck(collection, foeDeck);
-    const granted = addCards(collection, missing);
+  if (missing.length) {
+    const index = Math.min(missing.length - 1, Math.floor(random() * missing.length));
+    const granted = addCards(collection, [missing[index]]);
     collection = granted.collection;
     gained = granted.results.filter((item) => !item.converted).map((item) => item.id);
     converted = granted.results.filter((item) => item.converted).map((item) => item.id);
-    collection = {
-      ...collection,
-      offlineFirstWins: { ...collection.offlineFirstWins, [battleId]: true },
-    };
-    saveCollection(collection);
+  } else {
+    stones += OFFLINE_COMPLETE_BONUS_STONES;
   }
-  return { collection: loadCollection(), stones: OFFLINE_WIN_STONES, first, gained, converted };
+  collection = addStones(collection, stones);
+  return { collection: loadCollection(), stones, gained, converted };
 }
 
 export function rewardMultiplayer(result) {

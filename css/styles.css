@@ -595,6 +595,7 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
 }
 .stone-pile {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   gap: 0;
   min-height: 4.6rem;
