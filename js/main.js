@@ -5,7 +5,7 @@ import { logTextParts } from './log-text.js';
 import { PATCH_NOTES } from './patch-notes.js';
 import { createNet } from './net.js';
 import {
-  CARDS,
+  catalogCards,
   CARD_TYPES,
   STARTER_DECKS,
   characterCards,
@@ -275,11 +275,11 @@ function bindCardInspect(el, cardId, extra = {}) {
 }
 
 function inspectableIds(filter = 'all') {
-  return CARDS.filter((card) => filter === 'all' || card.type === filter).map((card) => card.id);
+  return catalogCards().filter((card) => filter === 'all' || card.type === filter).map((card) => card.id);
 }
 
 function visibleCards(filter, query, sort, order) {
-  const list = CARDS.filter((card) => (filter === 'all' || card.type === filter) && cardMatchesQuery(card, query));
+  const list = catalogCards().filter((card) => (filter === 'all' || card.type === filter) && cardMatchesQuery(card, query));
   return sortCards(list, sort, order);
 }
 
@@ -1094,12 +1094,12 @@ function renderDeckEditor() {
   const catalog = $('#deck-catalog');
   catalog.replaceChildren();
   const collection = loadCollection();
-  const catalogCards = ownedVisibleCards(app.deckFilter, app.deckQuery, app.deckSort, app.deckOrder, app.deckOwnedOnly);
-  const catalogIds = catalogCards.map((card) => card.id);
+  const deckCatalog = ownedVisibleCards(app.deckFilter, app.deckQuery, app.deckSort, app.deckOrder, app.deckOwnedOnly);
+  const catalogIds = deckCatalog.map((card) => card.id);
   const inDeck = {};
   for (const id of app.editingDeck.cards) inDeck[id] = (inDeck[id] || 0) + 1;
-  $('#deck-empty').hidden = catalogCards.length > 0;
-  for (const card of catalogCards) {
+  $('#deck-empty').hidden = deckCatalog.length > 0;
+  for (const card of deckCatalog) {
     const el = cardEl(card, { showLeaderHp: card.type === 'character', inspectIds: catalogIds });
     const owned = ownedCount(collection, card.id);
     const deckCount = (inDeck[card.id] || 0) + (app.editingDeck.leaderId === card.id ? 1 : 0);
@@ -1979,6 +1979,7 @@ function renderShop() {
   for (const pack of SHOP_PACKS) {
     const item = document.createElement('article');
     item.className = 'pack-item';
+    item.dataset.packId = pack.id;
     item.innerHTML = `<strong>${pack.name}</strong><span class="hint">カード${pack.size}枚　田中石${pack.cost}個</span>`;
     const button = document.createElement('button');
     button.className = 'btn primary';
@@ -1997,7 +1998,7 @@ function renderShop() {
       openNow.type = 'button';
       openNow.textContent = '今すぐ開封';
       openNow.onclick = () => beginPackOpen(bought.pack.uid, 'screen-shop');
-      $('#shop-list .pack-item')?.append(openNow);
+      $(`#shop-list .pack-item[data-pack-id="${pack.id}"]`)?.append(openNow);
     };
     item.append(button);
     list.append(item);
