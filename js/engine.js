@@ -140,7 +140,7 @@ function leaderAura(state, seat, key) {
 
 function leaderPassive(state, seat, op) {
   return leaderKit(state, seat)
-    .filter((ef) => ef.op === op)
+    .filter((ef) => ef.trigger === 'passive' && ef.op === op)
     .reduce((sum, ef) => sum + (ef.value || 0), 0);
 }
 
@@ -497,12 +497,13 @@ function destroyDead(state) {
 }
 
 function checkWinner(state) {
+  if (state.phase === 'over') return;
   const a = state.players[0].leader.hp;
   const b = state.players[1].leader.hp;
   if (a <= 0 && b <= 0) {
     state.phase = 'over';
-    state.winner = state.active;
-    log(state, '両者のリーダーが倒れた');
+    state.winner = null;
+    log(state, '両者のリーダーが倒れた。引き分け');
     return;
   }
   if (a <= 0) {
@@ -550,6 +551,7 @@ function startTurn(state, seat) {
     }
   }
   drawCards(state, seat, 1);
+  if (state.phase === 'over') return;
   applyLeaderEffects(state, seat, 'start_turn');
   afterChange(state);
 }
@@ -666,11 +668,7 @@ function applyOps(state, seat, card, targetUid) {
         const owner = state.players[info.seat];
         owner.board.splice(info.index, 1);
         if (info.unit.equip) owner.grave.push(info.unit.equip.cardId);
-        if (owner.hand.length < MAX_HAND) {
-          owner.hand.push({ uid: nextUid(), cardId: info.unit.cardId });
-        } else {
-          owner.grave.push(info.unit.cardId);
-        }
+        owner.hand.push({ uid: nextUid(), cardId: info.unit.cardId });
       }
     }
   }
@@ -768,7 +766,7 @@ function playFromHand(state, seat, uid, targetUid) {
       p.grave.push(info.unit.equip.cardId);
     }
     info.unit.equip = { uid: nextUid(), cardId: card.id };
-    if (hasCardKeyword(card, 'first_block')) info.unit.firstBlock = true;
+    info.unit.firstBlock = hasCardKeyword(card, 'first_block');
     if (hasCardKeyword(card, 'rush') && info.kind === 'unit') info.unit.sick = false;
     log(state, `${getCard(info.unit.cardId).name}に${card.name}を装備した`, [info.unit.cardId, card.id]);
     afterChange(state);
@@ -954,8 +952,10 @@ function endTurn(state, seat) {
   }
   applyLeaderEffects(state, seat, 'end_turn');
   afterChange(state);
-  expireTempBuffs(state);
-  afterChange(state);
+  if (state.phase !== 'over') {
+    expireTempBuffs(state);
+    afterChange(state);
+  }
   if (state.phase === 'over') return { ok: true };
   log(state, `${p.name}がターンを終了した`);
   openConfirm(state, seat, { notice: `${p.name}がターンを終了した` });

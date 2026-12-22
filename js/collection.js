@@ -275,10 +275,16 @@ export function loadDecks() {
   }
   try {
     const decks = JSON.parse(raw);
-    if (!Array.isArray(decks) || !decks.length) return defaultDeckList();
+    if (!Array.isArray(decks) || !decks.length) {
+      const fallback = defaultDeckList();
+      saveDecks(fallback);
+      return fallback;
+    }
     return migrateStarterDecks(decks);
   } catch (_) {
-    return defaultDeckList();
+    const fallback = defaultDeckList();
+    saveDecks(fallback);
+    return fallback;
   }
 }
 

@@ -483,6 +483,7 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
   padding: 1rem;
 }
 .overlay[hidden] { display: none; }
+#handoff-overlay { background: #1f1c18; }
 .toast {
   position: fixed;
   left: 50%;

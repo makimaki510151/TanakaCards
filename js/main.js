@@ -71,6 +71,8 @@ const app = {
   inspectIds: [],
   inspectIndex: 0,
   inspectExtra: {},
+  lastAction: null,
+  handoffSeat: null,
 };
 
 function toast(msg) {
@@ -581,7 +583,10 @@ function sendAction(action) {
     if (!sent) toast('ホストに届きませんでした');
     return;
   }
-  applyLocalAction(app.mode === 'host' ? app.localSeat : actingSeat(), action);
+  const seat = app.mode === 'host' ? app.localSeat
+    : app.mode === 'local' ? app.viewingSeat
+      : actingSeat();
+  applyLocalAction(seat, action);
 }
 
 function actingSeat() {
@@ -605,6 +610,7 @@ function applyLocalAction(seat, action) {
   playActionSfx(action, result.state);
   const prev = app.game;
   app.game = result.state;
+  app.lastAction = action;
   app.selectedHandUid = null;
   app.selectedAttacker = null;
   app.pendingPlay = null;
@@ -634,9 +640,9 @@ function maybeHandoff() {
   const nextSeat = app.game.phase === 'confirm' ? app.game.pending.responder : app.game.active;
   if (nextSeat !== app.viewingSeat) {
     app.hotseatReady = false;
+    app.handoffSeat = nextSeat;
     $('#handoff-overlay').hidden = false;
     $('#handoff-text').textContent = `${app.game.players[nextSeat].name}に画面を渡してください。`;
-    app.viewingSeat = nextSeat;
   }
 }
 
@@ -657,9 +663,12 @@ function scheduleAi() {
   }
   if (seat == null) return;
   app.aiTimer = setTimeout(() => {
-    const action = nextAiAction(app.game, seat);
-    if (!action) return;
+    if (!app.game || app.game.phase === 'over') return;
+    const fallback = app.game.phase === 'confirm' ? { type: 'pass_confirm' } : { type: 'end_turn' };
+    const action = nextAiAction(app.game, seat) || fallback;
+    const before = app.game;
     applyLocalAction(seat, action);
+    if (app.game === before && action.type !== fallback.type) applyLocalAction(seat, fallback);
   }, app.game.phase === 'confirm' ? 900 : 450);
 }
 
@@ -671,7 +680,7 @@ function syncHostState() {
   if (app.mode !== 'host' || !app.net || !app.game) return;
   const guest = app.lobbyPlayers.find((p) => !p.isHost);
   if (!guest) return;
-  app.net.sendTo(guest.peerId, { type: 'state', state: viewForSeat(app.game, 1) });
+  app.net.sendTo(guest.peerId, { type: 'state', state: viewForSeat(app.game, 1), action: app.lastAction });
 }
 
 function startMatch({ mode, players, firstSeat = 0 }) {
@@ -682,9 +691,15 @@ function startMatch({ mode, players, firstSeat = 0 }) {
   app.game = createMatch({ players, firstSeat });
   app.endTurnHeld = false;
   app.endTurnKey = '';
+  app.handoffSeat = null;
+  app.lastAction = null;
+  $('#handoff-overlay').hidden = true;
+  $('#btn-battle-reconnect').hidden = true;
+  closeCardInspect();
   showScreen('screen-battle');
   if (mode === 'local') {
     app.hotseatReady = false;
+    app.handoffSeat = 0;
     $('#handoff-overlay').hidden = false;
     $('#handoff-text').textContent = `${app.game.players[0].name}が先手です。準備ができたら進めてください。`;
   }
@@ -694,12 +709,14 @@ function startMatch({ mode, players, firstSeat = 0 }) {
 }
 
 function showResult(state) {
-  const winner = state.players[state.winner];
+  const winner = state.winner == null ? null : state.players[state.winner];
   const conceded = (state.log || []).some((l) => String(l.text).includes('投了'));
   $('#result-title').textContent = '試合終了';
-  $('#result-text').textContent = conceded
-    ? `${winner?.name || '勝者'}の勝ち（投了）`
-    : `${winner?.name || '勝者'}の勝ち`;
+  $('#result-text').textContent = state.winner == null
+    ? '引き分け'
+    : conceded
+      ? `${winner?.name || '勝者'}の勝ち（投了）`
+      : `${winner?.name || '勝者'}の勝ち`;
   showScreen('screen-result');
 }
 
@@ -1111,11 +1128,14 @@ async function connectLobby() {
   const deck = requireDeck();
   if (!deck) return;
   const role = app.mode === 'guest' ? 'guest' : 'host';
-  const roomCode = role === 'guest' ? ($('#join-code').value || '').trim().toUpperCase() : undefined;
+  const roomCode = role === 'guest'
+    ? ($('#join-code').value || readRejoin()?.room || app.net?.roomCode || '').trim().toUpperCase()
+    : undefined;
   if (role === 'guest' && roomCode.length !== 6) {
     toast('部屋コードを入力してください');
     return;
   }
+  if (role === 'guest') $('#join-code').value = roomCode;
   try {
     app.net?.destroy();
     app.net = createNet({
@@ -1203,6 +1223,11 @@ function handleNetEvent({ from, data }) {
 
   if (data.type === 'version_mismatch') {
     toast(`バージョンが違います（ホスト ${data.hostVersion}）`);
+    app.net?.destroy();
+    app.net = null;
+    $('#btn-lobby-connect').hidden = false;
+    $('#btn-copy-code').hidden = true;
+    setLobbyStatus('バージョンが違うため接続できません');
     return;
   }
   if (data.type === 'lobby_sync') {
@@ -1221,6 +1246,12 @@ function handleNetEvent({ from, data }) {
     app.game = restoreState(data.state);
     app.endTurnHeld = false;
     app.endTurnKey = '';
+    app.selectedHandUid = null;
+    app.selectedAttacker = null;
+    app.pendingPlay = null;
+    $('#btn-battle-reconnect').hidden = true;
+    $('#handoff-overlay').hidden = true;
+    closeCardInspect();
     saveRejoin(app.net.roomCode, app.localName, app.localSeat);
     showScreen('screen-battle');
     renderBattle();
@@ -1230,8 +1261,11 @@ function handleNetEvent({ from, data }) {
   if (data.type === 'state') {
     const prev = app.game;
     app.game = restoreState(data.state);
+    app.selectedHandUid = null;
+    app.selectedAttacker = null;
+    app.pendingPlay = null;
     renderBattle();
-    playBattleFx(prev, app.game);
+    playBattleFx(prev, app.game, data.action);
     scheduleConfirm();
     return;
   }
@@ -1242,11 +1276,13 @@ function handleNetEvent({ from, data }) {
   if (data.type === 'host_left') {
     toast('ホストとの接続が切れました');
     $('#btn-lobby-reconnect').hidden = false;
+    $('#btn-battle-reconnect').hidden = false;
   }
 }
 
 function bind() {
   $('#app-version-label').textContent = `v${APP_VERSION}`;
+  $('#btn-mute').textContent = isMuted() ? '音オフ' : '音';
   $('#player-name').value = loadPlayerName();
   fillTitleDeckSelects();
   $('#player-name').addEventListener('input', () => {
@@ -1360,14 +1396,20 @@ function bind() {
     sendAction({ type: 'concede' });
   };
   $('#btn-handoff').onclick = () => {
+    if (app.handoffSeat != null) app.viewingSeat = app.handoffSeat;
+    app.handoffSeat = null;
     app.hotseatReady = true;
     $('#handoff-overlay').hidden = true;
     renderBattle();
     scheduleConfirm();
   };
+  $('#btn-battle-reconnect').onclick = () => connectLobby();
   $('#btn-result-title').onclick = () => {
     clearTimeout(app.aiTimer);
     app.game = null;
+    app.net?.destroy();
+    app.net = null;
+    app.mode = null;
     fillTitleDeckSelects();
     showScreen('screen-title');
   };
