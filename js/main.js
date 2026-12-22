@@ -86,6 +86,7 @@ const app = {
   deckSort: 'default',
   deckOrder: 'asc',
   deckOwnedOnly: false,
+  lobbyTab: 'prep',
   leaderQuery: '',
   leaderSort: 'default',
   leaderOrder: 'asc',
@@ -983,6 +984,7 @@ function returnToLobby() {
   $('#mulligan-overlay').hidden = true;
   $('#handoff-overlay').hidden = true;
   closeCardInspect();
+  app.lobbyTab = 'prep';
   fillTitleDeckSelects();
   renderLobby();
   showScreen('screen-lobby');
@@ -1420,11 +1422,29 @@ function tradeReady() {
   return (app.mode === 'host' || app.mode === 'guest') && app.lobbyPlayers.length >= 2 && !matchInProgress();
 }
 
+function renderLobbyTabs() {
+  const tradeTab = app.lobbyTab === 'trade';
+  $('#tab-lobby-prep').classList.toggle('active', !tradeTab);
+  $('#tab-lobby-trade').classList.toggle('active', tradeTab);
+  $('#tab-lobby-prep').setAttribute('aria-selected', tradeTab ? 'false' : 'true');
+  $('#tab-lobby-trade').setAttribute('aria-selected', tradeTab ? 'true' : 'false');
+  $('#lobby-prep').hidden = tradeTab;
+  $('#lobby-trade').hidden = !tradeTab;
+}
+
+function inspectTradeCard(cardId, ids) {
+  openCardInspect(cardId, { inspectIds: ids, showLeaderHp: getCard(cardId)?.type === 'character' });
+}
+
 function renderTrade() {
-  const box = $('#lobby-trade');
-  if (!box) return;
-  box.hidden = !tradeReady();
-  if (box.hidden) return;
+  renderLobbyTabs();
+  const body = $('#lobby-trade-body');
+  const wait = $('#trade-wait');
+  if (!body || !wait) return;
+  const ready = tradeReady();
+  wait.hidden = ready;
+  body.hidden = !ready;
+  if (!ready) return;
   const collection = loadCollection();
   const list = $('#trade-own-list');
   list.replaceChildren();
@@ -1433,8 +1453,11 @@ function renderTrade() {
   for (const id of ownedIds) {
     const row = document.createElement('div');
     row.className = 'trade-row';
-    const name = document.createElement('span');
+    const name = document.createElement('button');
+    name.type = 'button';
+    name.className = 'trade-name';
     name.textContent = `${getCard(id).name}（所持${ownedCount(collection, id)}）`;
+    name.onclick = () => inspectTradeCard(id, ownedIds);
     const minus = document.createElement('button');
     minus.type = 'button';
     minus.className = 'btn small';
@@ -1482,8 +1505,15 @@ function renderTrade() {
     }
     for (const id of ids) {
       const row = document.createElement('div');
-      row.className = 'trade-row';
-      row.textContent = `${getCard(id)?.name || id} ×${their.cards[id]}`;
+      row.className = 'trade-row foe';
+      const name = document.createElement('button');
+      name.type = 'button';
+      name.className = 'trade-name';
+      name.textContent = getCard(id)?.name || id;
+      name.onclick = () => inspectTradeCard(id, ids);
+      const count = document.createElement('strong');
+      count.textContent = `×${their.cards[id]}`;
+      row.append(name, count);
       foe.append(row);
     }
   }
@@ -1625,6 +1655,7 @@ async function openLobby(mode) {
   app.mode = mode;
   app.game = null;
   app.lobbyPlayers = [];
+  app.lobbyTab = 'prep';
   $('#lobby-title').textContent = mode === 'host' ? '部屋を作る' : '部屋に入る';
   $('#join-code-field').hidden = mode !== 'guest';
   $('#btn-lobby-connect').hidden = false;
@@ -2289,10 +2320,13 @@ function bind() {
     app.net?.destroy();
     app.net = null;
     resetTrade();
+    app.lobbyTab = 'prep';
     fillTitleDeckSelects();
     renderTitleMeta();
     showScreen('screen-title');
   };
+  $('#tab-lobby-prep').onclick = () => { app.lobbyTab = 'prep'; renderLobbyTabs(); };
+  $('#tab-lobby-trade').onclick = () => { app.lobbyTab = 'trade'; renderTrade(); };
   $('#btn-trade-offer').onclick = offerTrade;
   $('#btn-trade-accept').onclick = acceptTrade;
   $('#btn-trade-cancel').onclick = cancelTrade;
