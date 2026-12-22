@@ -43,9 +43,18 @@ function settle(state) {
 
 test('初期デッキは合法', () => {
   const collection = loadCollection();
+  assert.equal(STARTER_DECKS.length, 3);
+  assert.deepEqual(STARTER_DECKS.map((deck) => deck.name), [
+    '田中さんのデッキ',
+    '守り的なデッキ',
+    '攻撃的なデッキ',
+  ]);
+  assert.equal(STARTER_DECKS[0].leaderId, 'tanaka');
+  assert.equal(STARTER_DECKS[1].leaderId, 'sato');
+  assert.equal(STARTER_DECKS[2].leaderId, 'watanabe');
   for (const deck of STARTER_DECKS) {
     const result = validateDeck(deck, collection);
-    assert.equal(result.ok, true, result.errors.join(','));
+    assert.equal(result.ok, true, `${deck.name}: ${result.errors.join(',')}`);
     assert.ok(deck.cards.length >= 30 && deck.cards.length <= 40);
   }
   assert.equal(UNLOCK_ALL, true);
@@ -507,6 +516,37 @@ test('苦情箱は攻撃してきた相手に1ダメージ', () => {
   const hp = state.players[0].board[0].hp;
   state = settle(applyAction(state, 0, { type: 'attack', attackerUid: 'atk', targetUid: 'box' }).state);
   assert.equal(state.players[0].board[0].hp, hp - 1);
+});
+
+test('山札がなくなったら使用札を戻しリーダー体力を半分にする', () => {
+  let state = match();
+  const hp = state.players[0].leader.hp;
+  const keptHand = state.players[0].hand.map((held) => held.cardId);
+  state.players[0].deck = [];
+  state.players[0].grave = ['yamada', 'ikeda', 'hayashi'];
+  state.players[0].board = [];
+  state = settle(applyAction(state, 0, { type: 'end_turn' }).state);
+  state = settle(applyAction(state, 1, { type: 'end_turn' }).state);
+  assert.equal(state.players[0].leader.hp, Math.floor(hp / 2));
+  assert.equal(state.players[0].grave.length, 0);
+  assert.equal(state.players[0].deck.length, 2);
+  const returned = [...state.players[0].deck, ...state.players[0].hand.map((held) => held.cardId)];
+  for (const id of ['yamada', 'ikeda', 'hayashi']) assert.equal(returned.includes(id), true);
+  for (const id of keptHand) assert.equal(state.players[0].hand.some((held) => held.cardId === id), true);
+  assert.equal(state.log.some((entry) => entry.text.includes('山札がなくなった')), true);
+});
+
+test('上書きされたフィールドは使用札に入る', () => {
+  let state = match();
+  state.players[0].cost = 10;
+  state.players[0].hand = [
+    { uid: 'field-a', cardId: 'kyukei' },
+    { uid: 'field-b', cardId: 'taue' },
+  ];
+  state = settle(applyAction(state, 0, { type: 'play', uid: 'field-a' }).state);
+  state = settle(applyAction(state, 0, { type: 'play', uid: 'field-b' }).state);
+  assert.equal(state.field.cardId, 'taue');
+  assert.equal(state.players[0].grave.includes('kyukei'), true);
 });
 
 test('使用カードの記録にカードIDが残る', () => {

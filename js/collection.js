@@ -170,6 +170,102 @@ export function defaultDeckList() {
   }));
 }
 
+const PREVIOUS_STARTER_DECKS = [
+  {
+    id: 'tanaka-basic',
+    name: '田中さんの基本',
+    leaderId: 'tanaka',
+    cards: [
+      'suzuki', 'suzuki', 'suzuki',
+      'yamada', 'yamada',
+      'ikeda', 'ikeda',
+      'kobayashi', 'kobayashi',
+      'hayashi', 'hayashi',
+      'ito', 'ito',
+      'sato', 'sato',
+      'yamamoto', 'yamamoto',
+      'takahashi', 'takahashi',
+      'kato',
+      'watanabe',
+      'nakamura',
+      'aisatsu', 'aisatsu',
+      'sumimasen', 'sumimasen',
+      'onegai',
+      'honki',
+      'isoide',
+      'matte', 'matte',
+      'meishi', 'meishi',
+      'suit',
+      'kaigi',
+    ],
+  },
+  {
+    id: 'sato-guard',
+    name: '佐藤さんの守り',
+    leaderId: 'sato',
+    cards: [
+      'ikeda', 'ikeda', 'ikeda',
+      'ito', 'ito', 'ito',
+      'suzuki', 'suzuki',
+      'goto', 'goto',
+      'sasaki', 'sasaki',
+      'kato', 'kato',
+      'yamaguchi',
+      'saito',
+      'maeda',
+      'sumimasen', 'sumimasen',
+      'tasukaru',
+      'honto', 'honto',
+      'chigau',
+      'nemawashi',
+      'shainsho', 'shainsho',
+      'helmet',
+      'kasa',
+      'kyukei',
+      'kakunin', 'kakunin',
+    ],
+  },
+];
+
+function sameStarter(deck, starter) {
+  return deck?.id === starter.id
+    && deck.name === starter.name
+    && deck.leaderId === starter.leaderId
+    && Array.isArray(deck.cards)
+    && deck.cards.join(',') === starter.cards.join(',');
+}
+
+function migrateStarterDecks(decks) {
+  let changed = false;
+  const next = decks.map((deck) => {
+    const previous = PREVIOUS_STARTER_DECKS.find((starter) => sameStarter(deck, starter));
+    const current = previous && STARTER_DECKS.find((starter) => starter.id === previous.id);
+    if (!current) return deck;
+    changed = true;
+    return {
+      id: current.id,
+      name: current.name,
+      leaderId: current.leaderId,
+      cards: current.cards.slice(),
+    };
+  });
+  const hadPreviousPair = PREVIOUS_STARTER_DECKS.every((starter) => decks.some((deck) => deck.id === starter.id));
+  if (hadPreviousPair) {
+    for (const starter of STARTER_DECKS) {
+      if (next.some((deck) => deck.id === starter.id)) continue;
+      next.push({
+        id: starter.id,
+        name: starter.name,
+        leaderId: starter.leaderId,
+        cards: starter.cards.slice(),
+      });
+      changed = true;
+    }
+  }
+  if (changed) saveDecks(next);
+  return next;
+}
+
 export function loadDecks() {
   const raw = store().getItem(DECK_KEY);
   if (!raw) {
@@ -180,7 +276,7 @@ export function loadDecks() {
   try {
     const decks = JSON.parse(raw);
     if (!Array.isArray(decks) || !decks.length) return defaultDeckList();
-    return decks;
+    return migrateStarterDecks(decks);
   } catch (_) {
     return defaultDeckList();
   }

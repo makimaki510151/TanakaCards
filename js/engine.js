@@ -144,14 +144,31 @@ function leaderPassive(state, seat, op) {
     .reduce((sum, ef) => sum + (ef.value || 0), 0);
 }
 
+function recycleDeck(state, seat) {
+  const p = state.players[seat];
+  const before = p.leader.hp;
+  const returned = p.grave.length > 0;
+  if (returned) {
+    p.deck = shuffle(p.grave, Math.random);
+    p.grave = [];
+  }
+  p.leader.hp = Math.floor(before / 2);
+  log(state, returned
+    ? `${p.name}は山札がなくなったので、使用したカードを山札に戻し、リーダーの体力を${before}から${p.leader.hp}にした`
+    : `${p.name}は山札がなくなったので、リーダーの体力を${before}から${p.leader.hp}にした`);
+}
+
 function drawCards(state, seat, n) {
   const p = state.players[seat];
   for (let i = 0; i < n; i++) {
+    if (state.phase === 'over' || p.leader.hp <= 0) return;
     if (!p.deck.length) {
-      p.fatigue += 1;
-      p.leader.hp -= p.fatigue;
-      log(state, `${p.name}は山札切れで${p.fatigue}ダメージ`);
-      continue;
+      recycleDeck(state, seat);
+      if (p.leader.hp <= 0) {
+        checkWinner(state);
+        return;
+      }
+      if (!p.deck.length) return;
     }
     const cardId = p.deck.shift();
     if (p.hand.length >= MAX_HAND) {
@@ -764,6 +781,7 @@ function playFromHand(state, seat, uid, targetUid) {
 
   if (card.type === 'field') {
     if (state.field) {
+      state.players[state.field.owner].grave.push(state.field.cardId);
       log(state, `${getCard(state.field.cardId).name}が上書きされた`, [state.field.cardId]);
     }
     state.field = { cardId: card.id, owner: seat };

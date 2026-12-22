@@ -463,9 +463,19 @@ function renderCounter(state) {
   if (!need) return;
   const top = state.pending.stack?.at(-1);
   const topCard = top ? getCard(top.cardId) : null;
-  $('#counter-text').textContent = topCard
+  const notice = topCard
     ? `${state.pending.notice || '相手の行動'}。カウンターできる発言があれば使えます。`
     : (state.pending.notice || '相手の行動を確認してください。');
+  const cards = [...new Set([
+    ...(state.pending.cards || []),
+    ...(state.pending.stack || []).map((item) => item.cardId),
+  ])]
+    .map((id) => getCard(id))
+    .filter(Boolean)
+    .map((card) => ({ id: card.id, name: card.name }));
+  const text = $('#counter-text');
+  text.replaceChildren();
+  appendLogText(text, { text: notice, cards });
   const box = $('#counter-cards');
   box.replaceChildren();
   if (!canUseCounterNow(state, mine) && !(state.pending.stack || []).length) return;
