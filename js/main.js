@@ -2267,7 +2267,7 @@ function beginPackOpen(uid, returnScreen) {
   pack.classList.remove('cut', 'tearing');
   pack.dataset.tear = '0';
   pack.style.setProperty('--tear', '0');
-  $('#open-hint').textContent = '上部の切れ目から右へなぞって、パックを裂いてください。';
+  $('#open-hint').textContent = '上部の切れ目から右へなぞって裂いてください。';
   $('#open-cards').replaceChildren();
   $('#open-actions').hidden = true;
   showScreen('screen-open');
