@@ -899,7 +899,38 @@ function showResult(state) {
   const copy = outcomeCopy(state);
   $('#result-title').textContent = copy.title;
   $('#result-text').textContent = copy.text;
+  const online = app.mode === 'host' || app.mode === 'guest';
+  $('#btn-result-lobby').hidden = !online;
+  $('#btn-result-title').className = online ? 'btn' : 'btn primary';
   showScreen('screen-result');
+}
+
+function matchInProgress() {
+  return !!app.game && app.game.phase !== 'over';
+}
+
+function returnToLobby() {
+  if (app.mode !== 'host' && app.mode !== 'guest') return;
+  clearTimeout(app.aiTimer);
+  app.game = null;
+  app.outcomeShown = false;
+  app.mulliganUids = [];
+  $('#outcome-overlay').hidden = true;
+  $('#mulligan-overlay').hidden = true;
+  $('#handoff-overlay').hidden = true;
+  closeCardInspect();
+  fillTitleDeckSelects();
+  renderLobby();
+  showScreen('screen-lobby');
+  if (app.mode === 'host') {
+    broadcastLobby();
+    setLobbyStatus(app.lobbyPlayers.length >= 2
+      ? '部屋に戻りました。デッキを変えて、もう一度対戦できます'
+      : '相手が切断しました。同じ部屋で再接続できます');
+    return;
+  }
+  app.net?.sendToHost({ type: 'return_lobby' });
+  setLobbyStatus('部屋に戻りました。デッキを変えて、ホストの開始を待ちます');
 }
 
 function renderCollection() {
@@ -1423,7 +1454,7 @@ function handleNetEvent({ from, data }) {
         app.net.sendTo(from, { type: 'reject', reason: check.errors[0] });
         return;
       }
-      if (app.game) {
+      if (matchInProgress()) {
         const seat = app.game.players.findIndex((p, i) => i === 1 && (p.name === data.name || data.rejoinSeat === 1));
         if (seat === 1) {
           app.lobbyPlayers[1] = { ...(app.lobbyPlayers[1] || {}), peerId: data.peerId || from, name: data.name, deck: data.deck };
@@ -1434,6 +1465,7 @@ function handleNetEvent({ from, data }) {
         app.net.sendTo(from, { type: 'game_already' });
         return;
       }
+      if (app.game?.phase === 'over') app.game = null;
       if (app.lobbyPlayers.length >= 2 && !app.lobbyPlayers.some((p) => p.peerId === (data.peerId || from))) {
         app.net.sendTo(from, { type: 'lobby_full' });
         return;
@@ -1448,7 +1480,7 @@ function handleNetEvent({ from, data }) {
       return;
     }
     if (data.type === 'deck_update') {
-      if (app.game) return;
+      if (matchInProgress()) return;
       const check = validateDeck(data.deck);
       if (!check.ok) {
         app.net.sendTo(from, { type: 'reject', reason: check.errors[0] });
@@ -1463,6 +1495,10 @@ function handleNetEvent({ from, data }) {
     if (data.type === 'action') {
       const seat = 1;
       applyLocalAction(seat, data.action);
+      return;
+    }
+    if (data.type === 'return_lobby') {
+      if (app.game?.phase === 'over') app.game = null;
       return;
     }
     if (data.type === 'peer_left') {
@@ -1501,9 +1537,13 @@ function handleNetEvent({ from, data }) {
     app.selectedAttacker = null;
     app.pendingPlay = null;
     app.mulliganUids = [];
+    app.outcomeShown = false;
+    app.lastAction = null;
+    $('#btn-concede').hidden = false;
     $('#btn-battle-reconnect').hidden = true;
     $('#handoff-overlay').hidden = true;
     $('#mulligan-overlay').hidden = true;
+    $('#outcome-overlay').hidden = true;
     closeCardInspect();
     saveRejoin(app.net.roomCode, app.localName, app.localSeat);
     showScreen('screen-battle');
@@ -1653,6 +1693,10 @@ function bind() {
   };
   $('#btn-lobby-start').onclick = () => {
     if (app.lobbyPlayers.length < 2) return;
+    if (matchInProgress()) {
+      toast('対戦中です');
+      return;
+    }
     const hostDeck = currentDecks().find((deck) => deck.id === $('#lobby-deck').value);
     const hostCheck = validateDeck(hostDeck);
     if (!hostDeck || !hostCheck.ok) {
@@ -1740,6 +1784,7 @@ function bind() {
     $('#outcome-overlay').hidden = true;
     showResult(app.game);
   };
+  $('#btn-result-lobby').onclick = () => returnToLobby();
   $('#btn-result-title').onclick = () => {
     clearTimeout(app.aiTimer);
     app.game = null;
