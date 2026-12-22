@@ -1776,6 +1776,33 @@ export function catalogCards() {
   return CARDS.filter((card) => !card.token);
 }
 
+export function tokenCards() {
+  return CARDS.filter((card) => card.token);
+}
+
+export function cardTextParts(text) {
+  const source = String(text ?? '');
+  const tokens = tokenCards().slice().sort((a, b) => b.name.length - a.name.length || a.name.localeCompare(b.name, 'ja'));
+  const parts = [];
+  let index = 0;
+  while (index < source.length) {
+    const token = tokens.find((card) => source.startsWith(card.name, index));
+    if (token) {
+      parts.push({ text: token.name, tokenId: token.id });
+      index += token.name.length;
+      continue;
+    }
+    let next = source.length;
+    for (const card of tokens) {
+      const at = source.indexOf(card.name, index + 1);
+      if (at !== -1 && at < next) next = at;
+    }
+    parts.push({ text: source.slice(index, next) });
+    index = next;
+  }
+  return parts;
+}
+
 export function allCardIds() {
   return catalogCards().map((c) => c.id);
 }

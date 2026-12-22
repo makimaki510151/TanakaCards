@@ -11,6 +11,7 @@ import {
   nameHasMark,
   sortCards,
   cardDescription,
+  cardTextParts,
 } from '../js/cards.js';
 
 const DURATION_MARKERS = ['永続', 'このターンの間', 'ターンの間', '装備している間', '場にいる間', 'フィールドがある間', 'このフィールドがある間'];
@@ -203,4 +204,14 @@ test('数値上昇の効果文に持続を書く', () => {
     const text = effectSummary(card);
     assert.ok(DURATION_MARKERS.some((mark) => text.includes(mark)), `${card.name}: ${text}`);
   }
+});
+
+test('カード文中の助っ人名は、長い名前を優先して分ける', () => {
+  const guard = cardTextParts('登場したとき、守りの助っ人さんを1体召喚する。');
+  assert.deepEqual(guard.filter((part) => part.tokenId).map((part) => part.tokenId), ['helper-guard']);
+  const both = cardTextParts('助っ人さんと急ぎの助っ人さん');
+  assert.deepEqual(both.filter((part) => part.tokenId).map((part) => part.tokenId), ['helper', 'helper-rush']);
+  const generic = cardTextParts('味方の助っ人が2体以上いればカードを1枚引く。');
+  assert.equal(generic.some((part) => part.tokenId), false);
+  assert.equal(both.map((part) => part.text).join(''), '助っ人さんと急ぎの助っ人さん');
 });
