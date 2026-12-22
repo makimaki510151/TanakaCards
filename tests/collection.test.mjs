@@ -6,6 +6,8 @@ import {
   GACHA_ENABLED,
   UNLOCK_ALL,
   applyTrade,
+  tradeableCount,
+  validateTradeOffer,
   MAX_OWNED,
   validateDeck,
   saveDecks,
@@ -152,6 +154,41 @@ test('カードと田中石を好きな枚数トレードできる', () => {
   assert.equal(ownedCount(result.collection, 'yamada'), 3);
   assert.equal(ownedCount(result.collection, 'sato'), 2);
   assert.equal(result.collection.stones, 6);
+});
+
+test('デッキに必要なカードは、余りがなければトレードできない', () => {
+  const collection = loadCollection();
+  collection.owned.tanaka = 1;
+  collection.owned.yamada = 3;
+  collection.owned.sato = 2;
+  collection.owned.watanabe = 1;
+  saveCollection(collection);
+  const decks = loadDecks();
+  assert.equal(tradeableCount(collection, 'tanaka', decks), 0);
+  assert.equal(tradeableCount(collection, 'yamada', decks), 0);
+  assert.equal(tradeableCount(collection, 'sato', decks), 1);
+  assert.equal(tradeableCount(collection, 'watanabe', decks), 1);
+  assert.equal(validateTradeOffer(collection, { cards: { tanaka: 1 }, stones: 0 }, decks).ok, false);
+  assert.equal(validateTradeOffer(collection, { cards: { yamada: 1 }, stones: 0 }, decks).ok, false);
+  assert.equal(validateTradeOffer(collection, { cards: { sato: 1 }, stones: 0 }, decks).ok, true);
+  assert.equal(validateTradeOffer(collection, { cards: { sato: 2 }, stones: 0 }, decks).ok, false);
+  assert.equal(validateTradeOffer(collection, { cards: { watanabe: 1 }, stones: 0 }, decks).ok, true);
+});
+
+test('同じカードを4枚以上持っていれば、デッキに入れていても1枚はトレードできる', () => {
+  const collection = loadCollection();
+  collection.owned.yamada = 4;
+  collection.owned.tanaka = 4;
+  saveCollection(collection);
+  const decks = loadDecks();
+  assert.equal(tradeableCount(collection, 'yamada', decks), 1);
+  assert.equal(tradeableCount(collection, 'tanaka', decks), 3);
+  assert.equal(validateTradeOffer(collection, { cards: { yamada: 1 }, stones: 0 }, decks).ok, true);
+  assert.equal(validateTradeOffer(collection, { cards: { yamada: 2 }, stones: 0 }, decks).ok, false);
+  const result = applyTrade(loadCollection(), { cards: { yamada: 1 }, stones: 0 }, { cards: {}, stones: 0 });
+  assert.equal(result.ok, true);
+  assert.equal(ownedCount(result.collection, 'yamada'), 3);
+  assert.equal(validateDeck(decks[0], result.collection).ok, true);
 });
 
 test('デイリーパックは全カードから出る', () => {

@@ -482,7 +482,23 @@ export function tradeOfferEmpty(offer) {
   return next.stones <= 0 && Object.keys(next.cards).length === 0;
 }
 
-export function validateTradeOffer(collection, offer) {
+export function deckCopiesNeeded(decks, cardId) {
+  let needed = 0;
+  for (const deck of decks || []) {
+    let count = deck?.leaderId === cardId ? 1 : 0;
+    for (const id of deck?.cards || []) {
+      if (id === cardId) count += 1;
+    }
+    if (count > needed) needed = count;
+  }
+  return needed;
+}
+
+export function tradeableCount(collection, cardId, decks = loadDecks()) {
+  return Math.max(0, ownedCount(collection, cardId) - deckCopiesNeeded(decks, cardId));
+}
+
+export function validateTradeOffer(collection, offer, decks = loadDecks()) {
   const next = normalizeTradeOffer(offer);
   if ((collection?.stones || 0) < next.stones) {
     return { ok: false, error: '田中石が足りません。' };
@@ -490,6 +506,9 @@ export function validateTradeOffer(collection, offer) {
   for (const [id, count] of Object.entries(next.cards)) {
     if (ownedCount(collection, id) < count) {
       return { ok: false, error: `${getCard(id).name}の所持枚数が足りません。` };
+    }
+    if (count > tradeableCount(collection, id, decks)) {
+      return { ok: false, error: `${getCard(id).name}はデッキに必要なので出せません。` };
     }
   }
   return { ok: true, offer: next };
