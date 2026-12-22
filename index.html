@@ -71,7 +71,7 @@
         <li>汎用効果：速攻、ブロック、複撃n、先制、貫通、吸収、潜伏、堅牢、再生n、威圧。</li>
         <li>攻撃力や体力が上がる効果には、このターンの間、2ターンの間、永続、装備している間、場にいる間、のいずれかを書いています。</li>
         <li>記録のカード名をクリックすると効果を確認できます。カードを右クリックすると拡大表示します。装備中なら、装備カードの効果も見られます。</li>
-        <li>カード一覧では、カードをクリックしても拡大できます。拡大中は左右のボタンか矢印キーで前後のカードへ進めます。</li>
+        <li>カード一覧では、カードをクリックしても拡大できます。拡大中は外側の矢印か矢印キーで前後のカードへ進めます。</li>
         <li>デッキ構築では、入れたカードをカードのまま表示します。枚数、コストの分布、効果の種類も一緒に見られます。</li>
         <li>発言：効果だけが書かれています。自分のターン用と、相手の発言へのカウンターがあります。</li>
         <li>装備：対象を強化します。</li>
@@ -241,19 +241,16 @@
   </section>
 
   <div class="overlay" id="inspect-overlay" hidden>
+    <button class="inspect-arrow" id="btn-inspect-prev" type="button" aria-label="前のカード">‹</button>
     <div class="inspect-panel">
       <div id="inspect-card"></div>
       <div class="inspect-copy">
         <h2 id="inspect-title">カード</h2>
         <div id="inspect-effects"></div>
-        <div class="inspect-nav" id="inspect-nav" hidden>
-          <button class="btn" id="btn-inspect-prev">前のカード</button>
-          <span id="inspect-pos"></span>
-          <button class="btn" id="btn-inspect-next">次のカード</button>
-        </div>
         <button class="btn" id="btn-inspect-close">閉じる</button>
       </div>
     </div>
+    <button class="inspect-arrow" id="btn-inspect-next" type="button" aria-label="次のカード">›</button>
   </div>
   <div class="toast" id="toast" hidden></div>
   <script type="module" src="./js/main.js"></script>
