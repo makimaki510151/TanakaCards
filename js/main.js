@@ -80,10 +80,12 @@ const app = {
   collectionQuery: '',
   collectionSort: 'default',
   collectionOrder: 'asc',
+  collectionOwnedOnly: false,
   deckFilter: 'all',
   deckQuery: '',
   deckSort: 'default',
   deckOrder: 'asc',
+  deckOwnedOnly: false,
   leaderQuery: '',
   leaderSort: 'default',
   leaderOrder: 'asc',
@@ -276,6 +278,13 @@ function inspectableIds(filter = 'all') {
 function visibleCards(filter, query, sort, order) {
   const list = CARDS.filter((card) => (filter === 'all' || card.type === filter) && cardMatchesQuery(card, query));
   return sortCards(list, sort, order);
+}
+
+function ownedVisibleCards(filter, query, sort, order, ownedOnly) {
+  const cards = visibleCards(filter, query, sort, order);
+  if (!ownedOnly) return cards;
+  const collection = loadCollection();
+  return cards.filter((card) => ownedCount(collection, card.id) > 0);
 }
 
 function openCardInspect(cardId, extra = {}) {
@@ -1000,7 +1009,8 @@ function renderCollection() {
     b.onclick = () => { app.collectionFilter = id; renderCollection(); };
     filters.append(b);
   }
-  const cards = visibleCards(app.collectionFilter, app.collectionQuery, app.collectionSort, app.collectionOrder);
+  $('#collection-owned-only').checked = app.collectionOwnedOnly;
+  const cards = ownedVisibleCards(app.collectionFilter, app.collectionQuery, app.collectionSort, app.collectionOrder, app.collectionOwnedOnly);
   const ids = cards.map((card) => card.id);
   $('#collection-empty').hidden = cards.length > 0;
   const grid = $('#collection-grid');
@@ -1084,18 +1094,28 @@ function renderDeckEditor() {
     filters.append(b);
   }
 
+  $('#deck-owned-only').checked = app.deckOwnedOnly;
   const catalog = $('#deck-catalog');
   catalog.replaceChildren();
-  const catalogCards = visibleCards(app.deckFilter, app.deckQuery, app.deckSort, app.deckOrder);
+  const collection = loadCollection();
+  const catalogCards = ownedVisibleCards(app.deckFilter, app.deckQuery, app.deckSort, app.deckOrder, app.deckOwnedOnly);
   const catalogIds = catalogCards.map((card) => card.id);
+  const inDeck = {};
+  for (const id of app.editingDeck.cards) inDeck[id] = (inDeck[id] || 0) + 1;
   $('#deck-empty').hidden = catalogCards.length > 0;
   for (const card of catalogCards) {
     const el = cardEl(card, { showLeaderHp: card.type === 'character', inspectIds: catalogIds });
-    const owned = ownedCount(loadCollection(), card.id);
+    const owned = ownedCount(collection, card.id);
+    const deckCount = inDeck[card.id] || 0;
     if (!owned) el.classList.add('unowned');
-    el.title = `所持 ${owned}`;
+    el.title = `所持 ${owned}　デッキ ${deckCount}`;
     el.onclick = () => addToDeck(card.id);
-    catalog.append(el);
+    const count = document.createElement('div');
+    count.className = 'card-count';
+    count.textContent = `所持 ${owned}　デッキ ${deckCount}`;
+    const wrap = document.createElement('div');
+    wrap.append(el, count);
+    catalog.append(wrap);
   }
 
   renderDeckContents();
@@ -2161,6 +2181,10 @@ function bind() {
   });
   $('#btn-patch-notes').onclick = openPatchNotes;
   $('#btn-patch-notes-back').onclick = () => showScreen('screen-title');
+  $('#collection-owned-only').onchange = () => {
+    app.collectionOwnedOnly = $('#collection-owned-only').checked;
+    renderCollection();
+  };
   $('#collection-search').addEventListener('input', () => {
     app.collectionQuery = $('#collection-search').value;
     renderCollection();
@@ -2172,6 +2196,10 @@ function bind() {
   $('#collection-order').onchange = () => {
     app.collectionOrder = $('#collection-order').value;
     renderCollection();
+  };
+  $('#deck-owned-only').onchange = () => {
+    app.deckOwnedOnly = $('#deck-owned-only').checked;
+    if (app.editingDeck) renderDeckEditor();
   };
   $('#deck-search').addEventListener('input', () => {
     app.deckQuery = $('#deck-search').value;
