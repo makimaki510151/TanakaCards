@@ -13,6 +13,7 @@ export const MAX_OWNED = 99;
 export const MAX_COPIES = MAX_DECK_COPIES;
 export const PACK_SIZE = 4;
 export const PACK_COST = 10;
+export const MAX_PACK_OPEN = 10;
 export const DAILY_PACK_ID = 'daily';
 export const SERIES0_PACK_ID = 'series-0';
 export const SERIES1_PACK_ID = 'series-1';
@@ -274,18 +275,48 @@ export function markNewPackCards(collection, results) {
 }
 
 export function openOwnedPack(uid, rng = Math.random) {
-  const collection = loadCollection();
-  const index = collection.packs.findIndex((pack) => pack.uid === uid);
-  if (index < 0) return { ok: false, error: 'そのパックは持っていません。' };
-  const entry = collection.packs[index];
-  const pulled = drawPackCards(entry.packId, rng);
-  const packs = collection.packs.filter((pack) => pack.uid !== uid);
-  const granted = addCards({ ...collection, packs }, pulled);
+  const opened = openOwnedPacks([uid], rng);
+  if (!opened.ok) return opened;
   return {
     ok: true,
-    collection: granted.collection,
-    pack: entry,
-    pulled: markNewPackCards(collection, granted.results),
+    collection: opened.collection,
+    pack: opened.packs[0],
+    pulled: opened.pulled,
+  };
+}
+
+export function openOwnedPacks(uids, rng = Math.random) {
+  const list = Array.isArray(uids) ? uids : [];
+  if (!list.length) return { ok: false, error: '開けるパックがありません。' };
+  if (list.length > MAX_PACK_OPEN) return { ok: false, error: '一度に開けられるのは10パックまでです。' };
+  if (new Set(list).size !== list.length) return { ok: false, error: '同じパックは一度に開けません。' };
+
+  let collection = loadCollection();
+  const entries = [];
+  for (const uid of list) {
+    const entry = collection.packs.find((pack) => pack.uid === uid);
+    if (!entry) return { ok: false, error: 'そのパックは持っていません。' };
+    entries.push(entry);
+  }
+  const packId = entries[0].packId;
+  if (entries.some((entry) => entry.packId !== packId)) {
+    return { ok: false, error: '同じ種類のパックだけまとめて開けます。' };
+  }
+
+  const pulled = [];
+  for (const entry of entries) {
+    const before = collection;
+    const drawn = drawPackCards(entry.packId, rng);
+    const packs = collection.packs.filter((pack) => pack.uid !== entry.uid);
+    const granted = addCards({ ...collection, packs }, drawn);
+    collection = granted.collection;
+    pulled.push(...markNewPackCards(before, granted.results));
+  }
+  return {
+    ok: true,
+    collection,
+    packs: entries,
+    pulled,
   };
 }
 

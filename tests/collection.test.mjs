@@ -23,6 +23,8 @@ import {
   grantDueDailyPacks,
   buyPack,
   openOwnedPack,
+  openOwnedPacks,
+  MAX_PACK_OPEN,
   markNewPackCards,
   addCards,
   rewardOfflineWin,
@@ -126,6 +128,70 @@ test('パックは4枚で、購入すると田中石が減る', () => {
   const opened = openOwnedPack(bought.pack.uid, () => 0);
   assert.equal(opened.ok, true);
   assert.equal(opened.pulled.length, PACK_SIZE);
+});
+
+test('同じ種類のパックは1パックから10パックまでまとめて開ける', () => {
+  const collection = loadCollection();
+  collection.stones = 400;
+  collection.packs = collection.packs.filter((pack) => pack.packId !== SERIES0_PACK_ID);
+  saveCollection(collection);
+  const bought = [];
+  for (let i = 0; i < 12; i++) {
+    const result = buyPack(SERIES0_PACK_ID);
+    assert.equal(result.ok, true);
+    bought.push(result.pack.uid);
+  }
+  assert.equal(MAX_PACK_OPEN, 10);
+
+  const one = openOwnedPacks([bought[0]], () => 0);
+  assert.equal(one.ok, true);
+  assert.equal(one.packs.length, 1);
+  assert.equal(one.pulled.length, PACK_SIZE);
+  assert.equal(loadCollection().packs.filter((pack) => pack.packId === SERIES0_PACK_ID).length, 11);
+
+  const ten = openOwnedPacks(bought.slice(1, 11), () => 0);
+  assert.equal(ten.ok, true);
+  assert.equal(ten.packs.length, 10);
+  assert.equal(ten.pulled.length, PACK_SIZE * 10);
+  assert.equal(loadCollection().packs.filter((pack) => pack.packId === SERIES0_PACK_ID).length, 1);
+
+  const extra = [];
+  for (let i = 0; i < 10; i++) extra.push(buyPack(SERIES0_PACK_ID).pack.uid);
+  const tooMany = openOwnedPacks([bought[11], ...extra], () => 0);
+  assert.equal(tooMany.ok, false);
+  assert.match(tooMany.error, /10パック/);
+  assert.equal(loadCollection().packs.filter((pack) => pack.packId === SERIES0_PACK_ID).length, 11);
+
+  const daily = loadCollection();
+  daily.packs.push({ uid: 'daily-mix', packId: DAILY_PACK_ID, source: 'daily' });
+  saveCollection(daily);
+  const mixed = openOwnedPacks([bought[11], 'daily-mix'], () => 0);
+  assert.equal(mixed.ok, false);
+  assert.equal(loadCollection().packs.some((pack) => pack.uid === bought[11]), true);
+  assert.equal(loadCollection().packs.some((pack) => pack.uid === 'daily-mix'), true);
+});
+
+test('まとめて開けたとき、初めて手に入れたカードだけNEWになる', () => {
+  const collection = loadCollection();
+  collection.stones = 20;
+  collection.packs = [];
+  collection.owned.watanabe = 0;
+  saveCollection(collection);
+  const first = buyPack(SERIES0_PACK_ID);
+  const second = buyPack(SERIES0_PACK_ID);
+  const before = loadCollection();
+  const opened = openOwnedPacks([first.pack.uid, second.pack.uid], () => 0);
+  assert.equal(opened.ok, true);
+  assert.equal(opened.pulled.length, PACK_SIZE * 2);
+  const firstHalf = opened.pulled.slice(0, PACK_SIZE);
+  const secondHalf = opened.pulled.slice(PACK_SIZE);
+  for (const item of firstHalf) {
+    assert.equal(item.isNew, ownedCount(before, item.id) === 0 && !item.converted);
+  }
+  for (const item of secondHalf) {
+    const gainedEarlier = firstHalf.some((card) => card.id === item.id && !card.converted);
+    assert.equal(item.isNew, ownedCount(before, item.id) === 0 && !gainedEarlier && !item.converted);
+  }
 });
 
 test('パックで初めて手に入れたカードだけNEWになる', () => {

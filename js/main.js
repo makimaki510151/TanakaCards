@@ -37,8 +37,9 @@ import {
   loadDecks,
   loadFoeDeckId,
   loadPlayerName,
-  openOwnedPack,
+  openOwnedPacks,
   ownedCount,
+  MAX_PACK_OPEN,
   tradeableCount,
   OFFLINE_WIN_STONES,
   rewardMultiplayer,
@@ -2110,9 +2111,33 @@ function renderTitleMeta() {
   if (app.pendingDailyOpen && daily.length) {
     banner.hidden = false;
     $('#daily-banner-text').textContent = `デイリーパックが${daily.length}個あります。`;
+    const countWrap = $('#daily-open-count-wrap');
+    countWrap.hidden = daily.length < 2;
+    if (daily.length >= 2) fillOpenCountSelect($('#daily-open-count'), daily.length);
   } else {
     banner.hidden = true;
   }
+}
+
+function openLimit(count) {
+  return Math.max(0, Math.min(MAX_PACK_OPEN, count));
+}
+
+function fillOpenCountSelect(select, count) {
+  const max = openLimit(count);
+  const previous = Number(select.value) || 1;
+  select.replaceChildren();
+  for (let n = 1; n <= max; n++) {
+    const option = document.createElement('option');
+    option.value = String(n);
+    option.textContent = `${n}パック`;
+    select.append(option);
+  }
+  select.value = String(Math.min(Math.max(1, previous), Math.max(1, max)));
+}
+
+function takePackUids(packs, count) {
+  return packs.slice(0, openLimit(count)).map((pack) => pack.uid);
 }
 
 function showStarterScreen() {
@@ -2166,7 +2191,8 @@ function renderShop() {
     const item = document.createElement('article');
     item.className = 'pack-item';
     item.dataset.packId = pack.id;
-    item.innerHTML = `<strong>${pack.name}</strong><span class="hint">カード${pack.size}枚　田中石${pack.cost}個</span>`;
+    const owned = collection.packs.filter((entry) => entry.packId === pack.id).length;
+    item.innerHTML = `<strong>${pack.name}</strong><span class="hint">カード${pack.size}枚　田中石${pack.cost}個　所持${owned}</span>`;
     const button = document.createElement('button');
     button.className = 'btn primary';
     button.type = 'button';
@@ -2183,7 +2209,7 @@ function renderShop() {
       openNow.className = 'btn';
       openNow.type = 'button';
       openNow.textContent = '今すぐ開封';
-      openNow.onclick = () => beginPackOpen(bought.pack.uid, 'screen-shop');
+      openNow.onclick = () => beginPackOpen([bought.pack.uid], 'screen-shop');
       $(`#shop-list .pack-item[data-pack-id="${pack.id}"]`)?.append(openNow);
     };
     item.append(button);
@@ -2196,15 +2222,33 @@ function renderPacks() {
   const list = $('#packs-list');
   list.replaceChildren();
   $('#packs-empty').hidden = collection.packs.length > 0;
-  for (const pack of collection.packs) {
+  $('#packs-open-hint').hidden = collection.packs.length === 0;
+  for (const def of PACKS) {
+    const packs = collection.packs.filter((pack) => pack.packId === def.id);
+    if (!packs.length) continue;
     const item = document.createElement('article');
     item.className = 'pack-item';
-    item.innerHTML = `<strong>${packName(pack.packId)}</strong><span class="hint">${pack.source === 'daily' ? 'デイリー' : 'ショップ'}</span>`;
+    item.dataset.packId = def.id;
+    item.innerHTML = `<strong>${packName(def.id)}</strong><span class="hint">所持 ${packs.length}</span>`;
+    let select = null;
+    if (packs.length >= 2) {
+      const label = document.createElement('label');
+      label.className = 'form-field pack-open-count';
+      label.textContent = '開封する数';
+      select = document.createElement('select');
+      select.setAttribute('aria-label', `${packName(def.id)}の開封する数`);
+      fillOpenCountSelect(select, packs.length);
+      label.append(select);
+      item.append(label);
+    }
     const button = document.createElement('button');
     button.className = 'btn primary';
     button.type = 'button';
     button.textContent = '開封する';
-    button.onclick = () => beginPackOpen(pack.uid, 'screen-packs');
+    button.onclick = () => {
+      const count = select ? Number(select.value) || 1 : 1;
+      beginPackOpen(takePackUids(packs, count), 'screen-packs');
+    };
     item.append(button);
     list.append(item);
   }
@@ -2266,31 +2310,38 @@ function grantMatchReward(state, kind) {
 }
 
 function openNextDailyPack() {
-  const daily = loadCollection().packs.find((pack) => pack.source === 'daily');
-  if (!daily) {
+  const daily = loadCollection().packs.filter((pack) => pack.source === 'daily');
+  if (!daily.length) {
     app.pendingDailyOpen = false;
     renderTitleMeta();
     return;
   }
-  beginPackOpen(daily.uid, 'screen-title');
+  const count = daily.length < 2 ? 1 : Number($('#daily-open-count').value) || 1;
+  beginPackOpen(takePackUids(daily, count), 'screen-title');
 }
 
 let resetPackTear = () => {};
 
-function beginPackOpen(uid, returnScreen) {
+function beginPackOpen(uids, returnScreen) {
+  const list = Array.isArray(uids) ? uids.filter(Boolean) : [];
+  if (!list.length) return;
   clearTimeout(toast._t);
   $('#toast').hidden = true;
-  app.openingPack = uid;
+  app.openingPack = list;
   app.openReturn = returnScreen;
   app.openResolved = null;
-  $('#open-pack-name').textContent = packName(loadCollection().packs.find((pack) => pack.uid === uid)?.packId);
+  const packId = loadCollection().packs.find((pack) => pack.uid === list[0])?.packId;
+  const name = packName(packId);
+  $('#open-pack-name').textContent = list.length > 1 ? `${name}　${list.length}パック` : name;
   resetPackTear();
   const pack = $('#pack-wrap');
   pack.classList.remove('cut', 'tearing', 'rushing');
   pack.dataset.tear = '0';
   pack.style.setProperty('--tear', '0');
+  $('#open-stage').classList.toggle('many', list.length > 1);
   $('#open-hint').textContent = '長押しして右へ動かすと、点線が伸びて開きます。';
   $('#open-cards').replaceChildren();
+  $('#open-cards').classList.toggle('many', list.length > 1);
   $('#open-actions').hidden = true;
   showScreen('screen-open');
 }
@@ -2413,7 +2464,7 @@ function bindPackTear() {
 }
 
 function tearPackOpen() {
-  if ($('#pack-wrap').classList.contains('cut') || !app.openingPack) return;
+  if ($('#pack-wrap').classList.contains('cut') || !app.openingPack?.length) return;
   const wrap = $('#pack-wrap');
   wrap.dataset.tear = '1';
   wrap.style.setProperty('--tear', '1');
@@ -2421,7 +2472,7 @@ function tearPackOpen() {
   wrap.classList.add('cut');
   $('#open-hint').textContent = 'カードが出てきます。';
   playSfx('confirm');
-  const opened = openOwnedPack(app.openingPack);
+  const opened = openOwnedPacks(app.openingPack);
   if (!opened.ok) {
     toast(opened.error);
     finishPackOpen();
@@ -2434,6 +2485,10 @@ function tearPackOpen() {
 function revealOpenedCards(pulled) {
   const root = $('#open-cards');
   root.replaceChildren();
+  const many = pulled.length > 4;
+  root.classList.toggle('many', many);
+  const start = many ? 160 : 280;
+  const step = many ? 80 : 420;
   const hasNew = pulled.some((item) => item.isNew);
   pulled.forEach((item, index) => {
     const card = getCard(item.id);
@@ -2453,14 +2508,14 @@ function revealOpenedCards(pulled) {
       wrap.append(note);
     }
     root.append(wrap);
-    setTimeout(() => wrap.classList.add('show'), 280 + index * 420);
+    setTimeout(() => wrap.classList.add('show'), start + index * step);
   });
   setTimeout(() => {
     $('#open-hint').textContent = hasNew
       ? '獲得したカードです。NEWは、今回初めて手に入れたカードです。'
       : '獲得したカードです。';
     $('#open-actions').hidden = false;
-  }, 280 + pulled.length * 420 + 200);
+  }, start + pulled.length * step + 200);
 }
 
 function finishPackOpen() {

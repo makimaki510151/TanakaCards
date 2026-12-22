@@ -49,6 +49,10 @@
       <p class="title-stones" id="title-stones">田中石 0</p>
       <div class="daily-banner" id="daily-banner" hidden>
         <p id="daily-banner-text"></p>
+        <label class="form-field pack-open-count" id="daily-open-count-wrap" hidden>
+          開封する数
+          <select id="daily-open-count"></select>
+        </label>
         <div class="row-actions">
           <button class="btn primary" id="btn-daily-open" type="button">今すぐ開封</button>
           <button class="btn" id="btn-daily-later" type="button">あとで開封</button>
@@ -135,6 +139,7 @@
         <button class="btn primary" id="btn-packs-back" type="button">戻る</button>
       </div>
       <p class="hint" id="packs-empty">持っているパックはありません。</p>
+      <p class="hint" id="packs-open-hint">同じ種類のパックは、1パックから10パックまでまとめて開けます。</p>
       <div id="packs-list" class="pack-list"></div>
     </div>
   </section>
@@ -268,6 +273,7 @@
           <li>毎日朝6時に、デイリーパックが1つ届きます。</li>
           <li>ショップでは、田中石10個でパックを1つ獲得できます。第0弾パックと第1弾パック　召喚があります。</li>
           <li>パックは、上部のあたりを長押しして右へ動かすと点線が伸び、半分を過ぎると開きます。パックの外から始めても開けます。</li>
+          <li>同じ種類のパックは、1パックずつでも、10パックまでまとめてでも開けます。</li>
           <li>パックを開けたとき、まだ持っていなかったカードにはNEWが付きます。</li>
         </ul>
       </section>
