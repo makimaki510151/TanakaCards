@@ -17,7 +17,7 @@
       <p class="eyebrow">カード対戦</p>
       <h1>戦え！田中さん！</h1>
       <p class="lead">リーダーの体力を0にした側の勝ち。コストは毎ターン増えて、上限は10。</p>
-      <p class="version" id="app-version-label">v—</p>
+      <p class="version"><button class="version-link" id="app-version-label" type="button">v—</button></p>
       <label class="form-field">
         名前
         <input id="player-name" maxlength="12" autocomplete="nickname" />
@@ -34,7 +34,19 @@
         <button class="btn ghost" id="btn-deck">デッキ</button>
         <button class="btn ghost" id="btn-collection">カード一覧</button>
         <button class="btn ghost" id="btn-howto">遊び方</button>
+        <button class="btn ghost" id="btn-patch-notes">パッチノート</button>
       </div>
+    </div>
+  </section>
+
+  <section id="screen-patch-notes" class="screen">
+    <div class="panel wide">
+      <h2>パッチノート</h2>
+      <div class="row-actions screen-actions">
+        <button class="btn primary" id="btn-patch-notes-back">戻る</button>
+      </div>
+      <p class="hint" id="patch-notes-current"></p>
+      <div id="patch-notes-list"></div>
     </div>
   </section>
 

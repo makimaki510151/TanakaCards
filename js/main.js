@@ -1,6 +1,7 @@
 /** 画面操作と、MkMk Street と同じホスト権威の通信。 */
 
 import { APP_VERSION } from './version.js';
+import { PATCH_NOTES } from './patch-notes.js';
 import { createNet } from './net.js';
 import {
   CARDS,
@@ -116,6 +117,34 @@ function renderCostMeter(root, player) {
 
 function showScreen(id) {
   $$('.screen').forEach((el) => el.classList.toggle('active', el.id === id));
+}
+
+function renderPatchNotes() {
+  $('#patch-notes-current').textContent = `現在のバージョン v${APP_VERSION}`;
+  const root = $('#patch-notes-list');
+  root.replaceChildren();
+  for (const note of PATCH_NOTES) {
+    const article = document.createElement('article');
+    article.className = 'patch-note';
+    const meta = document.createElement('p');
+    meta.className = 'patch-meta';
+    meta.textContent = `v${note.version}　${note.date}`;
+    const title = document.createElement('h3');
+    title.textContent = note.title;
+    const list = document.createElement('ul');
+    for (const item of note.items) {
+      const li = document.createElement('li');
+      li.textContent = item;
+      list.append(li);
+    }
+    article.append(meta, title, list);
+    root.append(article);
+  }
+}
+
+function openPatchNotes() {
+  renderPatchNotes();
+  showScreen('screen-patch-notes');
 }
 
 function playerName() {
@@ -1584,6 +1613,7 @@ function handleNetEvent({ from, data }) {
 
 function bind() {
   $('#app-version-label').textContent = `v${APP_VERSION}`;
+  $('#app-version-label').onclick = openPatchNotes;
   $('#btn-mute').textContent = isMuted() ? '音オフ' : '音';
   $('#player-name').value = loadPlayerName();
   fillTitleDeckSelects();
@@ -1601,6 +1631,8 @@ function bind() {
 
   $('#btn-howto').onclick = () => showScreen('screen-howto');
   $('#btn-howto-back').onclick = () => showScreen('screen-title');
+  $('#btn-patch-notes').onclick = openPatchNotes;
+  $('#btn-patch-notes-back').onclick = () => showScreen('screen-title');
   $('#collection-search').addEventListener('input', () => {
     app.collectionQuery = $('#collection-search').value;
     renderCollection();
