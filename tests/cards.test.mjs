@@ -2,12 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   KEYWORDS,
+  cardMatchesQuery,
   cardsByType,
   characterCards,
   effectSummary,
   getCard,
   keywordSummary,
   nameHasMark,
+  sortCards,
+  cardDescription,
 } from '../js/cards.js';
 
 const DURATION_MARKERS = ['永続', 'このターンの間', 'ターンの間', '装備している間', '場にいる間', 'フィールドがある間', 'このフィールドがある間'];
@@ -137,6 +140,32 @@ test('複数効果のカードは効果文をすべて持つ', () => {
   }
   assert.equal(getCard('doublecheck').effects.map((effect) => effect.text).join(''), 'カードを1枚引く。相手リーダーに1ダメージ。');
   assert.equal(getCard('sashiire').effects.map((effect) => effect.text).join(''), '自分のリーダーを2回復する。味方の人物すべての体力を1回復する。');
+});
+
+test('名前とコストと説明文で検索できる', () => {
+  assert.equal(cardMatchesQuery(getCard('tanaka'), '田中'), true);
+  assert.equal(cardMatchesQuery(getCard('tanaka'), 'たなか'), true);
+  assert.equal(cardMatchesQuery(getCard('tanaka'), '2'), true);
+  assert.equal(cardMatchesQuery(getCard('yamada'), '2'), false);
+  assert.equal(cardMatchesQuery(getCard('yamada'), '1'), true);
+  assert.equal(cardMatchesQuery(getCard('isoide'), '攻撃力'), true);
+  assert.equal(cardMatchesQuery(getCard('tanaka'), '会議室'), false);
+});
+
+test('名前とコストと説明文で並べ替えできる', () => {
+  const cards = [getCard('nakamura'), getCard('yamada'), getCard('tanaka')];
+  assert.deepEqual(sortCards(cards, 'name').map((card) => card.id), ['tanaka', 'nakamura', 'yamada']);
+  assert.deepEqual(sortCards(cards, 'cost').map((card) => card.cost), [1, 2, 6]);
+  assert.deepEqual(sortCards(cards, 'cost', 'desc').map((card) => card.cost), [6, 2, 1]);
+  const byText = sortCards(cards, 'text');
+  const texts = byText.map((card) => cardDescription(card));
+  assert.deepEqual(texts, [...texts].sort((a, b) => a.localeCompare(b, 'ja')));
+});
+
+test('リーダーを体力と攻撃力で並べ替えできる', () => {
+  const leaders = [getCard('nakamura'), getCard('yamada'), getCard('tanaka')];
+  assert.deepEqual(sortCards(leaders, 'leaderHp').map((card) => card.leaderHp), [21, 30, 35]);
+  assert.deepEqual(sortCards(leaders, 'leaderAtk', 'desc').map((card) => card.leaderAtk), [3, 2, 2]);
 });
 
 test('数値上昇の効果文に持続を書く', () => {
