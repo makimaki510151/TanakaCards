@@ -220,6 +220,7 @@
           <li>CPU戦は、開始前に相手デッキを選びます。</li>
           <li>オフライン戦は、初期デッキを使う相手と戦います。勝つと田中石が5個もらえます。</li>
           <li>オフライン戦に初めて勝つと、相手デッキの未所持カードを入手できます。</li>
+          <li>オフライン戦で勝って何かを入手したときは、結果画面に田中石とカードを表示します。</li>
           <li>マルチ対戦では、勝者に田中石20個、敗者に田中石10個が配られます。</li>
           <li>オンラインは、部屋を作るか部屋に入ります。同じバージョンで入ります。</li>
           <li>オンラインの先行と後攻は、開始時にランダムで決まります。</li>
@@ -545,6 +546,7 @@
         <p class="outcome-kicker" id="outcome-kicker">試合終了</p>
         <h2 id="outcome-title">勝利</h2>
         <p id="outcome-text"></p>
+        <div id="outcome-reward" class="match-reward" hidden></div>
         <button class="btn primary" id="btn-outcome-continue">結果を見る</button>
       </div>
     </div>
@@ -572,6 +574,7 @@
     <div class="panel">
       <h2 id="result-title">結果</h2>
       <p id="result-text"></p>
+      <div id="result-reward" class="match-reward" hidden></div>
       <div class="row-actions">
         <button class="btn primary" id="btn-result-lobby" hidden>部屋に戻る</button>
         <button class="btn" id="btn-result-title">タイトルへ</button>

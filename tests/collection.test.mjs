@@ -173,8 +173,11 @@ test('オフライン初勝利は未所持カードを渡し、勝利ごとに�
   assert.equal(first.stones, 5);
   assert.equal(first.collection.stones, stones + 5);
   assert.ok(ownedCount(first.collection, 'sato') >= 1);
+  assert.ok(first.gained.length > 0);
+  assert.deepEqual(first.converted, []);
   const second = rewardOfflineWin('offline-sato-guard', STARTER_DECKS[1]);
   assert.equal(second.first, false);
+  assert.deepEqual(second.gained, []);
   assert.equal(second.collection.stones, stones + 10);
 });
 
