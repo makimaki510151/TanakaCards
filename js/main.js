@@ -1016,6 +1016,7 @@ async function openLobby(mode) {
   $('#btn-lobby-reconnect').hidden = true;
   $('#lobby-code').textContent = '------';
   setLobbyStatus(mode === 'host' ? 'コード未発行' : '未接続');
+  renderLobby();
   showScreen('screen-lobby');
 }
 
