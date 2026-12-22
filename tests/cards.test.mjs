@@ -35,6 +35,38 @@ test('リーダー体力は20から40の範囲', () => {
   }
 });
 
+test('回復・ダメージ軽減・攻撃寄りのリーダー体力を抑える', () => {
+  const expected = {
+    sato: 28,
+    ito: 27,
+    watanabe: 25,
+    kobayashi: 23,
+    kato: 31,
+    yamada: 21,
+    sasaki: 27,
+    yamaguchi: 28,
+    matsumoto: 23,
+    inoue: 23,
+    saito: 29,
+    shimizu: 23,
+    mori: 26,
+    abe: 27,
+    ikeda: 26,
+    hashimoto: 22,
+    yamashita: 23,
+    ishikawa: 24,
+    maeda: 29,
+    fujita: 22,
+    goto: 27,
+    okada: 23,
+  };
+  for (const [id, hp] of Object.entries(expected)) {
+    assert.equal(getCard(id).leaderHp, hp, id);
+  }
+  assert.equal(getCard('tanaka').leaderHp, 30);
+  assert.equal(getCard('nakamura').leaderHp, 35);
+});
+
 test('先制の説明は攻撃後の効果を書く', () => {
   assert.match(KEYWORDS.first.text, /このターン攻撃できない/);
   assert.equal(KEYWORDS.first.text.includes('相手からダメージを受けない'), false);
