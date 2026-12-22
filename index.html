@@ -13,29 +13,94 @@
 </head>
 <body>
   <section id="screen-title" class="screen active">
-    <div class="title-wrap">
-      <p class="eyebrow">カード対戦</p>
-      <h1>戦え！田中さん！</h1>
-      <p class="lead">リーダーの体力を0にした側の勝ち。コストは毎ターン増えて、上限は10。</p>
-      <p class="version"><button class="version-link" id="app-version-label" type="button">v—</button></p>
-      <label class="form-field">
-        名前
-        <input id="player-name" maxlength="12" autocomplete="nickname" />
-      </label>
-      <label class="form-field">
-        使用デッキ
-        <select id="title-deck"></select>
-      </label>
-      <div class="stack">
-        <button class="btn primary" id="btn-cpu">CPUと対戦</button>
-        <button class="btn" id="btn-local">同じ画面で対戦</button>
-        <button class="btn" id="btn-host">部屋を作る</button>
-        <button class="btn" id="btn-join">部屋に入る</button>
-        <button class="btn ghost" id="btn-deck">デッキ</button>
-        <button class="btn ghost" id="btn-collection">カード一覧</button>
-        <button class="btn ghost" id="btn-howto">遊び方</button>
-        <button class="btn ghost" id="btn-patch-notes">パッチノート</button>
+    <div class="title-shell">
+      <header class="title-hero">
+        <div>
+          <p class="eyebrow">カード対戦</p>
+          <h1>戦え！田中さん！</h1>
+          <p class="lead">リーダーの体力を0にした側の勝ち。コストは毎ターン増えて、上限は10。</p>
+        </div>
+        <p class="version"><button class="version-link" id="app-version-label" type="button">v—</button></p>
+      </header>
+
+      <div class="title-setup">
+        <label class="form-field">
+          名前
+          <input id="player-name" maxlength="12" autocomplete="nickname" />
+        </label>
+        <label class="form-field">
+          使用デッキ
+          <select id="title-deck"></select>
+        </label>
       </div>
+
+      <section class="title-block">
+        <h2>対戦</h2>
+        <div class="mode-grid">
+          <button class="mode-card featured" id="btn-cpu" type="button">
+            <span class="mode-kicker">ひとり</span>
+            <strong>CPU戦</strong>
+            <span>相手デッキを選んで戦う</span>
+          </button>
+          <button class="mode-card" id="btn-offline" type="button">
+            <span class="mode-kicker">同じ画面</span>
+            <strong>オフライン戦</strong>
+            <span>2人で画面を交代して戦う</span>
+          </button>
+          <button class="mode-card" id="btn-host" type="button">
+            <span class="mode-kicker">オンライン</span>
+            <strong>部屋を作る</strong>
+            <span>コードを発行して待つ</span>
+          </button>
+          <button class="mode-card" id="btn-join" type="button">
+            <span class="mode-kicker">オンライン</span>
+            <strong>部屋に入る</strong>
+            <span>部屋コードを入力する</span>
+          </button>
+        </div>
+      </section>
+
+      <div class="title-split">
+        <section class="title-block">
+          <h2>編成</h2>
+          <div class="title-actions">
+            <button class="btn" id="btn-deck" type="button">デッキ</button>
+            <button class="btn" id="btn-collection" type="button">カード一覧</button>
+          </div>
+        </section>
+        <section class="title-block">
+          <h2>ショップ</h2>
+          <div class="title-actions">
+            <button class="btn" id="btn-shop" type="button">ショップ</button>
+            <button class="btn" id="btn-packs" type="button">所持パック</button>
+          </div>
+        </section>
+      </div>
+
+      <nav class="title-links" aria-label="案内">
+        <button class="btn ghost" id="btn-howto" type="button">遊び方</button>
+        <button class="btn ghost" id="btn-patch-notes" type="button">パッチノート</button>
+      </nav>
+    </div>
+  </section>
+
+  <section id="screen-shop" class="screen">
+    <div class="panel">
+      <h2>ショップ</h2>
+      <div class="row-actions screen-actions">
+        <button class="btn primary" id="btn-shop-back" type="button">戻る</button>
+      </div>
+      <p>準備中です。まだ機能はありません。</p>
+    </div>
+  </section>
+
+  <section id="screen-packs" class="screen">
+    <div class="panel">
+      <h2>所持パック</h2>
+      <div class="row-actions screen-actions">
+        <button class="btn primary" id="btn-packs-back" type="button">戻る</button>
+      </div>
+      <p>準備中です。まだ機能はありません。</p>
     </div>
   </section>
 
@@ -94,9 +159,9 @@
       </ul>
       <h3>オンライン</h3>
       <p>部屋を作った側がホストです。コード発行で部屋コードを出し、コピーして相手に伝えます。入る側は部屋コードを入力します。同じバージョンで入室します。部屋に入ったあとでも、対戦開始まで使用デッキを変えられます。相手のデッキは表示しません。操作はホストが判定し、盤面を送ります。先行と後攻は対戦開始時にランダムで決まります。決着がついたら部屋に戻り、デッキを変えて続けて対戦できます。</p>
-      <p>CPUと対戦するときは、ボタンを押したあとに相手デッキを選びます。</p>
+      <p>CPU戦は、ボタンを押したあとに相手デッキを選びます。オフライン戦は同じ画面で2人が交代して戦い、開始前に後手のデッキを選びます。</p>
       <h3>所持</h3>
-      <p>いまはどのカードも自由に使えます。あとからパック開封とトレードへ切り替えられるよう、所持の仕組みだけ先に入れてあります。</p>
+      <p>いまはどのカードも自由に使えます。ショップと所持パックのボタンはありますが、機能はまだありません。あとからパック開封とトレードへ切り替えられるよう、所持の仕組みだけ先に入れてあります。</p>
     </div>
   </section>
 

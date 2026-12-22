@@ -1273,9 +1273,9 @@ function openFoeDeckScreen(mode) {
   if (!deck) return;
   app.pendingMatchMode = mode;
   const local = mode === 'local';
-  $('#foe-deck-title').textContent = local ? '後手のデッキ' : '相手デッキ';
+  $('#foe-deck-title').textContent = local ? 'オフライン戦' : '相手デッキ';
   $('#foe-deck-hint').textContent = local
-    ? '同じ画面で対戦する後手のデッキを選んでください。'
+    ? '同じ画面で戦う後手のデッキを選んでください。'
     : 'CPUが使うデッキを選んでください。';
   $('#foe-deck-label').textContent = local ? '後手のデッキ' : '相手デッキ';
   fillTitleDeckSelects();
@@ -1707,7 +1707,11 @@ function bind() {
   };
 
   $('#btn-cpu').onclick = () => openFoeDeckScreen('cpu');
-  $('#btn-local').onclick = () => openFoeDeckScreen('local');
+  $('#btn-offline').onclick = () => openFoeDeckScreen('local');
+  $('#btn-shop').onclick = () => showScreen('screen-shop');
+  $('#btn-shop-back').onclick = () => showScreen('screen-title');
+  $('#btn-packs').onclick = () => showScreen('screen-packs');
+  $('#btn-packs-back').onclick = () => showScreen('screen-title');
   $('#btn-foe-deck-start').onclick = startPendingMatch;
   $('#btn-foe-deck-back').onclick = () => {
     fillTitleDeckSelects();
