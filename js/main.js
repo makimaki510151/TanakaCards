@@ -1695,7 +1695,9 @@ function enterTitle() {
     return;
   }
   const granted = grantDueDailyPacks();
-  if (granted.granted > 0) app.pendingDailyOpen = true;
+  if (granted.granted > 0 || granted.collection.packs.some((pack) => pack.source === 'daily')) {
+    app.pendingDailyOpen = true;
+  }
   fillTitleDeckSelects();
   renderTitleMeta();
   showScreen('screen-title');
@@ -1727,7 +1729,7 @@ function renderShop() {
       openNow.type = 'button';
       openNow.textContent = '今すぐ開封';
       openNow.onclick = () => beginPackOpen(bought.pack.uid, 'screen-shop');
-      item.append(openNow);
+      $('#shop-list').prepend(openNow);
     };
     item.append(button);
     list.append(item);

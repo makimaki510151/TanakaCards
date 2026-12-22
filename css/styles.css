@@ -740,6 +740,21 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
   width: min(280px, 78vw);
   height: 360px;
 }
+.pack-lid {
+  position: absolute;
+  top: 28px;
+  left: 0;
+  right: 0;
+  height: 36px;
+  border: 2px solid var(--ink);
+  border-bottom: 0;
+  background: #d7c4b0;
+  transform-origin: top center;
+  transition: transform 0.45s ease;
+}
+.pack-wrap.cut .pack-lid {
+  transform: rotateX(70deg) translateY(-18px);
+}
 .pack-body {
   position: absolute;
   inset: 28px 0 0;
@@ -753,8 +768,8 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
   transition: transform 0.45s ease, clip-path 0.45s ease;
 }
 .pack-wrap.cut .pack-body {
-  clip-path: polygon(0 8%, 100% 0, 100% 100%, 0 100%);
-  transform: translateY(8px);
+  clip-path: polygon(0 12%, 100% 12%, 100% 100%, 0 100%);
+  transform: translateY(10px);
 }
 .pack-seal {
   position: absolute;
