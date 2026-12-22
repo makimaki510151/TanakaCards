@@ -229,8 +229,10 @@
         <h3>所持</h3>
         <ul>
           <li>最初に選んだデッキのカードだけを持って始めます。</li>
-          <li>同じカードは3枚までです。4枚目は田中石1個になります。</li>
+          <li>同じカードは99枚まで持てます。100枚目は田中石1個になります。</li>
+          <li>デッキに入れられる同じカードは3枚までです。</li>
           <li>ほかのデッキで使っているカードでも、デッキが違えばまた使えます。</li>
+          <li>マルチの部屋では、対戦準備とトレードをタブで分けています。トレード中はカード名から詳細を見られます。</li>
           <li>毎日朝6時に、デイリーパックが1つ届きます。</li>
           <li>ショップでは、田中石10個でパックを1つ獲得できます。</li>
         </ul>
@@ -285,6 +287,10 @@
         <button class="btn primary" id="btn-collection-back">戻る</button>
       </div>
       <div class="filters" id="collection-filters"></div>
+      <label class="owned-only">
+        <input id="collection-owned-only" type="checkbox" />
+        所持しているカードのみ表示
+      </label>
       <div class="card-tools">
         <label class="field">検索
           <input id="collection-search" type="search" placeholder="名前・コスト・説明文" />
@@ -356,6 +362,10 @@
         <div>
           <h3>カード一覧</h3>
           <div class="filters" id="deck-filters"></div>
+          <label class="owned-only">
+            <input id="deck-owned-only" type="checkbox" />
+            所持しているカードのみ表示
+          </label>
           <div class="card-tools">
             <label class="field">検索
               <input id="deck-search" type="search" placeholder="名前・コスト・説明文" />
@@ -415,16 +425,52 @@
         部屋コード
         <input id="join-code" maxlength="6" placeholder="AB12CD" />
       </label>
-      <label class="form-field">
-        使用デッキ
-        <select id="lobby-deck"></select>
-      </label>
-      <p class="hint">部屋に入ったあとでも、対戦開始まで使用デッキを変えられます。決着のあとも部屋に戻り、デッキを変えて続けて対戦できます。相手のデッキは表示しません。</p>
       <ul class="lobby-players" id="lobby-players"></ul>
       <p class="hint" id="lobby-status">未接続</p>
+      <div class="lobby-tabs" id="lobby-tabs" role="tablist">
+        <button class="btn" id="tab-lobby-prep" type="button" role="tab" aria-selected="true">対戦準備</button>
+        <button class="btn" id="tab-lobby-trade" type="button" role="tab" aria-selected="false">トレード</button>
+      </div>
+      <div id="lobby-prep">
+        <label class="form-field">
+          使用デッキ
+          <select id="lobby-deck"></select>
+        </label>
+        <p class="hint">部屋に入ったあとでも、対戦開始まで使用デッキを変えられます。決着のあとも部屋に戻り、デッキを変えて続けて対戦できます。相手のデッキは表示しません。</p>
+        <div class="row-actions">
+          <button class="btn primary" id="btn-lobby-start" hidden>対戦開始</button>
+        </div>
+      </div>
+      <div id="lobby-trade" hidden>
+        <h3>トレード</h3>
+        <p class="hint" id="trade-wait" hidden>相手が部屋に入るとトレードできます。</p>
+        <div id="lobby-trade-body">
+        <p class="hint" id="trade-status">カードと田中石を好きな枚数出せます。双方が承諾すると成立します。</p>
+        <p class="hint">カード名を押すと詳細を見られます。</p>
+        <div class="trade-cols">
+          <div>
+            <h4>自分が出す</h4>
+            <p class="hint" id="trade-own-stones">所持の田中石 0</p>
+            <label class="form-field">出す田中石
+              <input id="trade-stones" type="number" min="0" step="1" value="0" />
+            </label>
+            <div id="trade-own-list" class="trade-list"></div>
+            <button class="btn" id="btn-trade-offer" type="button">この内容で出す</button>
+          </div>
+          <div>
+            <h4>相手が出す</h4>
+            <p class="hint" id="trade-foe-stones">田中石 0</p>
+            <div id="trade-foe-list" class="trade-list"></div>
+          </div>
+        </div>
+        <div class="row-actions">
+          <button class="btn primary" id="btn-trade-accept" type="button">承諾する</button>
+          <button class="btn" id="btn-trade-cancel" type="button">取り消す</button>
+        </div>
+        </div>
+      </div>
       <div class="row-actions">
         <button class="btn primary" id="btn-lobby-connect">コード発行</button>
-        <button class="btn primary" id="btn-lobby-start" hidden>対戦開始</button>
         <button class="btn" id="btn-lobby-reconnect" hidden>再接続</button>
         <button class="btn ghost" id="btn-lobby-back">戻る</button>
       </div>

@@ -6,9 +6,11 @@
 import { CARDS, STARTER_DECKS, allCardIds, getCard } from './cards.js';
 
 export const UNLOCK_ALL = false;
-export const TRADE_ENABLED = false;
+export const TRADE_ENABLED = true;
 export const GACHA_ENABLED = true;
-export const MAX_COPIES = 3;
+export const MAX_DECK_COPIES = 3;
+export const MAX_OWNED = 99;
+export const MAX_COPIES = MAX_DECK_COPIES;
 export const PACK_SIZE = 4;
 export const PACK_COST = 10;
 export const DAILY_PACK_ID = 'daily';
@@ -110,7 +112,7 @@ export function loadCollection() {
     const data = JSON.parse(raw);
     const owned = { ...emptyOwned(), ...(data.owned || {}) };
     for (const id of Object.keys(owned)) {
-      owned[id] = Math.max(0, Math.min(MAX_COPIES, Number(owned[id]) || 0));
+      owned[id] = Math.max(0, Math.min(MAX_OWNED, Number(owned[id]) || 0));
     }
     return {
       owned,
@@ -150,7 +152,7 @@ export function addStones(collection, amount) {
 function grantCard(collection, cardId) {
   if (!getCard(cardId)) return { collection, converted: false };
   const owned = collection.owned[cardId] || 0;
-  if (owned >= MAX_COPIES) {
+  if (owned >= MAX_OWNED) {
     return {
       collection: { ...collection, stones: (collection.stones || 0) + 1 },
       converted: true,
@@ -284,7 +286,7 @@ export function chooseStarterDeck(starterId) {
   if (collection.starterId) return { ok: false, error: '最初のデッキはすでに選んでいます。' };
   const owned = emptyOwned();
   for (const [id, count] of Object.entries(starterCardCounts(starter))) {
-    owned[id] = Math.min(MAX_COPIES, count);
+    owned[id] = Math.min(MAX_OWNED, count);
   }
   const next = { ...collection, owned, starterId: starter.id };
   saveCollection(next);
@@ -308,7 +310,7 @@ export function missingCardsFromDeck(collection, deck) {
     seen.add(id);
     if ((collection.owned?.[id] || 0) > 0) continue;
     const copies = (id === deck.leaderId ? 1 : 0) + (deck.cards || []).filter((cardId) => cardId === id).length;
-    for (let i = 0; i < Math.min(MAX_COPIES, copies); i++) missing.push(id);
+    for (let i = 0; i < Math.min(MAX_OWNED, copies); i++) missing.push(id);
   }
   return missing;
 }
@@ -356,7 +358,7 @@ export function validateDeck(deck, collection = loadCollection(), options = {}) 
       continue;
     }
     counts[id] = (counts[id] || 0) + 1;
-    if (counts[id] > MAX_COPIES) errors.push(`${card.name}は3枚までです。`);
+    if (counts[id] > MAX_DECK_COPIES) errors.push(`${card.name}は3枚までです。`);
     if (id === deck.leaderId) errors.push('リーダーと同じカードはメインデッキに入れられません。');
     if (checkOwned && !canUseCard(collection, id, counts[id])) {
       errors.push(`${card.name}の所持枚数が足りません。`);
@@ -444,14 +446,80 @@ export function savePlayerName(name) {
   store().setItem(NAME_KEY, String(name || '').trim());
 }
 
+export function emptyTradeOffer() {
+  return { cards: {}, stones: 0 };
+}
+
+export function normalizeTradeOffer(offer) {
+  const cards = {};
+  for (const [id, raw] of Object.entries(offer?.cards || {})) {
+    const count = Math.floor(Number(raw) || 0);
+    if (!getCard(id) || count <= 0) continue;
+    cards[id] = Math.min(MAX_OWNED, count);
+  }
+  return {
+    cards,
+    stones: Math.max(0, Math.floor(Number(offer?.stones) || 0)),
+  };
+}
+
+export function tradeOfferEmpty(offer) {
+  const next = normalizeTradeOffer(offer);
+  return next.stones <= 0 && Object.keys(next.cards).length === 0;
+}
+
+export function validateTradeOffer(collection, offer) {
+  const next = normalizeTradeOffer(offer);
+  if ((collection?.stones || 0) < next.stones) {
+    return { ok: false, error: '田中石が足りません。' };
+  }
+  for (const [id, count] of Object.entries(next.cards)) {
+    if (ownedCount(collection, id) < count) {
+      return { ok: false, error: `${getCard(id).name}の所持枚数が足りません。` };
+    }
+  }
+  return { ok: true, offer: next };
+}
+
+export function validateTradeReceive(collection, offer) {
+  const next = normalizeTradeOffer(offer);
+  for (const [id, count] of Object.entries(next.cards)) {
+    if (ownedCount(collection, id) + count > MAX_OWNED) {
+      return { ok: false, error: `${getCard(id).name}の所持が99枚を超えます。` };
+    }
+  }
+  return { ok: true, offer: next };
+}
+
+export function applyTrade(collection, give, receive) {
+  const giving = validateTradeOffer(collection, give);
+  if (!giving.ok) return giving;
+  const receiving = validateTradeReceive(collection, receive);
+  if (!receiving.ok) return receiving;
+  const owned = { ...collection.owned };
+  for (const [id, count] of Object.entries(giving.offer.cards)) {
+    owned[id] = (owned[id] || 0) - count;
+  }
+  for (const [id, count] of Object.entries(receiving.offer.cards)) {
+    owned[id] = (owned[id] || 0) + count;
+  }
+  const next = {
+    ...collection,
+    owned,
+    stones: (collection.stones || 0) - giving.offer.stones + receiving.offer.stones,
+  };
+  saveCollection(next);
+  return { ok: true, collection: next };
+}
+
 export function proposeTrade({ fromOwned, offerIds, requestIds }) {
   if (!TRADE_ENABLED) {
     return { ok: false, error: 'トレードはまだ開始していません。' };
   }
-  if (!offerIds?.length || !requestIds?.length) {
-    return { ok: false, error: '出すカードと欲しいカードを指定してください。' };
+  if (!offerIds?.length && !requestIds?.length) {
+    return { ok: false, error: '出すカードか田中石を指定してください。' };
   }
-  for (const id of offerIds) {
+  for (const id of offerIds || []) {
     if ((fromOwned?.[id] || 0) <= 0) return { ok: false, error: '出せないカードがあります。' };
   }
   return { ok: true };

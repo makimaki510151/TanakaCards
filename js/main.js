@@ -20,6 +20,9 @@ import {
 import {
   PACKS,
   SHOP_PACKS,
+  applyTrade,
+  validateTradeOffer,
+  validateTradeReceive,
   buyPack,
   chooseStarterDeck,
   cpuOpponentDecks,
@@ -77,10 +80,13 @@ const app = {
   collectionQuery: '',
   collectionSort: 'default',
   collectionOrder: 'asc',
+  collectionOwnedOnly: false,
   deckFilter: 'all',
   deckQuery: '',
   deckSort: 'default',
   deckOrder: 'asc',
+  deckOwnedOnly: false,
+  lobbyTab: 'prep',
   leaderQuery: '',
   leaderSort: 'default',
   leaderOrder: 'asc',
@@ -101,6 +107,11 @@ const app = {
   openingPack: null,
   openReturn: 'screen-title',
   pendingDailyOpen: false,
+  tradeDraft: { cards: {}, stones: 0 },
+  tradeMine: null,
+  tradeTheirs: null,
+  tradeMineAccepted: false,
+  tradeTheirsAccepted: false,
 };
 
 function toast(msg) {
@@ -268,6 +279,13 @@ function inspectableIds(filter = 'all') {
 function visibleCards(filter, query, sort, order) {
   const list = CARDS.filter((card) => (filter === 'all' || card.type === filter) && cardMatchesQuery(card, query));
   return sortCards(list, sort, order);
+}
+
+function ownedVisibleCards(filter, query, sort, order, ownedOnly) {
+  const cards = visibleCards(filter, query, sort, order);
+  if (!ownedOnly) return cards;
+  const collection = loadCollection();
+  return cards.filter((card) => ownedCount(collection, card.id) > 0);
 }
 
 function openCardInspect(cardId, extra = {}) {
@@ -966,6 +984,7 @@ function returnToLobby() {
   $('#mulligan-overlay').hidden = true;
   $('#handoff-overlay').hidden = true;
   closeCardInspect();
+  app.lobbyTab = 'prep';
   fillTitleDeckSelects();
   renderLobby();
   showScreen('screen-lobby');
@@ -982,7 +1001,7 @@ function returnToLobby() {
 
 function renderCollection() {
   const collection = loadCollection();
-  $('#collection-note').textContent = '所持しているカードだけデッキに入れられます。同じカードは3枚までです。';
+  $('#collection-note').textContent = '所持しているカードだけデッキに入れられます。同じカードは99枚まで持てます。デッキでは3枚までです。';
   const filters = $('#collection-filters');
   filters.replaceChildren();
   for (const [id, label] of [['all', 'すべて'], ...Object.entries(CARD_TYPES)]) {
@@ -992,7 +1011,8 @@ function renderCollection() {
     b.onclick = () => { app.collectionFilter = id; renderCollection(); };
     filters.append(b);
   }
-  const cards = visibleCards(app.collectionFilter, app.collectionQuery, app.collectionSort, app.collectionOrder);
+  $('#collection-owned-only').checked = app.collectionOwnedOnly;
+  const cards = ownedVisibleCards(app.collectionFilter, app.collectionQuery, app.collectionSort, app.collectionOrder, app.collectionOwnedOnly);
   const ids = cards.map((card) => card.id);
   $('#collection-empty').hidden = cards.length > 0;
   const grid = $('#collection-grid');
@@ -1076,18 +1096,28 @@ function renderDeckEditor() {
     filters.append(b);
   }
 
+  $('#deck-owned-only').checked = app.deckOwnedOnly;
   const catalog = $('#deck-catalog');
   catalog.replaceChildren();
-  const catalogCards = visibleCards(app.deckFilter, app.deckQuery, app.deckSort, app.deckOrder);
+  const collection = loadCollection();
+  const catalogCards = ownedVisibleCards(app.deckFilter, app.deckQuery, app.deckSort, app.deckOrder, app.deckOwnedOnly);
   const catalogIds = catalogCards.map((card) => card.id);
+  const inDeck = {};
+  for (const id of app.editingDeck.cards) inDeck[id] = (inDeck[id] || 0) + 1;
   $('#deck-empty').hidden = catalogCards.length > 0;
   for (const card of catalogCards) {
     const el = cardEl(card, { showLeaderHp: card.type === 'character', inspectIds: catalogIds });
-    const owned = ownedCount(loadCollection(), card.id);
+    const owned = ownedCount(collection, card.id);
+    const deckCount = (inDeck[card.id] || 0) + (app.editingDeck.leaderId === card.id ? 1 : 0);
     if (!owned) el.classList.add('unowned');
-    el.title = `所持 ${owned}`;
+    el.title = `所持 ${owned}　デッキ ${deckCount}`;
     el.onclick = () => addToDeck(card.id);
-    catalog.append(el);
+    const count = document.createElement('div');
+    count.className = 'card-count';
+    count.textContent = `所持 ${owned}　デッキ ${deckCount}`;
+    const wrap = document.createElement('div');
+    wrap.append(el, count);
+    catalog.append(wrap);
   }
 
   renderDeckContents();
@@ -1380,6 +1410,214 @@ function setLobbyStatus(msg) {
   $('#lobby-status').textContent = msg;
 }
 
+function resetTrade() {
+  app.tradeDraft = { cards: {}, stones: 0 };
+  app.tradeMine = null;
+  app.tradeTheirs = null;
+  app.tradeMineAccepted = false;
+  app.tradeTheirsAccepted = false;
+}
+
+function tradeReady() {
+  return (app.mode === 'host' || app.mode === 'guest') && app.lobbyPlayers.length >= 2 && !matchInProgress();
+}
+
+function renderLobbyTabs() {
+  const tradeTab = app.lobbyTab === 'trade';
+  $('#tab-lobby-prep').classList.toggle('active', !tradeTab);
+  $('#tab-lobby-trade').classList.toggle('active', tradeTab);
+  $('#tab-lobby-prep').setAttribute('aria-selected', tradeTab ? 'false' : 'true');
+  $('#tab-lobby-trade').setAttribute('aria-selected', tradeTab ? 'true' : 'false');
+  $('#lobby-prep').hidden = tradeTab;
+  $('#lobby-trade').hidden = !tradeTab;
+}
+
+function inspectTradeCard(cardId, ids) {
+  openCardInspect(cardId, { inspectIds: ids, showLeaderHp: getCard(cardId)?.type === 'character' });
+}
+
+function renderTrade() {
+  renderLobbyTabs();
+  const body = $('#lobby-trade-body');
+  const wait = $('#trade-wait');
+  if (!body || !wait) return;
+  const ready = tradeReady();
+  wait.hidden = ready;
+  body.hidden = !ready;
+  if (!ready) return;
+  const collection = loadCollection();
+  const list = $('#trade-own-list');
+  list.replaceChildren();
+  const ownedIds = Object.keys(collection.owned || {}).filter((id) => ownedCount(collection, id) > 0 && getCard(id));
+  ownedIds.sort((a, b) => getCard(a).name.localeCompare(getCard(b).name, 'ja'));
+  for (const id of ownedIds) {
+    const row = document.createElement('div');
+    row.className = 'trade-row';
+    const name = document.createElement('button');
+    name.type = 'button';
+    name.className = 'trade-name';
+    name.textContent = `${getCard(id).name}（所持${ownedCount(collection, id)}）`;
+    name.onclick = () => inspectTradeCard(id, ownedIds);
+    const minus = document.createElement('button');
+    minus.type = 'button';
+    minus.className = 'btn small';
+    minus.textContent = '−';
+    const count = document.createElement('strong');
+    count.textContent = String(app.tradeDraft.cards[id] || 0);
+    const plus = document.createElement('button');
+    plus.type = 'button';
+    plus.className = 'btn small';
+    plus.textContent = '＋';
+    minus.onclick = () => {
+      const next = Math.max(0, (app.tradeDraft.cards[id] || 0) - 1);
+      if (next) app.tradeDraft.cards[id] = next;
+      else delete app.tradeDraft.cards[id];
+      renderTrade();
+    };
+    plus.onclick = () => {
+      const next = Math.min(ownedCount(collection, id), (app.tradeDraft.cards[id] || 0) + 1);
+      app.tradeDraft.cards[id] = next;
+      renderTrade();
+    };
+    row.append(name, minus, count, plus);
+    list.append(row);
+  }
+  $('#trade-own-stones').textContent = `所持の田中石 ${collection.stones || 0}`;
+  const stoneInput = $('#trade-stones');
+  if (document.activeElement !== stoneInput) stoneInput.value = String(app.tradeDraft.stones || 0);
+  stoneInput.max = String(collection.stones || 0);
+  const foe = $('#trade-foe-list');
+  foe.replaceChildren();
+  const their = app.tradeTheirs;
+  $('#trade-foe-stones').textContent = `田中石 ${their?.stones || 0}`;
+  if (!their) {
+    const empty = document.createElement('p');
+    empty.className = 'hint';
+    empty.textContent = '相手はまだ出していません。';
+    foe.append(empty);
+  } else {
+    const ids = Object.keys(their.cards || {});
+    if (!ids.length) {
+      const empty = document.createElement('p');
+      empty.className = 'hint';
+      empty.textContent = 'カードはありません。';
+      foe.append(empty);
+    }
+    for (const id of ids) {
+      const row = document.createElement('div');
+      row.className = 'trade-row foe';
+      const name = document.createElement('button');
+      name.type = 'button';
+      name.className = 'trade-name';
+      name.textContent = getCard(id)?.name || id;
+      name.onclick = () => inspectTradeCard(id, ids);
+      const count = document.createElement('strong');
+      count.textContent = `×${their.cards[id]}`;
+      row.append(name, count);
+      foe.append(row);
+    }
+  }
+  const status = [];
+  if (app.tradeMine) status.push('自分の内容を出しました');
+  if (app.tradeTheirs) status.push('相手の内容が出ています');
+  if (app.tradeMineAccepted) status.push('自分は承諾済み');
+  if (app.tradeTheirsAccepted) status.push('相手は承諾済み');
+  $('#trade-status').textContent = status.join('。') || 'カードと田中石を好きな枚数出せます。双方が承諾すると成立します。';
+  $('#btn-trade-accept').disabled = !(app.tradeMine && app.tradeTheirs) || app.tradeMineAccepted;
+}
+
+function publishTrade(payload) {
+  if (app.mode === 'host') {
+    const guest = app.lobbyPlayers.find((player) => !player.isHost);
+    if (guest) app.net?.sendTo(guest.peerId, payload);
+    return;
+  }
+  app.net?.sendToHost(payload);
+}
+
+function offerTrade() {
+  app.tradeDraft.stones = Math.max(0, Math.floor(Number($('#trade-stones').value) || 0));
+  const check = validateTradeOffer(loadCollection(), app.tradeDraft);
+  if (!check.ok) {
+    toast(check.error);
+    return;
+  }
+  app.tradeMine = check.offer;
+  app.tradeMineAccepted = false;
+  app.tradeTheirsAccepted = false;
+  publishTrade({ type: 'trade_offer', offer: app.tradeMine });
+  renderTrade();
+}
+
+function acceptTrade() {
+  if (!app.tradeMine || !app.tradeTheirs) {
+    toast('双方が出してから承諾できます');
+    return;
+  }
+  const give = validateTradeOffer(loadCollection(), app.tradeMine);
+  const receive = validateTradeReceive(loadCollection(), app.tradeTheirs);
+  if (!give.ok || !receive.ok) {
+    toast(give.error || receive.error);
+    return;
+  }
+  app.tradeMineAccepted = true;
+  publishTrade({ type: 'trade_accept' });
+  renderTrade();
+  maybeFinishTrade();
+}
+
+function cancelTrade() {
+  resetTrade();
+  publishTrade({ type: 'trade_cancel' });
+  renderTrade();
+}
+
+function maybeFinishTrade() {
+  if (app.mode !== 'host') return;
+  if (!app.tradeMineAccepted || !app.tradeTheirsAccepted || !app.tradeMine || !app.tradeTheirs) return;
+  const result = applyTrade(loadCollection(), app.tradeMine, app.tradeTheirs);
+  if (!result.ok) {
+    toast(result.error);
+    cancelTrade();
+    return;
+  }
+  const guest = app.lobbyPlayers.find((player) => !player.isHost);
+  if (guest) {
+    app.net?.sendTo(guest.peerId, {
+      type: 'trade_commit',
+      give: app.tradeTheirs,
+      receive: app.tradeMine,
+    });
+  }
+  resetTrade();
+  renderTrade();
+  toast('トレードが成立しました');
+}
+
+function receiveTradeOffer(offer) {
+  app.tradeTheirs = offer;
+  app.tradeMineAccepted = false;
+  app.tradeTheirsAccepted = false;
+  renderTrade();
+}
+
+function receiveTradeAccept() {
+  app.tradeTheirsAccepted = true;
+  renderTrade();
+  maybeFinishTrade();
+}
+
+function receiveTradeCommit(give, receive) {
+  const result = applyTrade(loadCollection(), give, receive);
+  resetTrade();
+  renderTrade();
+  if (!result.ok) {
+    toast(result.error || 'トレードできませんでした');
+    return;
+  }
+  toast('トレードが成立しました');
+}
+
 function renderLobby() {
   const list = $('#lobby-players');
   list.replaceChildren();
@@ -1388,6 +1626,7 @@ function renderLobby() {
     li.textContent = `${p.name}${p.isHost ? '（ホスト）' : ''}`;
     list.append(li);
   }
+  renderTrade();
   $('#btn-lobby-start').hidden = !(app.mode === 'host' && app.lobbyPlayers.length >= 2);
 }
 
@@ -1416,6 +1655,7 @@ async function openLobby(mode) {
   app.mode = mode;
   app.game = null;
   app.lobbyPlayers = [];
+  app.lobbyTab = 'prep';
   $('#lobby-title').textContent = mode === 'host' ? '部屋を作る' : '部屋に入る';
   $('#join-code-field').hidden = mode !== 'guest';
   $('#btn-lobby-connect').hidden = false;
@@ -1561,6 +1801,22 @@ function handleNetEvent({ from, data }) {
     }
     if (data.type === 'return_lobby') {
       if (app.game?.phase === 'over') app.game = null;
+      resetTrade();
+      renderLobby();
+      return;
+    }
+    if (data.type === 'trade_offer') {
+      receiveTradeOffer(data.offer);
+      return;
+    }
+    if (data.type === 'trade_accept') {
+      receiveTradeAccept();
+      return;
+    }
+    if (data.type === 'trade_cancel') {
+      resetTrade();
+      renderTrade();
+      toast('相手がトレードを取り消しました');
       return;
     }
     if (data.type === 'peer_left') {
@@ -1583,6 +1839,24 @@ function handleNetEvent({ from, data }) {
     app.lobbyPlayers = data.players || [];
     renderLobby();
     setLobbyStatus('ロビーに入りました。ホストの開始を待ちます');
+    return;
+  }
+  if (data.type === 'trade_offer') {
+    receiveTradeOffer(data.offer);
+    return;
+  }
+  if (data.type === 'trade_accept') {
+    receiveTradeAccept();
+    return;
+  }
+  if (data.type === 'trade_cancel') {
+    resetTrade();
+    renderTrade();
+    toast('相手がトレードを取り消しました');
+    return;
+  }
+  if (data.type === 'trade_commit') {
+    receiveTradeCommit(data.give, data.receive);
     return;
   }
   if (data.type === 'lobby_full' || data.type === 'game_already') {
@@ -1880,7 +2154,7 @@ function revealOpenedCards(pulled) {
     if (item.converted) {
       const note = document.createElement('div');
       note.className = 'convert-note';
-      note.textContent = '4枚目のため田中石1個に変化';
+      note.textContent = '所持上限のため田中石1個に変化';
       wrap.append(note);
     }
     root.append(wrap);
@@ -1938,6 +2212,10 @@ function bind() {
   });
   $('#btn-patch-notes').onclick = openPatchNotes;
   $('#btn-patch-notes-back').onclick = () => showScreen('screen-title');
+  $('#collection-owned-only').onchange = () => {
+    app.collectionOwnedOnly = $('#collection-owned-only').checked;
+    renderCollection();
+  };
   $('#collection-search').addEventListener('input', () => {
     app.collectionQuery = $('#collection-search').value;
     renderCollection();
@@ -1949,6 +2227,10 @@ function bind() {
   $('#collection-order').onchange = () => {
     app.collectionOrder = $('#collection-order').value;
     renderCollection();
+  };
+  $('#deck-owned-only').onchange = () => {
+    app.deckOwnedOnly = $('#deck-owned-only').checked;
+    if (app.editingDeck) renderDeckEditor();
   };
   $('#deck-search').addEventListener('input', () => {
     app.deckQuery = $('#deck-search').value;
@@ -2037,9 +2319,20 @@ function bind() {
   $('#btn-lobby-back').onclick = () => {
     app.net?.destroy();
     app.net = null;
+    resetTrade();
+    app.lobbyTab = 'prep';
     fillTitleDeckSelects();
+    renderTitleMeta();
     showScreen('screen-title');
   };
+  $('#tab-lobby-prep').onclick = () => { app.lobbyTab = 'prep'; renderLobbyTabs(); };
+  $('#tab-lobby-trade').onclick = () => { app.lobbyTab = 'trade'; renderTrade(); };
+  $('#btn-trade-offer').onclick = offerTrade;
+  $('#btn-trade-accept').onclick = acceptTrade;
+  $('#btn-trade-cancel').onclick = cancelTrade;
+  $('#trade-stones').addEventListener('input', () => {
+    app.tradeDraft.stones = Math.max(0, Math.floor(Number($('#trade-stones').value) || 0));
+  });
   $('#btn-lobby-start').onclick = () => {
     if (app.lobbyPlayers.length < 2) return;
     if (matchInProgress()) {
