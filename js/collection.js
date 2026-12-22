@@ -266,6 +266,13 @@ export function buyPack(packId) {
   return { ok: true, collection: next, pack: entry };
 }
 
+export function markNewPackCards(collection, results) {
+  return (results || []).map((item) => ({
+    ...item,
+    isNew: !item.converted && ownedCount(collection, item.id) === 0,
+  }));
+}
+
 export function openOwnedPack(uid, rng = Math.random) {
   const collection = loadCollection();
   const index = collection.packs.findIndex((pack) => pack.uid === uid);
@@ -278,7 +285,7 @@ export function openOwnedPack(uid, rng = Math.random) {
     ok: true,
     collection: granted.collection,
     pack: entry,
-    pulled: granted.results,
+    pulled: markNewPackCards(collection, granted.results),
   };
 }
 

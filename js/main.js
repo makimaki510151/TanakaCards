@@ -2310,11 +2310,18 @@ function cutPackSeal() {
 function revealOpenedCards(pulled) {
   const root = $('#open-cards');
   root.replaceChildren();
+  const hasNew = pulled.some((item) => item.isNew);
   pulled.forEach((item, index) => {
     const card = getCard(item.id);
     const wrap = document.createElement('div');
-    wrap.className = 'open-card';
+    wrap.className = item.isNew ? 'open-card is-new' : 'open-card';
     wrap.append(cardEl(card, { showLeaderHp: card.type === 'character' }));
+    if (item.isNew) {
+      const mark = document.createElement('span');
+      mark.className = 'new-mark';
+      mark.textContent = 'NEW';
+      wrap.append(mark);
+    }
     if (item.converted) {
       const note = document.createElement('div');
       note.className = 'convert-note';
@@ -2325,7 +2332,9 @@ function revealOpenedCards(pulled) {
     setTimeout(() => wrap.classList.add('show'), 280 + index * 420);
   });
   setTimeout(() => {
-    $('#open-hint').textContent = '獲得したカードです。';
+    $('#open-hint').textContent = hasNew
+      ? '獲得したカードです。NEWは、今回初めて手に入れたカードです。'
+      : '獲得したカードです。';
     $('#open-actions').hidden = false;
   }, 280 + pulled.length * 420 + 200);
 }
