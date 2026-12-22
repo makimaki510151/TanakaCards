@@ -253,10 +253,10 @@ function renderInspect() {
     }
   }
   const many = app.inspectIds.length > 1;
-  $('#inspect-nav').hidden = !many;
-  $('#inspect-pos').textContent = many ? `${app.inspectIndex + 1} / ${app.inspectIds.length}` : '';
   $('#btn-inspect-prev').disabled = !many;
   $('#btn-inspect-next').disabled = !many;
+  $('#btn-inspect-prev').classList.toggle('is-idle', !many);
+  $('#btn-inspect-next').classList.toggle('is-idle', !many);
   overlay.hidden = false;
 }
 
