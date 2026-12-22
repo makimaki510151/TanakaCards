@@ -46,6 +46,7 @@
       <p>リーダー1枚と、メインデッキ30〜40枚。同じカードは3枚まで。リーダーと同じカードはメインに入れません。</p>
       <h3>ターン</h3>
       <ol>
+        <li>開始前に両者が初期手札を引きます。先行後攻に関係なく、手札を1度だけ任意の枚数デッキに戻し、シャッフルして同じ枚数を引き直せます。</li>
         <li>最大コストが1増え（上限10）、コストが全回復し、カードを1枚引きます。</li>
         <li>人物の配置、発言、装備、フィールド、攻撃ができます。先行の1ターン目はリーダーで攻撃できません。</li>
         <li>攻撃した側だけがダメージを与えます。相手から殴り返されません。</li>
@@ -249,6 +250,17 @@
         <h2 id="outcome-title">勝利</h2>
         <p id="outcome-text"></p>
         <button class="btn primary" id="btn-outcome-continue">結果を見る</button>
+      </div>
+    </div>
+    <div class="overlay" id="mulligan-overlay" hidden>
+      <div class="panel wide">
+        <h2>最初の手札</h2>
+        <p id="mulligan-text">戻すカードを選んでください。選んだ枚数だけ引き直せます。引き直しは1度だけです。</p>
+        <div class="card-grid" id="mulligan-cards"></div>
+        <div class="row-actions">
+          <button class="btn" id="btn-mulligan-redraw">選んだカードを引き直す</button>
+          <button class="btn primary" id="btn-mulligan-keep">この手札で始める</button>
+        </div>
       </div>
     </div>
     <div class="overlay" id="handoff-overlay" hidden>

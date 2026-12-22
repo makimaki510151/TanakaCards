@@ -113,6 +113,8 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
   font-weight: 700;
 }
 .card.selected { outline: 2px solid var(--stamp); }
+.card.mulligan-pick { outline: 3px solid var(--stamp); }
+#mulligan-overlay .panel { max-height: calc(100vh - 2rem); overflow: auto; }
 .card.ready { outline: 2px solid var(--foe); }
 .card.targetable { outline: 2px dashed var(--stamp); }
 .card-top, .card-bottom {

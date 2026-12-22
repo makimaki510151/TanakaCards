@@ -100,6 +100,7 @@ function makePlayer(name, deck, isCPU = false) {
     cost: 0,
     fatigue: 0,
     playedUnits: 0,
+    mulliganDone: false,
   };
 }
 
@@ -1031,15 +1032,43 @@ export function createMatch({
   drawCards(state, second, OPENING_SECOND);
   log(state, '試合開始');
   log(state, `${state.players[firstSeat].name}が先行`, [], firstSeat);
-  startTurn(state, firstSeat);
+  state.phase = 'mulligan';
   return state;
+}
+
+function mulligan(state, seat, uids = []) {
+  if (state.phase !== 'mulligan') return { ok: false, error: '今は手札を引き直せません' };
+  const p = state.players[seat];
+  if (!p) return { ok: false, error: '不明なプレイヤーです' };
+  if (p.mulliganDone) return { ok: false, error: '引き直しは1度だけです' };
+  const unique = [...new Set(uids)];
+  const returning = [];
+  for (const uid of unique) {
+    const held = p.hand.find((item) => item.uid === uid);
+    if (!held) return { ok: false, error: 'そのカードは手札にありません' };
+    returning.push(held);
+  }
+  if (returning.length) {
+    const returnedIds = new Set(returning.map((held) => held.uid));
+    p.hand = p.hand.filter((held) => !returnedIds.has(held.uid));
+    p.deck.push(...returning.map((held) => held.cardId));
+    p.deck = shuffle(p.deck, Math.random);
+    drawCards(state, seat, returning.length);
+    log(state, `${p.name}が手札を${returning.length}枚引き直した`, [], seat);
+  } else {
+    log(state, `${p.name}はこの手札で始める`, [], seat);
+  }
+  p.mulliganDone = true;
+  if (state.players.every((player) => player.mulliganDone)) startTurn(state, state.firstSeat);
+  return { ok: true };
 }
 
 export function applyAction(state, seat, action) {
   if (!state || state.phase === 'over') return { ok: false, error: '試合は終了しています', state };
   const next = clone(state);
   let result = { ok: false, error: '不明な操作です' };
-  if (action?.type === 'play') result = playFromHand(next, seat, action.uid, action.targetUid || null);
+  if (action?.type === 'mulligan') result = mulligan(next, seat, action.uids || []);
+  else if (action?.type === 'play') result = playFromHand(next, seat, action.uid, action.targetUid || null);
   else if (action?.type === 'attack') result = attack(next, seat, action.attackerUid, action.targetUid);
   else if (action?.type === 'end_turn') result = endTurn(next, seat);
   else if (action?.type === 'pass_confirm' || action?.type === 'pass_counter') {

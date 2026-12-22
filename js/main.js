@@ -75,6 +75,7 @@ const app = {
   handoffSeat: null,
   pendingLobbyDeckId: null,
   outcomeShown: false,
+  mulliganUids: [],
 };
 
 function toast(msg) {
@@ -369,9 +370,19 @@ function isTargetable(uid) {
   return false;
 }
 
+function mulliganSeat() {
+  if (app.mode === 'local') return app.viewingSeat;
+  if (app.mode === 'cpu') return 0;
+  return app.localSeat;
+}
+
 function canControl() {
   if (!app.game || app.game.phase === 'over') return false;
   if (app.mode === 'local' && !app.hotseatReady) return false;
+  if (app.game.phase === 'mulligan') {
+    const seat = mulliganSeat();
+    return !app.game.players[seat]?.mulliganDone;
+  }
   if (app.mode === 'cpu') {
     if (app.game.phase === 'confirm') return app.game.pending?.responder === 0;
     return app.game.active === 0;
@@ -406,9 +417,11 @@ function renderBattle() {
   renderCostMeter($('#foe-cost'), theirs);
   $('#turn-label').textContent = state.phase === 'over'
     ? '試合終了'
-    : state.phase === 'confirm'
-      ? '確認中'
-      : `${state.players[state.active].name}のターン`;
+    : state.phase === 'mulligan'
+      ? '手札の確認'
+      : state.phase === 'confirm'
+        ? '確認中'
+        : `${state.players[state.active].name}のターン`;
 
   const meLeader = $('#me-leader');
   const foeLeader = $('#foe-leader');
@@ -470,6 +483,40 @@ function renderBattle() {
   $('#btn-cancel').hidden = !(app.selectedHandUid || app.selectedAttacker || app.pendingPlay);
 
   renderCounter(state);
+  renderMulligan(state);
+}
+
+function renderMulligan(state) {
+  const overlay = $('#mulligan-overlay');
+  if (state.phase !== 'mulligan' || (app.mode === 'local' && !app.hotseatReady)) {
+    overlay.hidden = true;
+    return;
+  }
+  const seat = mulliganSeat();
+  const player = state.players[seat];
+  const waiting = !!player?.mulliganDone;
+  overlay.hidden = false;
+  $('#mulligan-text').textContent = waiting
+    ? '相手の引き直しを待っています。'
+    : '戻すカードを選んでください。選んだ枚数だけ引き直せます。引き直しは1度だけです。';
+  const box = $('#mulligan-cards');
+  box.replaceChildren();
+  $('#btn-mulligan-redraw').hidden = waiting;
+  $('#btn-mulligan-keep').hidden = waiting;
+  if (waiting) return;
+  const selected = new Set(app.mulliganUids);
+  for (const held of player.hand || []) {
+    const card = getCard(held.cardId);
+    const el = cardEl(card, { className: 'side-ally' });
+    el.dataset.uid = held.uid;
+    if (selected.has(held.uid)) el.classList.add('mulligan-pick');
+    el.onclick = () => {
+      if (selected.has(held.uid)) app.mulliganUids = app.mulliganUids.filter((uid) => uid !== held.uid);
+      else app.mulliganUids = [...app.mulliganUids, held.uid];
+      renderMulligan(currentView());
+    };
+    box.append(el);
+  }
 }
 
 function fillUnits(root, state, seat, board) {
@@ -674,11 +721,18 @@ function playActionSfx(action, state) {
 
 function maybeHandoff() {
   if (app.mode !== 'local' || app.game.phase === 'over') return;
-  const nextSeat = app.game.phase === 'confirm' ? app.game.pending.responder : app.game.active;
+  let nextSeat = app.game.phase === 'confirm' ? app.game.pending.responder : app.game.active;
+  if (app.game.phase === 'mulligan') {
+    const pendingSeat = app.game.players.findIndex((player) => !player.mulliganDone);
+    if (pendingSeat < 0) return;
+    nextSeat = pendingSeat;
+  }
   if (nextSeat !== app.viewingSeat) {
     app.hotseatReady = false;
     app.handoffSeat = nextSeat;
+    app.mulliganUids = [];
     $('#handoff-overlay').hidden = false;
+    $('#mulligan-overlay').hidden = true;
     $('#handoff-text').textContent = `${app.game.players[nextSeat].name}に画面を渡してください。`;
   }
 }
@@ -688,20 +742,24 @@ function scheduleAi() {
   if (!app.game || app.game.phase === 'over') return;
   let seat = null;
   if (app.mode === 'cpu') {
-    if (app.game.phase === 'confirm' && app.game.pending.responder === 1) seat = 1;
+    if (app.game.phase === 'mulligan' && !app.game.players[1].mulliganDone) seat = 1;
+    else if (app.game.phase === 'confirm' && app.game.pending.responder === 1) seat = 1;
     else if (app.game.phase === 'main' && app.game.active === 1) seat = 1;
   }
   if (app.mode === 'host') {
     const cpuSeat = app.game.players.findIndex((p) => p.isCPU);
     if (cpuSeat >= 0) {
-      if (app.game.phase === 'confirm' && app.game.pending.responder === cpuSeat) seat = cpuSeat;
+      if (app.game.phase === 'mulligan' && !app.game.players[cpuSeat].mulliganDone) seat = cpuSeat;
+      else if (app.game.phase === 'confirm' && app.game.pending.responder === cpuSeat) seat = cpuSeat;
       else if (app.game.phase === 'main' && app.game.active === cpuSeat) seat = cpuSeat;
     }
   }
   if (seat == null) return;
   app.aiTimer = setTimeout(() => {
     if (!app.game || app.game.phase === 'over') return;
-    const fallback = app.game.phase === 'confirm' ? { type: 'pass_confirm' } : { type: 'end_turn' };
+    const fallback = app.game.phase === 'mulligan'
+      ? { type: 'mulligan', uids: [] }
+      : app.game.phase === 'confirm' ? { type: 'pass_confirm' } : { type: 'end_turn' };
     const action = nextAiAction(app.game, seat) || fallback;
     const before = app.game;
     applyLocalAction(seat, action);
@@ -731,7 +789,9 @@ function startMatch({ mode, players, firstSeat = 0 }) {
   app.handoffSeat = null;
   app.lastAction = null;
   app.outcomeShown = false;
+  app.mulliganUids = [];
   $('#handoff-overlay').hidden = true;
+  $('#mulligan-overlay').hidden = true;
   $('#outcome-overlay').hidden = true;
   $('#btn-concede').hidden = false;
   $('#btn-battle-reconnect').hidden = true;
@@ -1376,8 +1436,10 @@ function handleNetEvent({ from, data }) {
     app.selectedHandUid = null;
     app.selectedAttacker = null;
     app.pendingPlay = null;
+    app.mulliganUids = [];
     $('#btn-battle-reconnect').hidden = true;
     $('#handoff-overlay').hidden = true;
+    $('#mulligan-overlay').hidden = true;
     closeCardInspect();
     saveRejoin(app.net.roomCode, app.localName, app.localSeat);
     showScreen('screen-battle');
@@ -1537,6 +1599,20 @@ function bind() {
   };
   $('#btn-cancel').onclick = clearSelection;
   $('#btn-pass-counter').onclick = () => sendAction({ type: 'pass_confirm' });
+  $('#btn-mulligan-keep').onclick = () => {
+    app.mulliganUids = [];
+    sendAction({ type: 'mulligan', uids: [] });
+  };
+  $('#btn-mulligan-redraw').onclick = () => {
+    if (!app.mulliganUids.length) {
+      toast('戻すカードを選んでください');
+      playSfx('error');
+      return;
+    }
+    const uids = [...app.mulliganUids];
+    app.mulliganUids = [];
+    sendAction({ type: 'mulligan', uids });
+  };
   $('#btn-mute').onclick = () => {
     unlockSfx();
     setMuted(!isMuted());
@@ -1553,6 +1629,7 @@ function bind() {
     app.hotseatReady = true;
     $('#handoff-overlay').hidden = true;
     renderBattle();
+    scheduleAi();
     scheduleConfirm();
   };
   $('#btn-battle-reconnect').onclick = () => connectLobby();
