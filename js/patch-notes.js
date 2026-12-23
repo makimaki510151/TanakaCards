@@ -4,6 +4,14 @@
  */
 export const PATCH_NOTES = [
   {
+    version: '0.7.17',
+    date: '2026-12-23',
+    title: 'オフライン戦のCPU',
+    items: [
+      'オフライン戦の相手は、デッキごとに狙いを持って戦うようにした。',
+    ],
+  },
+  {
     version: '0.7.16',
     date: '2026-12-22',
     title: 'パックのまとめ開封',
