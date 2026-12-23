@@ -364,8 +364,8 @@ export function unownedCardIdsFromDeck(collection, deck) {
 
 export const OFFLINE_WIN_STONES = 5;
 export const OFFLINE_COMPLETE_BONUS_STONES = 1;
-export const MULTI_WIN_STONES = 20;
-export const MULTI_LOSS_STONES = 10;
+export const MULTI_WIN_STONES = 40;
+export const MULTI_LOSS_STONES = 20;
 
 export function rewardOfflineWin(_battleId, foeDeck, random = Math.random) {
   let collection = loadCollection();

@@ -377,7 +377,7 @@ test('第1弾のオフライン勝利も未所持カード1枚と田中石5個�
 
 test('マルチの勝敗で田中石を配る', () => {
   const before = loadCollection().stones;
-  assert.equal(rewardMultiplayer('win').stones, 20);
-  assert.equal(rewardMultiplayer('loss').stones, 10);
-  assert.equal(loadCollection().stones, before + 30);
+  assert.equal(rewardMultiplayer('win').stones, 40);
+  assert.equal(rewardMultiplayer('loss').stones, 20);
+  assert.equal(loadCollection().stones, before + 60);
 });
