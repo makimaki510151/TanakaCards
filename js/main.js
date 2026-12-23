@@ -40,6 +40,7 @@ import {
   loadPlayerName,
   openOwnedPacks,
   ownedCount,
+  packCards,
   MAX_PACK_OPEN,
   tradeableCount,
   OFFLINE_WIN_STONES,
@@ -88,6 +89,9 @@ const app = {
   collectionSort: 'default',
   collectionOrder: 'asc',
   collectionOwnedOnly: false,
+  shopPackId: '',
+  shopPackFilter: 'all',
+  shopOpenUid: '',
   deckFilter: 'all',
   deckQuery: '',
   deckSort: 'default',
@@ -2380,6 +2384,13 @@ function renderShop() {
     item.dataset.packId = pack.id;
     const owned = collection.packs.filter((entry) => entry.packId === pack.id).length;
     item.innerHTML = `<strong>${pack.name}</strong><span class="hint">カード${pack.size}枚　田中石${pack.cost}個　所持${owned}</span>`;
+    const actions = document.createElement('div');
+    actions.className = 'row-actions';
+    const cardsButton = document.createElement('button');
+    cardsButton.className = 'btn';
+    cardsButton.type = 'button';
+    cardsButton.textContent = '出るカード';
+    cardsButton.onclick = () => openShopPack(pack.id);
     const button = document.createElement('button');
     button.className = 'btn primary';
     button.type = 'button';
@@ -2390,17 +2401,65 @@ function renderShop() {
         toast(bought.error);
         return;
       }
+      app.shopOpenUid = bought.pack.uid;
       renderShop();
       toast('パックを獲得しました');
+    };
+    actions.append(cardsButton, button);
+    const justBought = collection.packs.find((entry) => entry.uid === app.shopOpenUid && entry.packId === pack.id);
+    if (justBought) {
       const openNow = document.createElement('button');
       openNow.className = 'btn';
       openNow.type = 'button';
       openNow.textContent = '今すぐ開封';
-      openNow.onclick = () => beginPackOpen([bought.pack.uid], 'screen-shop');
-      $(`#shop-list .pack-item[data-pack-id="${pack.id}"]`)?.append(openNow);
-    };
-    item.append(button);
+      openNow.onclick = () => beginPackOpen([justBought.uid], 'screen-shop');
+      actions.append(openNow);
+    }
+    item.append(actions);
     list.append(item);
+  }
+}
+
+function openShopPack(packId) {
+  app.shopPackId = packId;
+  app.shopPackFilter = 'all';
+  renderShopPack();
+  showScreen('screen-shop-pack');
+}
+
+function renderShopPack() {
+  const pack = SHOP_PACKS.find((item) => item.id === app.shopPackId);
+  const collection = loadCollection();
+  const pool = pack ? packCards(pack.id) : [];
+  $('#shop-pack-title').textContent = pack ? pack.name : 'パックのカード';
+  $('#shop-pack-note').textContent = pack
+    ? `このパックから出るカードです。${pool.length}枚あります。`
+    : 'そのパックはありません。';
+  const filters = $('#shop-pack-filters');
+  filters.replaceChildren();
+  for (const [id, label] of [['all', 'すべて'], ...Object.entries(CARD_TYPES)]) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    button.classList.toggle('active', app.shopPackFilter === id);
+    button.onclick = () => { app.shopPackFilter = id; renderShopPack(); };
+    filters.append(button);
+  }
+  const cards = pool.filter((card) => app.shopPackFilter === 'all' || card.type === app.shopPackFilter);
+  const ids = cards.map((card) => card.id);
+  $('#shop-pack-empty').hidden = cards.length > 0;
+  const grid = $('#shop-pack-grid');
+  grid.replaceChildren();
+  for (const card of cards) {
+    const el = cardEl(card, { showLeaderHp: card.type === 'character', inspectIds: ids });
+    if (!ownedCount(collection, card.id)) el.classList.add('unowned');
+    el.onclick = () => openCardInspect(card.id, { inspectIds: ids, showLeaderHp: card.type === 'character' });
+    const count = document.createElement('div');
+    count.className = 'hint';
+    count.textContent = `所持 ${ownedCount(collection, card.id)}`;
+    const wrap = document.createElement('div');
+    wrap.append(el, count);
+    grid.append(wrap);
   }
 }
 
@@ -2838,6 +2897,7 @@ function bind() {
   $('#btn-offline-back').onclick = () => showScreen('screen-title');
   $('#btn-shop').onclick = () => { renderShop(); showScreen('screen-shop'); };
   $('#btn-shop-back').onclick = () => { renderTitleMeta(); showScreen('screen-title'); };
+  $('#btn-shop-pack-back').onclick = () => { renderShop(); showScreen('screen-shop'); };
   $('#btn-packs').onclick = () => { renderPacks(); showScreen('screen-packs'); };
   $('#btn-packs-back').onclick = () => { renderTitleMeta(); showScreen('screen-title'); };
   $('#btn-daily-open').onclick = () => openNextDailyPack();
