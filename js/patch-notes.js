@@ -4,6 +4,14 @@
  */
 export const PATCH_NOTES = [
   {
+    version: '0.7.32',
+    date: '2026-12-24',
+    title: '墓地画面の収まり',
+    items: [
+      'スマホで墓地の画面が横にはみ出さないようにした。',
+    ],
+  },
+  {
     version: '0.7.31',
     date: '2026-12-24',
     title: '墓地のカード並び',

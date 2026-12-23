@@ -1133,6 +1133,7 @@ function renderGrave() {
     : '入った順に並んでいます。カードを押すと詳細を見られます。';
   const list = $('#grave-list');
   list.replaceChildren();
+  list.scrollLeft = 0;
   if (!grave.length) {
     const empty = document.createElement('p');
     empty.className = 'grave-empty';
