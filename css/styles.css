@@ -19,6 +19,10 @@
 html, body { margin: 0; min-height: 100%; }
 #safe-area-probe {
   position: fixed;
+  left: 0;
+  bottom: 0;
+  width: 0;
+  height: 0;
   visibility: hidden;
   pointer-events: none;
   padding:
@@ -26,6 +30,20 @@ html, body { margin: 0; min-height: 100%; }
     env(safe-area-inset-right, 0px)
     env(safe-area-inset-bottom, 0px)
     env(safe-area-inset-left, 0px);
+  margin:
+    env(safe-area-max-inset-top, 0px)
+    env(safe-area-max-inset-right, 0px)
+    env(safe-area-max-inset-bottom, 0px)
+    env(safe-area-max-inset-left, 0px);
+}
+#viewport-size-probe {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100dvw;
+  height: 100dvh;
+  visibility: hidden;
+  pointer-events: none;
 }
 body {
   font-family: var(--font);
@@ -1044,12 +1062,13 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
     left: var(--vv-left, 0px);
     width: var(--vv-width, 100%);
     height: var(--vv-height, 100dvh);
+    max-height: var(--vv-height, 100dvh);
     overflow: hidden;
     padding:
-      var(--safe-top, env(safe-area-inset-top, 0px))
-      var(--safe-right, env(safe-area-inset-right, 0px))
-      var(--safe-bottom, env(safe-area-inset-bottom, 0px))
-      var(--safe-left, env(safe-area-inset-left, 0px));
+      max(var(--safe-top, 0px), env(safe-area-inset-top, 0px), env(safe-area-max-inset-top, 0px))
+      max(var(--safe-right, 0px), env(safe-area-inset-right, 0px), env(safe-area-max-inset-right, 0px))
+      max(var(--safe-bottom, 0px), env(safe-area-inset-bottom, 0px), env(safe-area-max-inset-bottom, 0px))
+      max(var(--safe-left, 0px), env(safe-area-inset-left, 0px), env(safe-area-max-inset-left, 0px));
     z-index: 1;
   }
   .battle-shell { grid-template-columns: 1fr; height: 100%; min-height: 0; }
@@ -1057,10 +1076,10 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
   #screen-battle.log-open .log-panel {
     display: flex;
     position: fixed;
-    top: calc(var(--vv-top, 0px) + var(--safe-top, env(safe-area-inset-top, 0px)) + 0.35rem);
-    left: calc(var(--vv-left, 0px) + var(--safe-left, env(safe-area-inset-left, 0px)) + 0.35rem);
-    width: calc(var(--vv-width, 100%) - var(--safe-left, env(safe-area-inset-left, 0px)) - var(--safe-right, env(safe-area-inset-right, 0px)) - 0.7rem);
-    height: calc(var(--vv-height, 100dvh) - var(--safe-top, env(safe-area-inset-top, 0px)) - var(--safe-bottom, env(safe-area-inset-bottom, 0px)) - 0.7rem);
+    top: calc(var(--vv-top, 0px) + var(--safe-top, 0px) + 0.35rem);
+    left: calc(var(--vv-left, 0px) + var(--safe-left, 0px) + 0.35rem);
+    width: calc(var(--vv-width, 100%) - var(--safe-left, 0px) - var(--safe-right, 0px) - 0.7rem);
+    height: calc(var(--vv-height, 100dvh) - var(--safe-top, 0px) - var(--safe-bottom, 0px) - 0.7rem);
     z-index: 18;
     max-height: none;
     box-shadow: 0 8px 24px rgba(31, 28, 24, 0.18);
@@ -1125,13 +1144,17 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
     overflow: hidden;
   }
   .me-hand {
+    height: var(--battle-hand-h, auto);
+    max-height: var(--battle-hand-h, none);
     min-height: 0;
     align-items: flex-start;
+    overflow-x: auto;
+    overflow-y: hidden;
   }
   .me-hand .card {
     width: var(--battle-hand-w, 96px);
-    height: auto;
-    min-height: calc(var(--battle-hand-w, 96px) * 1.41421356237);
+    height: var(--battle-hand-h, auto);
+    min-height: 0;
     aspect-ratio: auto;
   }
   .foe-hand .card {

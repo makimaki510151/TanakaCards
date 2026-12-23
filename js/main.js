@@ -1,7 +1,7 @@
 /** 画面操作と、MkMk Street と同じホスト権威の通信。 */
 
 import { APP_VERSION } from './version.js';
-import { layoutMobileBattle } from './battle-layout.js';
+import { layoutMobileBattle, visibleBattleFrame } from './battle-layout.js';
 import { logTextParts } from './log-text.js';
 import { PATCH_NOTES } from './patch-notes.js';
 import { createNet } from './net.js';
@@ -188,14 +188,54 @@ const BATTLE_VIEW_VARS = [
 
 function readSafeArea() {
   const probe = $('#safe-area-probe');
-  if (!probe) return { top: 0, right: 0, bottom: 0, left: 0 };
+  if (!probe) {
+    return {
+      top: 0, right: 0, bottom: 0, left: 0,
+      maxTop: 0, maxRight: 0, maxBottom: 0, maxLeft: 0,
+    };
+  }
   const style = getComputedStyle(probe);
   return {
     top: parseFloat(style.paddingTop) || 0,
     right: parseFloat(style.paddingRight) || 0,
     bottom: parseFloat(style.paddingBottom) || 0,
     left: parseFloat(style.paddingLeft) || 0,
+    maxTop: parseFloat(style.marginTop) || 0,
+    maxRight: parseFloat(style.marginRight) || 0,
+    maxBottom: parseFloat(style.marginBottom) || 0,
+    maxLeft: parseFloat(style.marginLeft) || 0,
   };
+}
+
+function readViewportUnitSize() {
+  const probe = $('#viewport-size-probe');
+  if (!probe) return { width: 0, height: 0 };
+  const rect = probe.getBoundingClientRect();
+  return { width: rect.width, height: rect.height };
+}
+
+function battleContentBox(screen) {
+  const rect = screen.getBoundingClientRect();
+  const style = getComputedStyle(screen);
+  return {
+    top: rect.top + (parseFloat(style.paddingTop) || 0),
+    bottom: rect.bottom - (parseFloat(style.paddingBottom) || 0),
+  };
+}
+
+function battleBottomOverflow(screen) {
+  const box = battleContentBox(screen);
+  const nodes = [
+    screen.querySelector('.battle-bottom'),
+    screen.querySelector('#btn-end-turn'),
+    ...screen.querySelectorAll('#me-hand .card'),
+  ];
+  let overflow = 0;
+  for (const node of nodes) {
+    if (!node) continue;
+    overflow = Math.max(overflow, node.getBoundingClientRect().bottom - box.bottom);
+  }
+  return overflow;
 }
 
 function clearBattleViewport(screen) {
@@ -211,44 +251,69 @@ function syncBattleViewport() {
     return;
   }
   const view = window.visualViewport;
-  const top = view?.offsetTop || 0;
-  const left = view?.offsetLeft || 0;
-  const width = view?.width || window.innerWidth;
-  const height = view?.height || window.innerHeight;
   const safe = readSafeArea();
-  screen.style.setProperty('--vv-top', `${top}px`);
-  screen.style.setProperty('--vv-left', `${left}px`);
-  screen.style.setProperty('--vv-width', `${width}px`);
-  screen.style.setProperty('--vv-height', `${height}px`);
-  screen.style.setProperty('--safe-top', `${safe.top}px`);
-  screen.style.setProperty('--safe-right', `${safe.right}px`);
-  screen.style.setProperty('--safe-bottom', `${safe.bottom}px`);
-  screen.style.setProperty('--safe-left', `${safe.left}px`);
+  const unit = readViewportUnitSize();
+  const frame = visibleBattleFrame({
+    visualTop: view?.offsetTop || 0,
+    visualLeft: view?.offsetLeft || 0,
+    visualWidth: view?.width || window.innerWidth,
+    visualHeight: view?.height || window.innerHeight,
+    layoutWidth: window.innerWidth,
+    layoutHeight: window.innerHeight,
+    clientWidth: document.documentElement.clientWidth,
+    clientHeight: document.documentElement.clientHeight,
+    unitWidth: unit.width,
+    unitHeight: unit.height,
+    safeTop: safe.top,
+    safeRight: safe.right,
+    safeBottom: safe.bottom,
+    safeLeft: safe.left,
+    safeMaxTop: safe.maxTop,
+    safeMaxRight: safe.maxRight,
+    safeMaxBottom: safe.maxBottom,
+    safeMaxLeft: safe.maxLeft,
+  });
+  screen.style.setProperty('--vv-top', `${frame.top}px`);
+  screen.style.setProperty('--vv-left', `${frame.left}px`);
+  screen.style.setProperty('--vv-width', `${frame.width}px`);
+  screen.style.setProperty('--vv-height', `${frame.height}px`);
+  screen.style.setProperty('--safe-top', `${frame.padTop}px`);
+  screen.style.setProperty('--safe-right', `${frame.padRight}px`);
+  screen.style.setProperty('--safe-bottom', `${frame.padBottom}px`);
+  screen.style.setProperty('--safe-left', `${frame.padLeft}px`);
 
   const battle = screen.querySelector('.battle');
   const topBar = screen.querySelector('.battle-top');
   const bottomBar = screen.querySelector('.battle-bottom');
   if (!battle || !topBar || !bottomBar) return;
-  const layout = layoutMobileBattle({
-    contentWidth: battle.clientWidth,
-    contentHeight: battle.clientHeight,
-    chromeTop: topBar.getBoundingClientRect().height,
-    chromeBottom: bottomBar.getBoundingClientRect().height,
-    foeHand: 36,
-    gap: 4,
-    lanePadX: 4,
-    lanePadY: 4,
-    unitGap: 4,
-    handCount: $('#me-hand')?.children.length || 1,
-  });
-  screen.style.setProperty('--battle-card-w', `${layout.cardW}px`);
-  screen.style.setProperty('--battle-card-h', `${layout.cardH}px`);
-  screen.style.setProperty('--battle-hand-w', `${layout.handW}px`);
-  screen.style.setProperty('--battle-hand-h', `${layout.handH}px`);
-  screen.style.setProperty('--battle-gap', `${layout.gap}px`);
-  screen.style.setProperty('--battle-unit-gap', `${layout.unitGap}px`);
-  screen.style.setProperty('--battle-foe-hand', `${layout.foeHand}px`);
-  screen.classList.toggle('battle-roomy', layout.mode === 'roomy');
+
+  const applyLayout = (contentHeight) => {
+    const layout = layoutMobileBattle({
+      contentWidth: battle.clientWidth,
+      contentHeight,
+      chromeTop: topBar.getBoundingClientRect().height,
+      chromeBottom: bottomBar.getBoundingClientRect().height,
+      foeHand: 36,
+      gap: 4,
+      lanePadX: 4,
+      lanePadY: 4,
+      unitGap: 4,
+      handCount: $('#me-hand')?.children.length || 1,
+    });
+    screen.style.setProperty('--battle-card-w', `${layout.cardW}px`);
+    screen.style.setProperty('--battle-card-h', `${layout.cardH}px`);
+    screen.style.setProperty('--battle-hand-w', `${layout.handW}px`);
+    screen.style.setProperty('--battle-hand-h', `${layout.handH}px`);
+    screen.style.setProperty('--battle-gap', `${layout.gap}px`);
+    screen.style.setProperty('--battle-unit-gap', `${layout.unitGap}px`);
+    screen.style.setProperty('--battle-foe-hand', `${layout.foeHand}px`);
+    screen.classList.toggle('battle-roomy', layout.mode === 'roomy');
+    return layout;
+  };
+
+  applyLayout(battle.clientHeight);
+  const overflow = battleBottomOverflow(screen);
+  if (overflow > 1) applyLayout(Math.max(0, battle.clientHeight - overflow));
 }
 
 function scheduleBattleViewport() {
@@ -2927,8 +2992,13 @@ function bind() {
 }
 
 window.addEventListener('resize', scheduleBattleViewport);
+window.addEventListener('orientationchange', scheduleBattleViewport);
 battleViewportQuery.addEventListener('change', scheduleBattleViewport);
 window.visualViewport?.addEventListener('resize', scheduleBattleViewport);
 window.visualViewport?.addEventListener('scroll', scheduleBattleViewport);
+if (window.ResizeObserver) {
+  const safeProbe = document.querySelector('#safe-area-probe');
+  if (safeProbe) new ResizeObserver(() => scheduleBattleViewport()).observe(safeProbe);
+}
 
 bind();
