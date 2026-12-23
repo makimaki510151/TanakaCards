@@ -798,6 +798,7 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
   padding: 1rem;
 }
 .overlay[hidden] { display: none; }
+#term-overlay { z-index: 30; }
 #handoff-overlay { background: #1f1c18; }
 #outcome-overlay {
   z-index: 25;

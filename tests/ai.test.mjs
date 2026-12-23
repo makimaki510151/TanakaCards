@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STARTER_DECKS, SERIES1_OFFLINE_DECKS, getCard, offlineDecks } from '../js/cards.js';
+import { STARTER_DECKS, SERIES1_OFFLINE_DECKS, SERIES2_OFFLINE_DECKS, getCard, offlineDecks } from '../js/cards.js';
 import { applyAction, createMatch } from '../js/engine.js';
 import { nextAiAction, planFor } from '../js/ai.js';
 
@@ -167,6 +167,29 @@ test('召喚の総出デッキは、助っ人がいるときに人数分の押�
   const action = nextAiAction(state, 0);
   assert.equal(action.type, 'play');
   assert.equal(action.uid, 'h-hitode');
+});
+
+test('第2弾のオフラインデッキでもCPU同士で試合が最後まで進む', () => {
+  const rng = seqRng(29);
+  let state = createMatch({
+    players: [
+      { name: 'CPU1', deck: SERIES2_OFFLINE_DECKS[0], isCPU: true },
+      { name: 'CPU2', deck: SERIES2_OFFLINE_DECKS[1], isCPU: true },
+    ],
+    rng,
+    firstSeat: 0,
+  });
+  for (let i = 0; i < 500 && state.phase !== 'over'; i++) {
+    const seat = state.phase === 'mulligan'
+      ? state.players.findIndex((player) => !player.mulliganReady)
+      : state.phase === 'confirm' ? state.pending.responder : state.active;
+    const action = nextAiAction(state, seat, rng);
+    assert.ok(action, `手番${seat}で行動がない`);
+    const result = applyAction(state, seat, action);
+    assert.equal(result.ok, true, result.error);
+    state = result.state;
+  }
+  assert.equal(state.phase, 'over');
 });
 
 test('攻撃的なデッキは、重い人物を引き直す', () => {
