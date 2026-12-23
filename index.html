@@ -51,6 +51,12 @@
         <p class="version"><button class="version-link" id="app-version-label" type="button">v—</button></p>
       </header>
       <p class="title-stones" id="title-stones">田中石 0</p>
+      <div class="daily-banner" id="apology-banner" hidden>
+        <p>マルチ対戦の敗北で田中石が渡らない不具合があったため、お詫びとして田中石を50個配布しました。</p>
+        <div class="row-actions">
+          <button class="btn" id="btn-apology-close" type="button">閉じる</button>
+        </div>
+      </div>
       <div class="daily-banner" id="daily-banner" hidden>
         <p id="daily-banner-text"></p>
         <label class="form-field pack-open-count" id="daily-open-count-wrap" hidden>
@@ -277,7 +283,7 @@
           <li>オフライン戦は、初期デッキ、第1弾のカードで組んだデッキ、第2弾のカードで組んだデッキを使う相手と戦います。相手は、そのデッキの狙いへ寄せて戦います。勝つと田中石が5個もらえます。</li>
           <li>オフライン戦に勝つと、相手デッキの持っていないカードをランダムに1枚もらえます。そのデッキのカードを全部持っているときは、田中石を1個多くもらえます。</li>
           <li>オフライン戦で勝って何かを入手したときは、結果画面に田中石とカードを表示します。</li>
-          <li>マルチ対戦では、勝者に田中石40個、敗者に田中石20個が配られます。</li>
+          <li>マルチ対戦では、勝者に田中石40個、敗者に田中石20個が配られます。同じ部屋で続けて対戦しても、勝敗ごとに配ります。</li>
           <li>オンラインは、部屋を作るか部屋に入ります。同じバージョンで入ります。</li>
           <li>オンラインの先行と後攻は、開始時にランダムで決まります。</li>
           <li>決着のあと部屋に戻り、デッキを変えて続けて対戦できます。</li>
