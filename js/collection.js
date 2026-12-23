@@ -67,6 +67,8 @@ const ACTIVE_DECK_KEY = 'tanaka.activeDeck.v1';
 const FOE_DECK_KEY = 'tanaka.foeDeck.v1';
 const NAME_KEY = 'tanaka.playerName';
 const RESET_KEY = 'tanaka.dataReset.2026-12-22';
+const APOLOGY_KEY = 'tanaka.apologyStones.2026-12-24';
+export const APOLOGY_STONES = 50;
 const PLAYER_KEYS = [
   STORAGE_KEY,
   DECK_KEY,
@@ -406,6 +408,16 @@ export function rewardMultiplayer(result) {
   const amount = result === 'win' ? MULTI_WIN_STONES : MULTI_LOSS_STONES;
   const collection = addStones(loadCollection(), amount);
   return { collection, stones: amount };
+}
+
+export function grantApologyStonesOnce() {
+  wipePlayerDataOnce();
+  if (store().getItem(APOLOGY_KEY) === '1') {
+    return { granted: false, stones: 0, collection: loadCollection() };
+  }
+  const collection = addStones(loadCollection(), APOLOGY_STONES);
+  store().setItem(APOLOGY_KEY, '1');
+  return { granted: true, stones: APOLOGY_STONES, collection };
 }
 
 export function validateDeck(deck, collection = loadCollection(), options = {}) {

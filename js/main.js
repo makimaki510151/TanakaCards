@@ -33,6 +33,7 @@ import {
   cpuOpponentDecks,
   getActiveDeck,
   getFoeDeck,
+  grantApologyStonesOnce,
   grantDueDailyPacks,
   loadActiveDeckId,
   loadCollection,
@@ -123,6 +124,7 @@ const app = {
   openingPack: null,
   openReturn: 'screen-title',
   pendingDailyOpen: false,
+  apologyNotice: false,
   tradeDraft: { cards: {}, stones: 0 },
   tradeMine: null,
   tradeTheirs: null,
@@ -1507,7 +1509,7 @@ function tanakaStone() {
 
 function renderMatchReward(root, options = {}) {
   root.replaceChildren();
-  const reward = app.mode === 'offline' ? app.lastReward : null;
+  const reward = app.mode === 'offline' || app.mode === 'host' || app.mode === 'guest' ? app.lastReward : null;
   const hasReward = Boolean(reward && (reward.stones > 0 || reward.cards.length || reward.converted.length));
   root.hidden = !hasReward;
   if (!hasReward) return;
@@ -1567,6 +1569,8 @@ function returnToLobby() {
   clearTimeout(app.aiTimer);
   app.game = null;
   app.outcomeShown = false;
+  app.rewardGranted = false;
+  app.lastReward = null;
   app.mulliganUids = [];
   $('#outcome-overlay').hidden = true;
   $('#mulligan-overlay').hidden = true;
@@ -2509,6 +2513,8 @@ function handleNetEvent({ from, data }) {
     app.pendingChoice = null;
     app.mulliganUids = [];
     app.outcomeShown = false;
+    app.rewardGranted = false;
+    app.lastReward = null;
     app.lastAction = null;
     $('#btn-concede').hidden = false;
     $('#btn-battle-reconnect').hidden = true;
@@ -2562,6 +2568,8 @@ function packName(packId) {
 function renderTitleMeta() {
   const collection = loadCollection();
   $('#title-stones').textContent = `田中石 ${collection.stones || 0}`;
+  const apology = $('#apology-banner');
+  if (apology) apology.hidden = !app.apologyNotice;
   const daily = collection.packs.filter((pack) => pack.source === 'daily');
   const banner = $('#daily-banner');
   if (app.pendingDailyOpen && daily.length) {
@@ -2624,6 +2632,8 @@ function showStarterScreen() {
 }
 
 function enterTitle() {
+  const apology = grantApologyStonesOnce();
+  if (apology.granted) app.apologyNotice = true;
   const collection = loadCollection();
   if (!collection.starterId) {
     showStarterScreen();
@@ -2814,8 +2824,13 @@ function grantMatchReward(state, kind) {
   if (app.mode === 'host' || app.mode === 'guest') {
     const result = kind === 'win' ? 'win' : 'loss';
     const reward = rewardMultiplayer(result);
+    app.lastReward = {
+      stones: reward.stones,
+      cards: [],
+      converted: [],
+    };
     $('#outcome-text').textContent = `${$('#outcome-text').textContent} 田中石を${reward.stones}個獲得しました。`;
-    return null;
+    return app.lastReward;
   }
   return null;
 }
@@ -3183,6 +3198,10 @@ function bind() {
   $('#btn-packs').onclick = () => { renderPacks(); showScreen('screen-packs'); };
   $('#btn-packs-back').onclick = () => { renderTitleMeta(); showScreen('screen-title'); };
   $('#btn-daily-open').onclick = () => openNextDailyPack();
+  $('#btn-apology-close').onclick = () => {
+    app.apologyNotice = false;
+    $('#apology-banner').hidden = true;
+  };
   $('#btn-daily-later').onclick = () => {
     app.pendingDailyOpen = false;
     $('#daily-banner').hidden = true;

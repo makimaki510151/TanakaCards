@@ -30,6 +30,8 @@ import {
   addCards,
   rewardOfflineWin,
   rewardMultiplayer,
+  grantApologyStonesOnce,
+  APOLOGY_STONES,
   ownedCount,
   PACK_SIZE,
   SERIES0_PACK_ID,
@@ -431,6 +433,25 @@ test('マルチの勝敗で田中石を配る', () => {
   assert.equal(rewardMultiplayer('win').stones, 40);
   assert.equal(rewardMultiplayer('loss').stones, 20);
   assert.equal(loadCollection().stones, before + 60);
+});
+
+test('マルチ敗北の田中石は続けて配れる', () => {
+  const before = loadCollection().stones;
+  assert.equal(rewardMultiplayer('loss').stones, 20);
+  assert.equal(rewardMultiplayer('loss').stones, 20);
+  assert.equal(loadCollection().stones, before + 40);
+});
+
+test('お詫びの田中石は一度だけ50個配る', () => {
+  const before = loadCollection().stones;
+  const first = grantApologyStonesOnce();
+  assert.equal(first.granted, true);
+  assert.equal(first.stones, APOLOGY_STONES);
+  assert.equal(loadCollection().stones, before + 50);
+  const second = grantApologyStonesOnce();
+  assert.equal(second.granted, false);
+  assert.equal(second.stones, 0);
+  assert.equal(loadCollection().stones, before + 50);
 });
 
 test('ショップのパックごとに出るカードが分かれる', () => {
