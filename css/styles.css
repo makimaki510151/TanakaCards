@@ -897,6 +897,7 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
   gap: 0.35rem;
 }
 .pack-item strong, .starter-card strong { font-size: 1.05rem; }
+.pack-item .row-actions { margin-top: 0.15rem; }
 .unowned { opacity: 0.42; }
 #screen-open,
 .pack-wrap,

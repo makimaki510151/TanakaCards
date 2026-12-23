@@ -222,6 +222,12 @@ function packPool(pack) {
   return CARDS.filter((card) => ids.has(card.id));
 }
 
+export function packCards(packId) {
+  const pack = PACKS.find((item) => item.id === packId);
+  if (!pack) return [];
+  return packPool(pack).filter((card) => !card.token);
+}
+
 function pickRarity(weights, rng) {
   const entries = Object.entries(weights);
   const total = entries.reduce((s, [, w]) => s + w, 0);
