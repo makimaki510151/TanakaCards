@@ -601,7 +601,7 @@ function renderInspect() {
     role,
     inspect: true,
     compact: false,
-    showLeaderHp: card.type === 'character',
+    showLeaderHp: card.type === 'character' && role !== 'unit',
   }));
   $('#inspect-title').textContent = card.name;
   const box = $('#inspect-effects');
@@ -673,8 +673,8 @@ function renderInspect() {
     }
     if (card.text) {
       const note = document.createElement('p');
-      note.className = 'hint';
-      fillCardText(note, card.text);
+      note.className = role === 'leader' ? 'hint is-inactive' : 'hint';
+      fillCardText(note, role === 'leader' ? `${card.text}（未適用。リーダーのときは適用されません。）` : card.text);
       box.append(note);
     }
   }
