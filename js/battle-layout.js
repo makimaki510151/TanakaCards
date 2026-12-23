@@ -47,6 +47,8 @@ export function visibleBattleFrame({
   clientHeight = 0,
   unitWidth = 0,
   unitHeight = 0,
+  smallWidth = 0,
+  smallHeight = 0,
   safeTop = 0,
   safeRight = 0,
   safeBottom = 0,
@@ -63,12 +65,14 @@ export function visibleBattleFrame({
     positive(layoutWidth) ? Math.max(0, layoutWidth - left) : 0,
     positive(clientWidth),
     positive(unitWidth),
+    positive(smallWidth),
   ].filter((value) => value > 0);
   const heights = [
     positive(visualHeight),
     positive(layoutHeight) ? Math.max(0, layoutHeight - top) : 0,
     positive(clientHeight),
     positive(unitHeight),
+    positive(smallHeight) ? Math.max(0, smallHeight - top) : 0,
   ].filter((value) => value > 0);
   return {
     top,

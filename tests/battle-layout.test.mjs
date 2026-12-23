@@ -114,6 +114,25 @@ test('見えている範囲は表示領域とレイアウト領域の小さい�
   assert.equal(frame.padBottom, 48);
 });
 
+test('スクロールできない画面では、バーが出ている高さに収める', () => {
+  const frame = visibleBattleFrame({
+    visualTop: 0,
+    visualWidth: 412,
+    visualHeight: 915,
+    layoutWidth: 412,
+    layoutHeight: 915,
+    clientWidth: 412,
+    clientHeight: 915,
+    unitWidth: 412,
+    unitHeight: 915,
+    smallWidth: 412,
+    smallHeight: 780,
+    safeMaxBottom: 48,
+  });
+  assert.equal(frame.height, 780);
+  assert.equal(frame.padBottom, 48);
+});
+
 test('安全領域は動的な値と最大値の大きい方を使う', () => {
   const frame = visibleBattleFrame({
     visualWidth: 390,
