@@ -487,7 +487,9 @@ export function saveFoeDeckId(id) {
 }
 
 export function cpuOpponentDecks() {
-  const custom = loadDecks().filter((deck) => !STARTER_DECKS.some((starter) => starter.id === deck.id));
+  const custom = loadDecks().filter((deck) => (
+    !STARTER_DECKS.some((starter) => starter.id === deck.id) && validateDeck(deck).ok
+  ));
   return [
     ...STARTER_DECKS.map((deck) => ({
       id: deck.id,

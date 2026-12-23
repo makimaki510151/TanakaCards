@@ -14,6 +14,7 @@ import {
   loadDecks,
   saveActiveDeckId,
   loadActiveDeckId,
+  cpuOpponentDecks,
   savePlayerName,
   loadPlayerName,
   chooseStarterDeck,
@@ -58,6 +59,43 @@ test('同名4枚は拒否する', () => {
   deck.cards[3] = 'suzuki';
   const result = validateDeck(deck, loadCollection(), { checkOwned: false });
   assert.equal(result.ok, false);
+});
+
+test('未完成のデッキも保存して読み戻せる', () => {
+  const incomplete = {
+    id: 'deck-draft',
+    name: '作りかけ',
+    leaderId: STARTER_DECKS[0].leaderId,
+    cards: STARTER_DECKS[0].cards.slice(0, 5),
+  };
+  saveDecks([incomplete]);
+  assert.equal(loadDecks()[0].name, '作りかけ');
+  assert.equal(loadDecks()[0].cards.length, 5);
+  assert.equal(validateDeck(loadDecks()[0], loadCollection(), { checkOwned: false }).ok, false);
+});
+
+test('未完成の構築デッキは相手デッキに出ない', () => {
+  const complete = {
+    id: 'deck-ready',
+    name: '完成デッキ',
+    leaderId: STARTER_DECKS[0].leaderId,
+    cards: STARTER_DECKS[0].cards.slice(),
+  };
+  const incomplete = {
+    id: 'deck-draft',
+    name: '作りかけ',
+    leaderId: STARTER_DECKS[0].leaderId,
+    cards: STARTER_DECKS[0].cards.slice(0, 5),
+  };
+  const collection = loadCollection();
+  for (const id of [complete.leaderId, ...complete.cards]) {
+    collection.owned[id] = Math.max(collection.owned[id] || 0, 3);
+  }
+  saveCollection(collection);
+  saveDecks([complete, incomplete]);
+  const ids = cpuOpponentDecks().map((deck) => deck.id);
+  assert.equal(ids.includes('deck-ready'), true);
+  assert.equal(ids.includes('deck-draft'), false);
 });
 
 test('構築デッキと名前を保存して読み戻せる', () => {
