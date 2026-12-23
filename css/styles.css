@@ -1068,6 +1068,14 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
 }
 
 @media (max-width: 800px) {
+  #screen-shop-pack .panel-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.25rem;
+  }
+  #shop-pack-grid.card-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .card-tools { grid-template-columns: 1fr; }
   .deck-toolbar, .deck-cols { grid-template-columns: 1fr; }
   .deck-cols { display: flex; flex-direction: column; }

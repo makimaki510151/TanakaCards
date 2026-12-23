@@ -91,6 +91,7 @@ const app = {
   collectionOwnedOnly: false,
   shopPackId: '',
   shopPackFilter: 'all',
+  shopOpenUid: '',
   deckFilter: 'all',
   deckQuery: '',
   deckSort: 'default',
@@ -2400,16 +2401,20 @@ function renderShop() {
         toast(bought.error);
         return;
       }
+      app.shopOpenUid = bought.pack.uid;
       renderShop();
       toast('パックを獲得しました');
+    };
+    actions.append(cardsButton, button);
+    const justBought = collection.packs.find((entry) => entry.uid === app.shopOpenUid && entry.packId === pack.id);
+    if (justBought) {
       const openNow = document.createElement('button');
       openNow.className = 'btn';
       openNow.type = 'button';
       openNow.textContent = '今すぐ開封';
-      openNow.onclick = () => beginPackOpen([bought.pack.uid], 'screen-shop');
-      $(`#shop-list .pack-item[data-pack-id="${pack.id}"] .row-actions`)?.append(openNow);
-    };
-    actions.append(cardsButton, button);
+      openNow.onclick = () => beginPackOpen([justBought.uid], 'screen-shop');
+      actions.append(openNow);
+    }
     item.append(actions);
     list.append(item);
   }
