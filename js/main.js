@@ -1642,7 +1642,7 @@ function fillDeckSelect(decks) {
   for (const deck of decks) {
     const opt = document.createElement('option');
     opt.value = deck.id;
-    opt.textContent = deck.name;
+    opt.textContent = deckOptionLabel(deck);
     sel.append(opt);
   }
   sel.value = app.editingDeck.id;
@@ -1671,7 +1671,17 @@ function renderDeckEditor() {
   fillLeaderSelect();
   $('#deck-leader').value = app.editingDeck.leaderId;
   const check = validateDeck(app.editingDeck);
-  $('#deck-status').textContent = check.ok ? 'このデッキで対戦できます。' : check.errors[0];
+  const saved = currentDecks().some((deck) => deck.id === app.editingDeck.id);
+  const inUse = loadActiveDeckId() === app.editingDeck.id;
+  if (!saved) {
+    $('#deck-status').textContent = check.ok
+      ? 'まだ保存していません。このデッキで対戦できます。'
+      : `まだ保存していません。${check.errors[0]}`;
+  } else if (check.ok) {
+    $('#deck-status').textContent = inUse ? '使用中です。このデッキで対戦できます。' : 'このデッキで対戦できます。';
+  } else {
+    $('#deck-status').textContent = `保存できます。${check.errors[0]}`;
+  }
   $('#deck-count').textContent = String(app.editingDeck.cards.length);
 
   const filters = $('#deck-filters');
@@ -1838,24 +1848,46 @@ function addToDeck(cardId) {
   renderDeckEditor();
 }
 
-function saveEditingDeck() {
-  app.editingDeck.name = ($('#deck-name').value || 'デッキ').trim();
+function syncEditingDeckFields() {
+  app.editingDeck.name = ($('#deck-name').value || 'デッキ').trim() || 'デッキ';
   app.editingDeck.leaderId = $('#deck-leader').value;
-  const check = validateDeck(app.editingDeck);
-  if (!check.ok) {
-    toast(check.errors[0]);
-    return;
-  }
+}
+
+function persistEditingDeck() {
+  syncEditingDeckFields();
   const decks = currentDecks();
   const idx = decks.findIndex((d) => d.id === app.editingDeck.id);
   if (idx >= 0) decks[idx] = app.editingDeck;
   else decks.push(app.editingDeck);
   saveDecks(decks);
-  saveActiveDeckId(app.editingDeck.id);
   fillDeckSelect(decks);
   fillTitleDeckSelects();
+  return decks;
+}
+
+function saveEditingDeck() {
+  persistEditingDeck();
   toast('デッキを保存しました');
   renderDeckEditor();
+}
+
+function useEditingDeck() {
+  syncEditingDeckFields();
+  const check = validateDeck(app.editingDeck);
+  if (!check.ok) {
+    toast(check.errors[0]);
+    renderDeckEditor();
+    return;
+  }
+  persistEditingDeck();
+  saveActiveDeckId(app.editingDeck.id);
+  fillTitleDeckSelects();
+  toast('このデッキを使います');
+  renderDeckEditor();
+}
+
+function deckOptionLabel(deck) {
+  return validateDeck(deck).ok ? deck.name : `${deck.name}（未完成）`;
 }
 
 function fillTitleDeckSelects() {
@@ -1865,7 +1897,7 @@ function fillTitleDeckSelects() {
     for (const deck of decks) {
       const opt = document.createElement('option');
       opt.value = deck.id;
-      opt.textContent = deck.name;
+      opt.textContent = deckOptionLabel(deck);
       sel.append(opt);
     }
     if (decks.some((d) => d.id === selected)) sel.value = selected;
@@ -1892,7 +1924,7 @@ function fillDeckSelectOptions(sel, selected) {
   for (const deck of decks) {
     const opt = document.createElement('option');
     opt.value = deck.id;
-    opt.textContent = deck.name;
+    opt.textContent = deckOptionLabel(deck);
     sel.append(opt);
   }
   if (decks.some((d) => d.id === selected)) sel.value = selected;
@@ -3024,12 +3056,28 @@ function bind() {
     savePlayerName($('#player-name').value);
   });
   $('#title-deck').onchange = () => {
-    saveActiveDeckId($('#title-deck').value);
+    const id = $('#title-deck').value;
+    const deck = currentDecks().find((item) => item.id === id);
+    const check = validateDeck(deck);
+    if (!deck || !check.ok) {
+      toast(check.errors?.[0] || 'このデッキは使えません');
+      fillTitleDeckSelects();
+      return;
+    }
+    saveActiveDeckId(id);
     fillTitleDeckSelects();
   };
   $('#lobby-deck').onchange = () => applyLobbyDeckChoice();
   $('#foe-deck-select').onchange = () => {
-    saveFoeDeckId($('#foe-deck-select').value);
+    const id = $('#foe-deck-select').value;
+    const foe = cpuOpponentDecks().find((deck) => deck.id === id);
+    const check = validateDeck(foe, loadCollection(), { checkOwned: false });
+    if (!foe || !check.ok) {
+      toast(check.errors?.[0] || 'このデッキは使えません');
+      fillTitleDeckSelects();
+      return;
+    }
+    saveFoeDeckId(id);
   };
 
   $('#btn-update').onclick = () => refreshApp();
@@ -3096,6 +3144,7 @@ function bind() {
     showScreen('screen-title');
   };
   $('#btn-deck-save').onclick = saveEditingDeck;
+  $('#btn-deck-use').onclick = useEditingDeck;
   $('#btn-deck-delete').onclick = deleteEditingDeck;
   $('#btn-deck-new').onclick = () => {
     app.editingDeck = {
