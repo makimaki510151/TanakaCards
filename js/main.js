@@ -168,8 +168,21 @@ async function refreshApp() {
 
 function showScreen(id) {
   $$('.screen').forEach((el) => el.classList.toggle('active', el.id === id));
+  if (id !== 'screen-battle') setBattleLogOpen(false);
   if (location.hash) history.replaceState(null, '', `${location.pathname}${location.search}`);
   window.scrollTo(0, 0);
+}
+
+function setBattleLogOpen(open) {
+  const screen = $('#screen-battle');
+  if (!screen) return;
+  screen.classList.toggle('log-open', !!open);
+  const button = $('#btn-battle-log');
+  if (button) button.setAttribute('aria-expanded', open ? 'true' : 'false');
+  if (open) {
+    const logEl = $('#battle-log');
+    if (logEl) logEl.scrollTop = logEl.scrollHeight;
+  }
 }
 
 function renderPatchNotes() {
@@ -989,6 +1002,7 @@ function startMatch({ mode, players, firstSeat = 0 }) {
   $('#btn-concede').hidden = false;
   $('#btn-battle-reconnect').hidden = true;
   closeCardInspect();
+  setBattleLogOpen(false);
   showScreen('screen-battle');
   if (mode === 'local') {
     app.hotseatReady = false;
@@ -2062,6 +2076,7 @@ function handleNetEvent({ from, data }) {
     $('#mulligan-overlay').hidden = true;
     $('#outcome-overlay').hidden = true;
     closeCardInspect();
+    setBattleLogOpen(false);
     saveRejoin(app.net.roomCode, app.localName, app.localSeat);
     showScreen('screen-battle');
     renderBattle();
@@ -2754,6 +2769,10 @@ function bind() {
     app.mulliganUids = [];
     sendAction({ type: 'mulligan', uids });
   };
+  $('#btn-battle-log').onclick = () => {
+    setBattleLogOpen(!$('#screen-battle').classList.contains('log-open'));
+  };
+  $('#btn-battle-log-close').onclick = () => setBattleLogOpen(false);
   $('#btn-mute').onclick = () => {
     unlockSfx();
     setMuted(!isMuted());

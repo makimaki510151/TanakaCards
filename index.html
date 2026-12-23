@@ -240,6 +240,7 @@
         <ul>
           <li>今のコストで使える手札は枠が緑、足りないカードは薄く表示されます。</li>
           <li>記録や確認画面のカード名で効果を見られます。右クリックで拡大します。</li>
+          <li>スマホの対戦では、記録は「記録」ボタンから開きます。盤面と一緒には出しません。</li>
           <li>カードの文中にある助っ人の名前を押すと、その助っ人の詳細を見られます。</li>
           <li>カード一覧とデッキでは、検索と並び替えができます。</li>
           <li>名前と構築したデッキは、この端末に保存されます。</li>
@@ -525,8 +526,11 @@
 
   <section id="screen-battle" class="screen">
     <div class="battle-shell">
-      <aside class="log-panel">
-        <h2>記録</h2>
+      <aside class="log-panel" id="battle-log-panel">
+        <div class="log-panel-head">
+          <h2>記録</h2>
+          <button class="btn small" id="btn-battle-log-close" type="button">閉じる</button>
+        </div>
         <div class="log" id="battle-log"></div>
       </aside>
       <div class="battle">
@@ -538,6 +542,7 @@
           </div>
           <div class="battle-tools">
             <span id="turn-label"></span>
+            <button class="btn small" id="btn-battle-log" type="button" aria-expanded="false" aria-controls="battle-log-panel">記録</button>
             <button class="btn small" id="btn-mute">音</button>
             <button class="btn small" id="btn-battle-reconnect" hidden>再接続</button>
             <button class="btn small" id="btn-concede">投了</button>
