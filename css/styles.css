@@ -273,6 +273,15 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
 .card.selected { outline: 2px solid var(--stamp); }
 .card.mulligan-pick { outline: 3px solid var(--stamp); }
 #mulligan-overlay .panel { max-height: calc(100vh - 2rem); overflow: auto; }
+#look-overlay .panel { max-height: calc(100vh - 2rem); overflow: auto; }
+.card.look-take { outline: 3px solid var(--stamp); }
+.card.look-bottom { outline: 3px solid var(--foe); }
+.look-order {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.75rem;
+  text-align: center;
+}
 .card.ready { outline: 2px solid var(--foe); }
 .card.targetable { outline: 2px dashed var(--stamp); }
 .card-top, .card-bottom {
