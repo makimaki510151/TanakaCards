@@ -788,6 +788,37 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
   display: grid;
   gap: 0.35rem;
 }
+.grave-list {
+  display: grid;
+  gap: 0.45rem;
+  max-height: min(60vh, 520px);
+  overflow: auto;
+  margin: 0.6rem 0;
+}
+.grave-row {
+  display: grid;
+  grid-template-columns: 2.2rem minmax(0, 1fr) auto;
+  gap: 0.45rem;
+  align-items: center;
+}
+.grave-order {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  text-align: right;
+}
+.grave-row .card {
+  width: min(280px, 100%);
+  aspect-ratio: auto;
+  height: auto;
+  min-height: 0;
+  padding: 0.35rem 0.45rem;
+}
+.grave-row .card-name { font-size: 0.95rem; }
+.grave-row .card-effect-text,
+.grave-row .card-plain,
+.grave-row .card-keywords,
+.grave-row .card-bottom { display: none; }
+.grave-empty { color: var(--muted); margin: 0.4rem 0; }
 .overlay {
   position: fixed;
   inset: 0;

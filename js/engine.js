@@ -262,6 +262,11 @@ function leaderPassive(state, seat, op) {
     .reduce((sum, ef) => sum + (ef.value || 0), 0);
 }
 
+function addToGrave(player, cardId) {
+  if (!player || !cardId) return;
+  player.grave.push(cardId);
+}
+
 function recycleDeck(state, seat) {
   const p = state.players[seat];
   const before = p.leader.hp;
@@ -290,7 +295,7 @@ function drawCards(state, seat, n) {
     }
     const cardId = p.deck.shift();
     if (p.hand.length >= MAX_HAND) {
-      p.grave.push(cardId);
+      addToGrave(p, cardId);
       noteClamorCard(state, seat, cardId);
       log(state, `${p.name}の手札がいっぱいで${getCard(cardId).name}を捨てた`, [cardId], seat);
       continue;
@@ -380,8 +385,8 @@ function dismissUnit(state, seat, unit) {
   const index = p.board.findIndex((item) => item.uid === unit.uid);
   if (index < 0) return;
   p.board.splice(index, 1);
-  if (unit.equip) p.grave.push(unit.equip.cardId);
-  if (!getCard(unit.cardId)?.token) p.grave.push(unit.cardId);
+  if (!getCard(unit.cardId)?.token) addToGrave(p, unit.cardId);
+  if (unit.equip) addToGrave(p, unit.equip.cardId);
   log(state, `${getCard(unit.cardId).name}が退場した`, [unit.cardId], seat);
 }
 
@@ -835,8 +840,8 @@ function destroyDead(state) {
       const card = getCard(unit.cardId);
       const equipped = equipCard(unit);
       log(state, `${card.name}が退場した`, [card.id], seat);
-      if (!card?.token) p.grave.push(unit.cardId);
-      if (unit.equip) p.grave.push(unit.equip.cardId);
+      if (!card?.token) addToGrave(p, unit.cardId);
+      if (unit.equip) addToGrave(p, unit.equip.cardId);
       deaths.push({ seat, helper: isHelperUnit(unit), equipped });
       for (const ef of [...(card.effects || []), ...(equipped?.effects || [])]) {
         if (ef.trigger !== 'death') continue;
@@ -1171,7 +1176,7 @@ function applyOps(state, seat, card, targetUid, extra = {}) {
       const index = player.hand.findIndex((item) => item.uid === extra.handUid);
       if (index >= 0) {
         const [discarded] = player.hand.splice(index, 1);
-        player.grave.push(discarded.cardId);
+        addToGrave(player, discarded.cardId);
         noteClamorCard(state, seat, discarded.cardId);
         log(state, `${player.name}が${getCard(discarded.cardId).name}を捨てた`, [discarded.cardId], seat);
         drawCards(state, seat, ef.value || 2);
@@ -1197,13 +1202,13 @@ function applyOps(state, seat, card, targetUid, extra = {}) {
       const cut = Math.min(ef.max || 3, Math.floor(clamorOf(state, seat) / 2));
       state.players[seat].nextSpeechHalfCut = (state.players[seat].nextSpeechHalfCut || 0) + cut;
     }
-    if (ef.op === 'return_grave_speech' && extra.graveId) {
+    if (ef.op === 'return_grave_speech') {
       const player = state.players[seat];
-      const index = player.grave.findIndex((id) => id === extra.graveId && getCard(id)?.type === 'speech');
+      const index = graveSpeechIndex(player, extra);
       if (index >= 0) {
         const [cardId] = player.grave.splice(index, 1);
         if (player.hand.length >= MAX_HAND) {
-          player.grave.push(cardId);
+          player.grave.splice(index, 0, cardId);
           log(state, `${player.name}の手札がいっぱいで${getCard(cardId).name}を戻せなかった`, [cardId], seat);
         } else {
           player.hand.push({ uid: nextUid(), cardId });
@@ -1235,7 +1240,7 @@ function applyOps(state, seat, card, targetUid, extra = {}) {
       if (info?.kind === 'unit') {
         const owner = state.players[info.seat];
         owner.board.splice(info.index, 1);
-        if (info.unit.equip) owner.grave.push(info.unit.equip.cardId);
+        if (info.unit.equip) addToGrave(owner, info.unit.equip.cardId);
         if (getCard(info.unit.cardId)?.token) {
           log(state, `${getCard(info.unit.cardId).name}は手札に戻らず退場した`, [info.unit.cardId], info.seat);
         } else {
@@ -1273,7 +1278,19 @@ function handSpeeches(player, exceptUid) {
 }
 
 function graveSpeeches(player) {
-  return player.grave.filter((id) => getCard(id)?.type === 'speech');
+  return player.grave
+    .map((id, index) => ({ id, index }))
+    .filter((item) => getCard(item.id)?.type === 'speech');
+}
+
+function graveSpeechIndex(player, extra = {}) {
+  if (Number.isInteger(extra.graveIndex)) {
+    const cardId = player.grave[extra.graveIndex];
+    if (cardId && getCard(cardId)?.type === 'speech') return extra.graveIndex;
+    return -1;
+  }
+  if (!extra.graveId) return -1;
+  return player.grave.findIndex((id) => id === extra.graveId && getCard(id)?.type === 'speech');
 }
 
 function playFromHand(state, seat, uid, targetUid, extra = {}) {
@@ -1294,7 +1311,7 @@ function playFromHand(state, seat, uid, targetUid, extra = {}) {
     if (p.cost < cost) return { ok: false, error: 'コストが足りません' };
     p.cost -= cost;
     p.hand.splice(index, 1);
-    p.grave.push(card.id);
+    addToGrave(p, card.id);
     noteClamorCard(state, seat, card.id);
     if (card.type === 'speech') consumeSpeechCostMods(state, seat, held.uid);
     log(state, `${p.name}が「${card.name}」で返した`, [card.id], seat);
@@ -1354,8 +1371,10 @@ function playFromHand(state, seat, uid, targetUid, extra = {}) {
   if (card.needsGraveSpeech) {
     const options = graveSpeeches(p);
     if (!options.length) return { ok: false, error: '戻せる発言がありません' };
-    if (!extra.graveId) return { ok: false, error: 'need_grave', graveIds: [...new Set(options)] };
-    if (!options.includes(extra.graveId)) return { ok: false, error: 'その発言は戻せません' };
+    if (extra.graveIndex == null && !extra.graveId) {
+      return { ok: false, error: 'need_grave', graveIds: options.map((item) => item.id), graveIndexes: options.map((item) => item.index) };
+    }
+    if (graveSpeechIndex(p, extra) < 0) return { ok: false, error: 'その発言は戻せません' };
   }
 
   if (card.type === 'character' && p.board.length >= MAX_BOARD) {
@@ -1392,7 +1411,7 @@ function playFromHand(state, seat, uid, targetUid, extra = {}) {
     const info = findUnit(state, targetUid);
     if (!info || info.seat !== seat) return { ok: false, error: '装備先が不正です' };
     if (info.unit.equip) {
-      p.grave.push(info.unit.equip.cardId);
+      addToGrave(p, info.unit.equip.cardId);
     }
     info.unit.equip = { uid: nextUid(), cardId: card.id };
     info.unit.firstBlock = hasCardKeyword(card, 'first_block');
@@ -1414,7 +1433,7 @@ function playFromHand(state, seat, uid, targetUid, extra = {}) {
 
   if (card.type === 'field') {
     if (state.field) {
-      state.players[state.field.owner].grave.push(state.field.cardId);
+      addToGrave(state.players[state.field.owner], state.field.cardId);
       log(state, `${getCard(state.field.cardId).name}が上書きされた`, [{ cardId: state.field.cardId, seat: state.field.owner }], state.field.owner);
     }
     state.field = { cardId: card.id, owner: seat };
@@ -1425,7 +1444,7 @@ function playFromHand(state, seat, uid, targetUid, extra = {}) {
   }
 
   if (card.type === 'speech') {
-    p.grave.push(card.id);
+    addToGrave(p, card.id);
     log(state, `${p.name}が「${card.name}」を使おうとした`, [card.id], seat);
     openConfirm(state, seat, {
       notice: `${p.name}が「${card.name}」を使おうとした`,
@@ -1438,6 +1457,7 @@ function playFromHand(state, seat, uid, targetUid, extra = {}) {
         choice: extra.choice || null,
         handUid: extra.handUid || null,
         graveId: extra.graveId || null,
+        graveIndex: Number.isInteger(extra.graveIndex) ? extra.graveIndex : null,
       }],
     });
     return { ok: true };
@@ -1748,6 +1768,7 @@ export function applyAction(state, seat, action) {
       choice: action.choice || null,
       handUid: action.handUid || null,
       graveId: action.graveId || null,
+      graveIndex: Number.isInteger(action.graveIndex) ? action.graveIndex : null,
     });
   }
   else if (action?.type === 'attack') result = attack(next, seat, action.attackerUid, action.targetUid);

@@ -96,6 +96,7 @@ const app = {
   selectedAttacker: null,
   pendingPlay: null,
   pendingChoice: null,
+  graveView: null,
   collectionFilter: 'all',
   collectionQuery: '',
   collectionSort: 'default',
@@ -356,7 +357,12 @@ function scheduleBattleViewport() {
 function showScreen(id) {
   $$('.screen').forEach((el) => el.classList.toggle('active', el.id === id));
   document.body.classList.toggle('battle-lock', id === 'screen-battle');
-  if (id !== 'screen-battle') setBattleLogOpen(false);
+  if (id !== 'screen-battle') {
+    setBattleLogOpen(false);
+    app.graveView = null;
+    const graveOverlay = $('#grave-overlay');
+    if (graveOverlay) graveOverlay.hidden = true;
+  }
   if (location.hash) history.replaceState(null, '', `${location.pathname}${location.search}`);
   window.scrollTo(0, 0);
   if (id === 'screen-battle') scheduleBattleViewport();
@@ -969,6 +975,8 @@ function renderBattle() {
   $('#btn-end-turn').disabled = !(canControl() && state.phase === 'main' && state.active === me);
   $('#btn-cancel').hidden = !(app.selectedHandUid || app.selectedAttacker || app.pendingPlay || app.pendingChoice);
   renderPlayChoice();
+  renderGraveButtons(mine, theirs);
+  renderGrave();
 
   renderCounter(state);
   renderMulligan(state);
@@ -1080,9 +1088,89 @@ function renderCounter(state) {
 }
 
 function battleMeta(player) {
-  const base = ` HP ${Math.max(0, player.leader.hp)}  山札 ${player.deckCount ?? player.deck.length}  手札 ${player.handCount ?? player.hand.length}`;
+  const graveCount = player.grave?.length ?? 0;
+  const base = ` HP ${Math.max(0, player.leader.hp)}  山札 ${player.deckCount ?? player.deck.length}  手札 ${player.handCount ?? player.hand.length}  墓地 ${graveCount}`;
   if (!player.clamorVisible) return base;
   return `${base}  喧噪 ${player.clamor ?? 0}`;
+}
+
+function renderGraveButtons(mine, theirs) {
+  const meBtn = $('#btn-me-grave');
+  const foeBtn = $('#btn-foe-grave');
+  if (meBtn) meBtn.textContent = `墓地 ${mine.grave?.length ?? 0}`;
+  if (foeBtn) foeBtn.textContent = `墓地 ${theirs.grave?.length ?? 0}`;
+}
+
+function openGrave(seat, pick = null) {
+  if (app.graveView?.pick && !pick) return;
+  app.graveView = { seat, pick };
+  renderGrave();
+}
+
+function closeGrave() {
+  const picking = !!app.graveView?.pick;
+  app.graveView = null;
+  const overlay = $('#grave-overlay');
+  if (overlay) overlay.hidden = true;
+  if (picking) clearSelection();
+}
+
+function renderGrave() {
+  const overlay = $('#grave-overlay');
+  if (!overlay) return;
+  const view = app.graveView;
+  const state = currentView();
+  if (!view || !state) {
+    overlay.hidden = true;
+    return;
+  }
+  const player = state.players[view.seat];
+  const grave = player?.grave || [];
+  overlay.hidden = false;
+  $('#grave-title').textContent = `${player?.name || '墓地'}の墓地`;
+  $('#grave-hint').textContent = view.pick
+    ? '入った順に並んでいます。戻す発言を選んでください。'
+    : '入った順に並んでいます。カードを押すと詳細を見られます。';
+  const list = $('#grave-list');
+  list.replaceChildren();
+  if (!grave.length) {
+    const empty = document.createElement('p');
+    empty.className = 'grave-empty';
+    empty.textContent = '墓地にカードはありません。';
+    list.append(empty);
+    return;
+  }
+  grave.forEach((cardId, index) => {
+    const card = getCard(cardId);
+    const row = document.createElement('div');
+    row.className = 'grave-row';
+    const order = document.createElement('span');
+    order.className = 'grave-order';
+    order.textContent = String(index + 1);
+    const el = cardEl(card, { compact: true, className: view.seat === app.viewingSeat ? 'side-ally' : 'side-enemy' });
+    el.onclick = () => openCardInspect(cardId, {
+      inspectIds: grave,
+      className: view.seat === app.viewingSeat ? 'side-ally' : 'side-enemy',
+    });
+    row.append(order, el);
+    if (view.pick) {
+      const pick = document.createElement('button');
+      pick.type = 'button';
+      pick.className = 'btn small';
+      const speech = card?.type === 'speech';
+      pick.textContent = speech ? '戻す' : '対象外';
+      pick.disabled = !speech;
+      pick.onclick = () => {
+        if (!speech || !view.pick) return;
+        const next = { ...view.pick, graveIndex: index, graveId: cardId };
+        app.graveView = null;
+        overlay.hidden = true;
+        continuePlay(next);
+      };
+      row.append(pick);
+    }
+    list.append(row);
+  });
 }
 
 function playPayload(pending, extra = {}) {
@@ -1093,6 +1181,7 @@ function playPayload(pending, extra = {}) {
     choice: extra.choice || pending.choice || null,
     handUid: extra.handUid || pending.handUid || null,
     graveId: extra.graveId || pending.graveId || null,
+    graveIndex: Number.isInteger(extra.graveIndex) ? extra.graveIndex : (Number.isInteger(pending.graveIndex) ? pending.graveIndex : null),
   };
 }
 
@@ -1147,16 +1236,17 @@ function continuePlay(pending) {
     renderBattle();
     return;
   }
-  if (card?.needsGraveSpeech && !pending.graveId) {
-    const graveIds = [...new Set(state.players[app.viewingSeat].grave.filter((id) => getCard(id)?.type === 'speech'))];
-    if (!graveIds.length) {
+  if (card?.needsGraveSpeech && !Number.isInteger(pending.graveIndex)) {
+    const grave = state.players[app.viewingSeat].grave || [];
+    const hasSpeech = grave.some((id) => getCard(id)?.type === 'speech');
+    if (!hasSpeech) {
       toast('戻せる発言がありません');
       clearSelection();
       return;
     }
-    app.pendingChoice = { ...pending, graves: graveIds };
     app.pendingPlay = pending;
     app.selectedHandUid = pending.uid;
+    openGrave(app.viewingSeat, pending);
     renderBattle();
     return;
   }
@@ -1279,6 +1369,9 @@ function clearSelection() {
   app.selectedAttacker = null;
   app.pendingPlay = null;
   app.pendingChoice = null;
+  app.graveView = null;
+  const graveOverlay = $('#grave-overlay');
+  if (graveOverlay) graveOverlay.hidden = true;
   renderBattle();
 }
 
@@ -1302,7 +1395,9 @@ function actingSeat() {
 function applyLocalAction(seat, action) {
   const result = applyAction(app.game, seat, action);
   if (!result.ok) {
-    const reason = result.error === 'need_target' ? '対象を選んでください' : (result.error || 'できません');
+    const reason = result.error === 'need_target' ? '対象を選んでください'
+      : result.error === 'need_grave' ? '戻す発言を選んでください'
+        : (result.error || 'できません');
     if (app.mode === 'host' && seat !== app.localSeat) {
       const guest = app.lobbyPlayers.find((p) => !p.isHost);
       if (guest) app.net.sendTo(guest.peerId, { type: 'reject', reason });
@@ -3405,6 +3500,9 @@ function bind() {
     app.mulliganUids = [];
     sendAction({ type: 'mulligan', uids });
   };
+  $('#btn-me-grave').onclick = () => openGrave(app.viewingSeat);
+  $('#btn-foe-grave').onclick = () => openGrave(1 - app.viewingSeat);
+  $('#btn-grave-close').onclick = closeGrave;
   $('#btn-battle-log').onclick = () => {
     setBattleLogOpen(!$('#screen-battle').classList.contains('log-open'));
   };

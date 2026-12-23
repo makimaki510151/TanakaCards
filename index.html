@@ -250,7 +250,8 @@
           <li>攻撃した側だけがダメージを与えます。</li>
           <li>相手の行動のあと、確認を押すまで進みません。そのあいだにカウンターできます。</li>
           <li>まだ攻撃できる人物やリーダーがいるときは、ターン終了を1度だけ止めます。</li>
-          <li>山札がなくなったら使用したカードを戻し、自分のリーダーの体力を半分にします。</li>
+          <li>山札がなくなったら墓地のカードを戻し、自分のリーダーの体力を半分にします。</li>
+          <li>墓地は自分と相手のどちらも、対戦中いつでも確認できます。カードは入った順に並びます。</li>
         </ol>
       </section>
 
@@ -593,6 +594,7 @@
           <div class="side-status">
             <strong id="foe-name">相手</strong>
             <span id="foe-meta"></span>
+            <button class="btn small" id="btn-foe-grave" type="button">墓地</button>
             <div class="cost-meter" id="foe-cost" aria-label="相手のコスト"></div>
           </div>
           <div class="battle-tools">
@@ -624,6 +626,7 @@
           <div class="side-status">
             <strong id="me-name">自分</strong>
             <span id="me-meta"></span>
+            <button class="btn small" id="btn-me-grave" type="button">墓地</button>
             <div class="cost-meter" id="me-cost" aria-label="自分のコスト"></div>
           </div>
           <div class="battle-tools">
@@ -631,6 +634,16 @@
             <button class="btn primary" id="btn-end-turn">ターン終了</button>
           </div>
         </footer>
+      </div>
+    </div>
+    <div class="overlay" id="grave-overlay" hidden>
+      <div class="panel wide">
+        <h2 id="grave-title">墓地</h2>
+        <p class="hint" id="grave-hint">入った順に並んでいます。カードを押すと詳細を見られます。</p>
+        <div class="grave-list" id="grave-list"></div>
+        <div class="row-actions">
+          <button class="btn" id="btn-grave-close" type="button">閉じる</button>
+        </div>
       </div>
     </div>
     <div class="overlay" id="play-choice-overlay" hidden>

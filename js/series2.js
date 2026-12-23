@@ -293,7 +293,7 @@ export const SERIES2_CARDS = [
     cost: 2,
     rarity: 'uncommon',
     needsGraveSpeech: true,
-    effects: [{ name: '言い直し', text: '自分の使用札から発言1枚を手札に戻す。喧噪は減らない。', op: 'return_grave_speech' }],
+    effects: [{ name: '言い直し', text: '自分の墓地から発言1枚を手札に戻す。喧噪は減らない。', op: 'return_grave_speech' }],
   }),
   speech({
     id: 'hakushu',
