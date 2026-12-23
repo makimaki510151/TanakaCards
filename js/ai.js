@@ -17,6 +17,8 @@ const PLANS = {
   'attack-deck': { id: 'attack-deck', style: 'aggro', face: 4, keep: 4 },
   'series1-guard': { id: 'series1-guard', style: 'summon-guard', face: 0, keep: 4 },
   'series1-rally': { id: 'series1-rally', style: 'summon-rally', face: 3, keep: 4 },
+  'series2-listen': { id: 'series2-listen', style: 'clamor-listen', face: 1, keep: 5 },
+  'series2-burst': { id: 'series2-burst', style: 'clamor-burst', face: 3, keep: 4 },
 };
 
 const LEADER_PLANS = {
@@ -25,6 +27,8 @@ const LEADER_PLANS = {
   watanabe: PLANS['attack-deck'],
   miyazaki: PLANS['series1-guard'],
   sakamoto: PLANS['series1-rally'],
+  shibata: PLANS['series2-listen'],
+  murata: PLANS['series2-burst'],
 };
 
 function foeSeat(seat) {
@@ -107,6 +111,10 @@ function scoreState(state, seat, plan) {
     score += me.board.filter((unit) => nameHasMark(getCard(unit.cardId)?.name, plan.mark)).length * 0.8;
   }
   if (plan.style === 'balance' && me.board.length) score += 1.2;
+  if (plan.style === 'clamor-listen' || plan.style === 'clamor-burst') {
+    score += (me.clamor || 0) * (plan.style === 'clamor-burst' ? 0.7 : 0.45);
+  }
+  if (plan.style === 'clamor-listen') score += me.hand.length * 0.4;
   return score;
 }
 
@@ -175,6 +183,11 @@ function playBias(state, seat, action, after, plan) {
   }
   if (plan.style === 'aggro' && card.type === 'character' && card.keywords?.some((item) => (item.id || item) === 'rush')) bias += 1.2;
   if ((plan.style === 'guard' || plan.style === 'summon-guard') && card.keywords?.some((item) => (item.id || item) === 'block')) bias += 1.6;
+  if ((plan.style === 'clamor-listen' || plan.style === 'clamor-burst') && card.type === 'speech') bias += 0.9;
+  if (plan.style === 'clamor-listen' && (card.effects || []).some((effect) => effect.op === 'draw' || effect.op === 'draw_clamor')) bias += 1.1;
+  if (plan.style === 'clamor-burst' && (state.players[seat].clamor || 0) >= 3 && (card.effects || []).some((effect) => String(effect.op || '').includes('damage'))) {
+    bias += 1.6;
+  }
   return bias;
 }
 

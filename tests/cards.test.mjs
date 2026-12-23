@@ -12,6 +12,7 @@ import {
   sortCards,
   cardDescription,
   cardTextParts,
+  TEXT_TERMS,
 } from '../js/cards.js';
 
 const DURATION_MARKERS = ['永続', 'このターンの間', 'ターンの間', '装備している間', '場にいる間', 'フィールドがある間', 'このフィールドがある間'];
@@ -214,4 +215,11 @@ test('カード文中の助っ人名は、長い名前を優先して分ける',
   const generic = cardTextParts('味方の助っ人が2体以上いればカードを1枚引く。');
   assert.equal(generic.some((part) => part.tokenId), false);
   assert.equal(both.map((part) => part.text).join(''), '助っ人さんと急ぎの助っ人さん');
+});
+
+test('カード文中の喧噪数は、喧噪より先に分ける', () => {
+  const parts = cardTextParts('喧噪が3以上なら、喧噪数は関係なくカードを1枚引く。');
+  assert.deepEqual(parts.filter((part) => part.termId).map((part) => part.text), ['喧噪', '喧噪数']);
+  assert.equal(parts.map((part) => part.text).join(''), '喧噪が3以上なら、喧噪数は関係なくカードを1枚引く。');
+  assert.equal(TEXT_TERMS.some((term) => term.text === '喧噪'), true);
 });

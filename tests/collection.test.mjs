@@ -37,7 +37,7 @@ import {
   DAILY_PACK_ID,
   packCards,
 } from '../js/collection.js';
-import { STARTER_DECKS, SERIES1_OFFLINE_DECKS, allCardIds, catalogCards, getCard, offlineDecks } from '../js/cards.js';
+import { STARTER_DECKS, SERIES1_OFFLINE_DECKS, SERIES2_OFFLINE_DECKS, allCardIds, catalogCards, getCard, offlineDecks } from '../js/cards.js';
 
 test('トレードとパックは開いている', () => {
   assert.equal(TRADE_ENABLED, true);
@@ -349,12 +349,22 @@ test('相手デッキのカードを全部持っていると田中石を1個多�
 
 test('第1弾のオフラインデッキは第1弾のカードだけで合法', () => {
   assert.equal(SERIES1_OFFLINE_DECKS.length, 2);
-  assert.equal(offlineDecks().length, STARTER_DECKS.length + SERIES1_OFFLINE_DECKS.length);
+  assert.equal(offlineDecks().length, STARTER_DECKS.length + SERIES1_OFFLINE_DECKS.length + SERIES2_OFFLINE_DECKS.length);
   for (const deck of SERIES1_OFFLINE_DECKS) {
     const result = validateDeck(deck, loadCollection(), { checkOwned: false });
     assert.equal(result.ok, true, `${deck.name}: ${result.errors.join(',')}`);
     assert.equal(getCard(deck.leaderId).pack, 'series1');
     for (const id of deck.cards) assert.equal(getCard(id).pack, 'series1', id);
+  }
+});
+
+test('第2弾のオフラインデッキは第2弾のカードだけで合法', () => {
+  assert.equal(SERIES2_OFFLINE_DECKS.length, 2);
+  for (const deck of SERIES2_OFFLINE_DECKS) {
+    const result = validateDeck(deck, loadCollection(), { checkOwned: false });
+    assert.equal(result.ok, true, `${deck.name}: ${result.errors.join(',')}`);
+    assert.equal(getCard(deck.leaderId).pack, 'series2');
+    for (const id of deck.cards) assert.equal(getCard(id).pack, 'series2', id);
   }
 });
 

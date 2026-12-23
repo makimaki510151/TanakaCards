@@ -1797,9 +1797,25 @@ export function tokenCards() {
   return CARDS.filter((card) => card.token);
 }
 
+export const TEXT_TERMS = [
+  {
+    id: 'clamor',
+    text: '喧噪数',
+    title: '喧噪数',
+    body: '喧噪数は、そのプレイヤーの喧噪の数です。喧噪は、この試合で使った発言の回数です。',
+  },
+  {
+    id: 'clamor',
+    text: '喧噪',
+    title: '喧噪',
+    body: '喧噪は、そのプレイヤーがこの試合で使った発言の回数です。発言が解決したあとで1増えます。今使っている発言は、まだ数えません。カウンターの発言も数えます。喧噪を使うカードがデッキにあるときだけ、自分の喧噪数を表示します。相手の喧噪数は、相手の喧噪使用カードを見てから表示します。',
+  },
+];
+
 export function cardTextParts(text) {
   const source = String(text ?? '');
   const tokens = tokenCards().slice().sort((a, b) => b.name.length - a.name.length || a.name.localeCompare(b.name, 'ja'));
+  const terms = TEXT_TERMS.slice().sort((a, b) => b.text.length - a.text.length);
   const parts = [];
   let index = 0;
   while (index < source.length) {
@@ -1809,9 +1825,19 @@ export function cardTextParts(text) {
       index += token.name.length;
       continue;
     }
+    const term = terms.find((item) => source.startsWith(item.text, index));
+    if (term) {
+      parts.push({ text: term.text, termId: term.id });
+      index += term.text.length;
+      continue;
+    }
     let next = source.length;
     for (const card of tokens) {
       const at = source.indexOf(card.name, index + 1);
+      if (at !== -1 && at < next) next = at;
+    }
+    for (const item of terms) {
+      const at = source.indexOf(item.text, index + 1);
       if (at !== -1 && at < next) next = at;
     }
     parts.push({ text: source.slice(index, next) });
@@ -2052,6 +2078,62 @@ export const SERIES1_OFFLINE_DECKS = [
   },
 ];
 
+export const SERIES2_OFFLINE_DECKS = [
+  {
+    id: 'series2-listen',
+    name: '喧噪の聞き役デッキ',
+    leaderId: 'shibata',
+    cards: [
+      'aoki', 'aoki', 'aoki',
+      'arai', 'arai', 'arai',
+      'hirano', 'hirano',
+      'yokoyama', 'yokoyama',
+      'ueda', 'ueda',
+      'chotto-kiite', 'chotto-kiite', 'chotto-kiite',
+      'zawatsuiteru', 'zawatsuiteru', 'zawatsuiteru',
+      'mouikkai', 'mouikkai',
+      'naisho-mawasu', 'naisho-mawasu',
+      'docchi', 'docchi',
+      'kogoe', 'kogoe',
+      'mada-owaranai', 'mada-owaranai',
+      'iinaoshi',
+      'shuzai-memo', 'shuzai-memo',
+      'mimisen', 'mimisen',
+      'enzetsudai',
+      'kisha-kaiken',
+    ],
+  },
+  {
+    id: 'series2-burst',
+    name: '喧噪の決め手デッキ',
+    leaderId: 'murata',
+    cards: [
+      'ono', 'ono', 'ono',
+      'ando', 'ando',
+      'ueda', 'ueda',
+      'hirano', 'hirano',
+      'chotto-kiite', 'chotto-kiite',
+      'kogoe', 'kogoe', 'kogoe',
+      'yaji-tobasu', 'yaji-tobasu', 'yaji-tobasu',
+      'issei', 'issei',
+      'tatamikakeru', 'tatamikakeru',
+      'zawameki', 'zawameki',
+      'doyomeki', 'doyomeki',
+      'kimezerifu', 'kimezerifu',
+      'honjitsu-shime',
+      'manjo',
+      'sozawameki',
+      'hakushu',
+      'kogata-speaker', 'kogata-speaker',
+      'yudo-hata', 'yudo-hata',
+      'gogai',
+      'zatto',
+      'kanranseki',
+      'heikai-kenso',
+    ],
+  },
+];
+
 export function offlineDecks() {
-  return [...STARTER_DECKS, ...SERIES1_OFFLINE_DECKS];
+  return [...STARTER_DECKS, ...SERIES1_OFFLINE_DECKS, ...SERIES2_OFFLINE_DECKS];
 }

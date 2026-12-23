@@ -15,6 +15,7 @@ import {
   cardMatchesQuery,
   sortCards,
   getCard,
+  TEXT_TERMS,
   keywordLabel,
   keywordSummary,
   keywordText,
@@ -508,8 +509,13 @@ function cardEl(card, extra = {}) {
 
 function cardTextHtml(text) {
   return cardTextParts(text).map((part) => {
-    if (!part.tokenId) return escapeHtml(part.text);
-    return `<span class="token-link" role="button" tabindex="0" data-token-id="${escapeHtml(part.tokenId)}">${escapeHtml(part.text)}</span>`;
+    if (part.tokenId) {
+      return `<span class="token-link" role="button" tabindex="0" data-token-id="${escapeHtml(part.tokenId)}">${escapeHtml(part.text)}</span>`;
+    }
+    if (part.termId) {
+      return `<span class="token-link term-link" role="button" tabindex="0" data-term-id="${escapeHtml(part.termId)}">${escapeHtml(part.text)}</span>`;
+    }
+    return escapeHtml(part.text);
   }).join('');
 }
 
@@ -535,6 +541,34 @@ function bindTokenLinks(root) {
       openTokenInspect(link.dataset.tokenId);
     });
   }
+  for (const link of root.querySelectorAll('.term-link')) {
+    const open = (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      openTermInspect(link.dataset.termId, link.textContent);
+    };
+    link.addEventListener('click', open);
+    link.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') open(event);
+    });
+    link.addEventListener('contextmenu', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      openTermInspect(link.dataset.termId, link.textContent);
+    });
+  }
+}
+
+function openTermInspect(termId, label) {
+  const term = TEXT_TERMS.find((item) => item.text === label) || TEXT_TERMS.find((item) => item.id === termId);
+  if (!term) return;
+  $('#term-title').textContent = term.title;
+  $('#term-text').textContent = term.body;
+  $('#term-overlay').hidden = false;
+}
+
+function closeTermInspect() {
+  $('#term-overlay').hidden = true;
 }
 
 function openTokenInspect(tokenId) {
@@ -3244,13 +3278,20 @@ function bind() {
     if (event.target.closest('button')) playSfx('click');
   });
   $('#btn-inspect-close').onclick = closeCardInspect;
+  $('#btn-term-close').onclick = closeTermInspect;
+  $('#term-overlay').addEventListener('click', (event) => {
+    if (event.target === $('#term-overlay')) closeTermInspect();
+  });
   $('#btn-inspect-prev').onclick = () => stepInspect(-1);
   $('#btn-inspect-next').onclick = () => stepInspect(1);
   $('#inspect-overlay').addEventListener('click', (event) => {
     if (event.target === $('#inspect-overlay')) closeCardInspect();
   });
   document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') closeCardInspect();
+    if (event.key === 'Escape') {
+      if (!$('#term-overlay').hidden) closeTermInspect();
+      else closeCardInspect();
+    }
     if ($('#inspect-overlay').hidden) return;
     if (event.key === 'ArrowLeft') {
       event.preventDefault();
