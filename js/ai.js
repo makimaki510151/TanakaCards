@@ -1,77 +1,323 @@
-/** CPU の簡易思考。合法手を順に試し、攻撃してからターンを終える。 */
+/** CPU の思考。オフラインの相手デッキごとに、そのデッキの狙いへ寄せて手を選ぶ。 */
 
-import { getCard } from './cards.js';
-import { applyAction, canUnitAttack, legalAttackTargets, listLegalTargets } from './engine.js';
+import { getCard, isHelperCard, nameHasMark } from './cards.js';
+import {
+  applyAction,
+  canUnitAttack,
+  computedAtk,
+  legalAttackTargets,
+  listLegalTargets,
+  publicUnit,
+} from './engine.js';
 
-function pick(list, rng) {
-  if (!list.length) return null;
-  return list[Math.floor(rng() * list.length)];
+const PLANS = {
+  'tanaka-basic': { id: 'tanaka-basic', style: 'balance', mark: '田', face: 1, keep: 4 },
+  'sato-guard': { id: 'sato-guard', style: 'guard', face: -1, keep: 5 },
+  'attack-deck': { id: 'attack-deck', style: 'aggro', face: 4, keep: 4 },
+  'series1-guard': { id: 'series1-guard', style: 'summon-guard', face: 0, keep: 4 },
+  'series1-rally': { id: 'series1-rally', style: 'summon-rally', face: 3, keep: 4 },
+};
+
+const LEADER_PLANS = {
+  tanaka: PLANS['tanaka-basic'],
+  sato: PLANS['sato-guard'],
+  watanabe: PLANS['attack-deck'],
+  miyazaki: PLANS['series1-guard'],
+  sakamoto: PLANS['series1-rally'],
+};
+
+function foeSeat(seat) {
+  return seat === 0 ? 1 : 0;
 }
 
-function tryPlay(state, seat, held, rng) {
-  const card = getCard(held.cardId);
-  const targets = listLegalTargets(state, seat, card.id);
-  const targetUid = card.needsTarget ? pick(targets, rng) : null;
-  if (card.needsTarget && card.type !== 'character' && !targetUid) return null;
-  if (card.needsTarget && card.type === 'character' && targets.length && !targetUid) return null;
-  const action = { type: 'play', uid: held.uid, targetUid };
+export function planFor(state, seat) {
+  const player = state.players[seat];
+  if (player?.deckId && PLANS[player.deckId]) return PLANS[player.deckId];
+  if (player?.deckId) return { id: 'generic', style: 'balance', face: 1, keep: 4 };
+  return LEADER_PLANS[player?.leaderId] || { id: 'generic', style: 'balance', face: 1, keep: 4 };
+}
+
+function helpers(player) {
+  return player.board.filter((unit) => isHelperCard(getCard(unit.cardId)));
+}
+
+function hasKeyword(unit, keyword) {
+  const card = getCard(unit.cardId);
+  if (card?.keywords?.some((item) => (item.id || item) === keyword)) return true;
+  const equip = unit.equip ? getCard(unit.equip.cardId) : null;
+  return !!equip?.keywords?.some((item) => (item.id || item) === keyword);
+}
+
+function unitScore(state, seat, unit, plan) {
+  const shown = publicUnit(state, seat, unit, 'unit');
+  let score = shown.atk * 1.5 + shown.hp * 1.15;
+  if (hasKeyword(unit, 'block')) score += plan.style === 'guard' || plan.style === 'summon-guard' ? 4 : 2.2;
+  if (hasKeyword(unit, 'rush')) score += plan.style === 'aggro' ? 1.4 : 0.6;
+  if (hasKeyword(unit, 'pierce')) score += plan.style === 'aggro' ? 1.2 : 0.4;
+  if (isHelperCard(getCard(unit.cardId))) {
+    score += plan.style.startsWith('summon') ? 2.4 : 0.8;
+  }
+  if (plan.mark && nameHasMark(getCard(unit.cardId)?.name, plan.mark)) score += 1.3;
+  if (unit.equip) score += 0.6;
+  return score;
+}
+
+function fieldScore(state, seat, plan) {
+  const field = state.field;
+  if (!field) return 0;
+  const own = field.owner === seat;
+  const id = field.cardId;
+  let score = own ? 1.6 : -1.2;
+  if (!own) return score;
+  if (plan.mark && id === 'taue') score += 2;
+  if (plan.style === 'guard' && (id === 'boheki-kunren' || id === 'kyukei')) score += 2;
+  if (plan.style === 'aggro' && id === 'hanbo') score += 2.2;
+  if (plan.style === 'summon-guard' && (id === 'taiki-retsu' || id === 'tsuyoguchi' || id === 'hikaeshitsu')) score += 2.2;
+  if (plan.style === 'summon-rally' && (id === 'sagyoba' || id === 'uketsuke' || id === 'asa-tenko')) score += 2.2;
+  return score;
+}
+
+function scoreState(state, seat, plan) {
+  if (state.phase === 'over') {
+    if (state.winner === seat) return 10000;
+    if (state.winner == null) return 0;
+    return -10000;
+  }
+  const me = state.players[seat];
+  const foe = state.players[foeSeat(seat)];
+  let score = (me.leader.hp - foe.leader.hp) * (plan.style === 'aggro' || plan.style === 'summon-rally' ? 5.2 : 4.2);
+  score += me.leader.hp * 0.35;
+  for (const unit of me.board) score += unitScore(state, seat, unit, plan);
+  for (const unit of foe.board) score -= unitScore(state, foeSeat(seat), unit, plan) * 0.92;
+  score += me.hand.length * 1.15;
+  score += fieldScore(state, seat, plan);
+  const helperN = helpers(me).length;
+  if (plan.style === 'summon-guard') {
+    score += helperN * 1.6;
+    if (helperN >= 2) score += 2.5;
+    if (me.board.some((unit) => hasKeyword(unit, 'block'))) score += 2;
+  }
+  if (plan.style === 'summon-rally') {
+    score += helperN * 1.8;
+    if (helperN >= 3) score += 4;
+  }
+  if (plan.style === 'guard' && me.board.some((unit) => hasKeyword(unit, 'block'))) score += 2.4;
+  if (plan.mark) {
+    score += me.board.filter((unit) => nameHasMark(getCard(unit.cardId)?.name, plan.mark)).length * 0.8;
+  }
+  if (plan.style === 'balance' && me.board.length) score += 1.2;
+  return score;
+}
+
+function settle(state, seat) {
+  let next = state;
+  for (let i = 0; i < 8; i++) {
+    if (next.phase !== 'confirm' || next.pending?.responder === seat) break;
+    const passed = applyAction(next, next.pending.responder, { type: 'pass_confirm' });
+    if (!passed.ok) break;
+    next = passed.state;
+  }
+  return next;
+}
+
+function preview(state, seat, action) {
   const result = applyAction(state, seat, action);
-  return result.ok ? action : null;
+  if (!result.ok) return null;
+  return settle(result.state, seat);
 }
 
-export function chooseConfirmAction(state, seat, rng = Math.random) {
+function summonNeed(card) {
+  let need = card.type === 'character' ? 1 : 0;
+  for (const effect of card.effects || []) {
+    if (effect.op === 'summon' || effect.op === 'summon_draw_if_helper' || effect.op === 'counter_cancel_summon') {
+      need += effect.value || 1;
+    }
+  }
+  return need;
+}
+
+function playBias(state, seat, action, after, plan) {
+  const held = state.players[seat].hand.find((item) => item.uid === action.uid);
+  const card = getCard(held?.cardId);
+  if (!card) return 0;
+  let bias = 0;
+  const free = 5 - state.players[seat].board.length;
+  const need = summonNeed(card);
+  if (need > free) bias -= plan.style.startsWith('summon') ? 8 : 3;
+  if (plan.style.startsWith('summon') && need > 0 && helpers(after.players[seat]).length > helpers(state.players[seat]).length) {
+    bias += 2.2;
+  }
+  if (card.type === 'equipment' && action.targetUid) {
+    const target = state.players[seat].board.find((unit) => unit.uid === action.targetUid)
+      || (state.players[seat].leader.uid === action.targetUid ? state.players[seat].leader : null);
+    if (target?.equip) bias -= 1.4;
+    if (plan.mark && target && nameHasMark(getCard(target.cardId)?.name, plan.mark) && (card.namedMark === plan.mark)) bias += 2;
+    if (plan.style.startsWith('summon') && target && isHelperCard(getCard(target.cardId)) && (card.id === 'yobi-isu' || card.id === 'rinji-wansho')) {
+      bias += 2;
+    }
+  }
+  if (card.id === 'namae-kakunin' && !state.players[seat].board.some((unit) => nameHasMark(getCard(unit.cardId)?.name, '田'))) {
+    bias -= 3;
+  }
+  if (card.id === 'ninzu-kakunin' && helpers(state.players[seat]).length < 1) bias -= 3;
+  if ((card.id === 'tanaka-call' || card.id === 'taue') && plan.mark) {
+    const named = state.players[seat].board.filter((unit) => nameHasMark(getCard(unit.cardId)?.name, plan.mark)).length;
+    if (!named) bias -= 3.5;
+    else bias += named;
+  }
+  if (card.id === 'hitode-osu') bias += Math.min(3, helpers(state.players[seat]).length) * 1.4;
+  if (card.id === 'mae-ni-dete' || card.id === 'gorei-kakemasu' || card.id === 'narande') {
+    bias += helpers(state.players[seat]).length ? 1.5 : -4;
+  }
+  if ((card.effects || []).some((effect) => effect.op === 'heal_leader') && state.players[seat].leader.hp >= state.players[seat].leader.maxHp) {
+    bias -= 2.5;
+  }
+  if (plan.style === 'aggro' && card.type === 'character' && card.keywords?.some((item) => (item.id || item) === 'rush')) bias += 1.2;
+  if ((plan.style === 'guard' || plan.style === 'summon-guard') && card.keywords?.some((item) => (item.id || item) === 'block')) bias += 1.6;
+  return bias;
+}
+
+function playActions(state, seat) {
+  const player = state.players[seat];
+  const actions = [];
+  for (const held of player.hand) {
+    const card = getCard(held.cardId);
+    if (!card || card.timing === 'counter' || player.cost < card.cost) continue;
+    const targets = listLegalTargets(state, seat, card.id);
+    const optional = card.type === 'character' && !targets.length;
+    if (card.needsTarget && !optional) {
+      for (const targetUid of targets) actions.push({ type: 'play', uid: held.uid, targetUid });
+    } else {
+      actions.push({ type: 'play', uid: held.uid, targetUid: null });
+    }
+  }
+  return actions;
+}
+
+function attackActions(state, seat) {
+  const player = state.players[seat];
+  const actions = [];
+  for (const attacker of [player.leader, ...player.board]) {
+    if (!canUnitAttack(state, seat, attacker.uid)) continue;
+    for (const targetUid of legalAttackTargets(state, seat, attacker.uid)) {
+      actions.push({ type: 'attack', attackerUid: attacker.uid, targetUid });
+    }
+  }
+  return actions;
+}
+
+function bestScored(state, seat, plan, actions, biasFn) {
+  const before = scoreState(state, seat, plan);
+  let best = null;
+  for (const action of actions) {
+    const after = preview(state, seat, action);
+    if (!after) continue;
+    const delta = scoreState(after, seat, plan) - before + (biasFn ? biasFn(state, seat, action, after, plan) : 0);
+    if (!best || delta > best.delta) best = { action, delta, after };
+  }
+  return best;
+}
+
+function lethalAttack(state, seat) {
+  const foe = state.players[foeSeat(seat)];
+  if (foe.board.some((unit) => hasKeyword(unit, 'block'))) return null;
+  let damage = 0;
+  const attacks = [];
+  const player = state.players[seat];
+  for (const attacker of [...player.board, player.leader]) {
+    if (!canUnitAttack(state, seat, attacker.uid)) continue;
+    if (!legalAttackTargets(state, seat, attacker.uid).includes(foe.leader.uid)) continue;
+    damage += computedAtk(state, seat, attacker, attacker.uid === player.leader.uid ? 'leader' : 'unit');
+    attacks.push({ type: 'attack', attackerUid: attacker.uid, targetUid: foe.leader.uid });
+    if (damage >= foe.leader.hp) return attacks[0];
+  }
+  return null;
+}
+
+export function chooseConfirmAction(state, seat) {
   const top = state.pending?.stack?.at(-1);
   if (!top) return { type: 'pass_confirm' };
-  const p = state.players[seat];
-  const counters = p.hand.filter((h) => {
-    const c = getCard(h.cardId);
-    return c?.timing === 'counter' && p.cost >= c.cost;
+  const plan = planFor(state, seat);
+  const player = state.players[seat];
+  const counters = player.hand.filter((held) => {
+    const card = getCard(held.cardId);
+    return card?.timing === 'counter' && player.cost >= card.cost;
   });
   if (!counters.length) return { type: 'pass_confirm' };
   const speech = getCard(top.cardId);
-  const dangerous = (speech?.cost || 0) >= 2 || rng() < 0.45;
-  if (!dangerous) return { type: 'pass_confirm' };
-  counters.sort((a, b) => getCard(a.cardId).cost - getCard(b.cardId).cost);
+  const threat = speechThreat(speech);
+  const careful = plan.style === 'guard' || plan.style === 'summon-guard';
+  if (threat < (careful ? 2 : 3)) return { type: 'pass_confirm' };
+  counters.sort((a, b) => counterValue(state, seat, getCard(b.cardId), plan) - counterValue(state, seat, getCard(a.cardId), plan));
   return { type: 'play', uid: counters[0].uid };
 }
 
-export function chooseMainAction(state, seat, rng = Math.random) {
-  const p = state.players[seat];
-  const playable = p.hand
-    .filter((h) => {
-      const c = getCard(h.cardId);
-      if (!c || c.timing === 'counter') return false;
-      return p.cost >= c.cost;
-    })
-    .sort((a, b) => getCard(b.cardId).cost - getCard(a.cardId).cost);
-
-  for (const held of playable) {
-    const action = tryPlay(state, seat, held, rng);
-    if (action) return action;
+function speechThreat(card) {
+  if (!card) return 0;
+  let threat = card.cost || 0;
+  for (const effect of card.effects || []) {
+    if (effect.op === 'damage_enemy_leader' || effect.op === 'damage_leader_per_helper') threat += 3;
+    if (effect.op === 'damage_enemy_units' || effect.op === 'damage_target' || effect.op === 'destroy_target') threat += 3;
+    if (effect.op === 'summon' || effect.op === 'summon_draw_if_helper') threat += 2;
+    if (effect.op === 'draw' || effect.op === 'draw_by_hand') threat += 2;
+    if (effect.op === 'heal_leader') threat += 1;
+    if (effect.op === 'buff_target' || effect.op === 'buff_helpers' || effect.op === 'buff_named_units') threat += 2;
   }
+  return threat;
+}
 
-  const attackers = [p.leader, ...p.board].filter((u) => canUnitAttack(state, seat, u.uid));
-  for (const attacker of attackers) {
-    const targetUids = legalAttackTargets(state, seat, attacker.uid);
-    if (!targetUids.length) continue;
-    const foe = state.players[seat === 0 ? 1 : 0];
-    const pool = [foe.leader, ...foe.board].filter((unit) => targetUids.includes(unit.uid));
-    const target = pool.find((unit) => unit.hp <= (attacker.atk || 0)) || pool[0];
-    if (target) return { type: 'attack', attackerUid: attacker.uid, targetUid: target.uid };
-  }
+function counterValue(state, seat, card, plan) {
+  let value = 4 - (card.cost || 0);
+  const helperN = helpers(state.players[seat]).length;
+  if (card.id === 'tehai-matte' && helperN >= 2) value += 2;
+  if (card.id === 'kochira-yobu' && state.players[seat].board.length < 5) value += 2;
+  if (card.id === 'hanron' && (plan.style === 'aggro' || plan.style === 'summon-rally')) value += 1.5;
+  if (card.id === 'honto' && (plan.style === 'guard' || plan.style === 'summon-guard')) value += 1.5;
+  if (card.id === 'matte') value += 0.4;
+  return value;
+}
 
-  return { type: 'end_turn' };
+function shouldMulligan(card, hand, plan) {
+  if (!card) return false;
+  if (card.timing === 'counter') return false;
+  if (card.cost >= 6) return true;
+  if (card.cost > plan.keep && !(plan.style === 'guard' && card.keywords?.some((item) => (item.id || item) === 'block'))) return true;
+  if (plan.style === 'aggro' && card.cost >= 4 && !card.keywords?.some((item) => (item.id || item) === 'rush')) return true;
+  const cheap = hand.filter((held) => (getCard(held.cardId)?.cost || 0) <= 2).length;
+  if (cheap === 0 && card.cost >= 4) return true;
+  return false;
 }
 
 export function chooseMulliganAction(state, seat) {
+  const plan = planFor(state, seat);
   const hand = state.players[seat]?.hand || [];
-  const uids = hand
-    .filter((held) => (getCard(held.cardId)?.cost || 0) >= 4)
-    .map((held) => held.uid);
+  const uids = hand.filter((held) => shouldMulligan(getCard(held.cardId), hand, plan)).map((held) => held.uid);
   return { type: 'mulligan', uids };
 }
 
+export function chooseMainAction(state, seat) {
+  const plan = planFor(state, seat);
+  const lethal = lethalAttack(state, seat);
+  if (lethal) return lethal;
+
+  const play = bestScored(state, seat, plan, playActions(state, seat), playBias);
+  if (play && play.delta > 0.6) return play.action;
+
+  const attack = bestScored(state, seat, plan, attackActions(state, seat), (before, who, action, after) => {
+    const foe = before.players[foeSeat(who)];
+    let bias = 0;
+    if (action.targetUid === foe.leader.uid) bias += plan.face;
+    const target = foe.board.find((unit) => unit.uid === action.targetUid);
+    if (target && hasKeyword(target, 'block')) bias += plan.style === 'aggro' ? 1.2 : 2;
+    if (after.players[foeSeat(who)].leader.hp <= 0) bias += 50;
+    return bias;
+  });
+  if (attack && attack.delta > (plan.style === 'guard' ? 0.2 : -0.4)) return attack.action;
+  return { type: 'end_turn' };
+}
+
 export function nextAiAction(state, seat, rng = Math.random) {
+  void rng;
   if (state.phase === 'over') return null;
   if (state.phase === 'mulligan' && !state.players[seat]?.mulliganDone) {
     return chooseMulliganAction(state, seat);
@@ -80,10 +326,10 @@ export function nextAiAction(state, seat, rng = Math.random) {
     return { type: 'mulligan_confirm' };
   }
   if (state.phase === 'confirm' && state.pending?.responder === seat) {
-    return chooseConfirmAction(state, seat, rng);
+    return chooseConfirmAction(state, seat);
   }
   if (state.phase === 'main' && state.active === seat) {
-    return chooseMainAction(state, seat, rng);
+    return chooseMainAction(state, seat);
   }
   return null;
 }

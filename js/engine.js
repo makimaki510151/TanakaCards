@@ -84,6 +84,7 @@ function makePlayer(name, deck, isCPU = false) {
   return {
     name,
     isCPU,
+    deckId: deck.id || null,
     leaderId: deck.leaderId,
     leader: {
       uid: nextUid(),
