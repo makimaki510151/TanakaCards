@@ -789,36 +789,43 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
   gap: 0.35rem;
 }
 .grave-list {
-  display: grid;
-  gap: 0.45rem;
-  max-height: min(60vh, 520px);
-  overflow: auto;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 0.55rem;
+  overflow-x: auto;
+  overflow-y: hidden;
   margin: 0.6rem 0;
+  padding: 0.15rem 0.1rem 0.45rem;
 }
 .grave-row {
-  display: grid;
-  grid-template-columns: 2.2rem minmax(0, 1fr) auto;
-  gap: 0.45rem;
+  display: flex;
+  flex-direction: column;
   align-items: center;
+  gap: 0.28rem;
+  flex: 0 0 auto;
+  width: 118px;
 }
 .grave-order {
   font-variant-numeric: tabular-nums;
   color: var(--muted);
-  text-align: right;
+  text-align: center;
 }
 .grave-row .card {
-  width: min(280px, 100%);
-  aspect-ratio: auto;
+  width: 118px;
+  aspect-ratio: var(--card-ratio);
   height: auto;
-  min-height: 0;
-  padding: 0.35rem 0.45rem;
 }
-.grave-row .card-name { font-size: 0.95rem; }
+.grave-row .card-name { font-size: 0.78rem; line-height: 1.2; }
 .grave-row .card-effect-text,
-.grave-row .card-plain,
-.grave-row .card-keywords,
-.grave-row .card-bottom { display: none; }
+.grave-row .card-plain { font-size: 0.62rem; line-height: 1.25; }
+.grave-row .btn { width: 100%; }
 .grave-empty { color: var(--muted); margin: 0.4rem 0; }
+@media (max-width: 800px) {
+  .grave-row,
+  .grave-row .card { width: 96px; }
+  .grave-row .card-name { font-size: 0.7rem; }
+}
 .overlay {
   position: fixed;
   inset: 0;
