@@ -58,6 +58,7 @@ import {
   canUnitAttack,
   canUseCounterNow,
   createMatch,
+  effectiveCost,
   legalAttackTargets,
   listLegalTargets,
   restoreState,
@@ -84,6 +85,7 @@ const app = {
   selectedHandUid: null,
   selectedAttacker: null,
   pendingPlay: null,
+  pendingChoice: null,
   collectionFilter: 'all',
   collectionQuery: '',
   collectionSort: 'default',
@@ -488,7 +490,7 @@ function cardEl(card, extra = {}) {
   const faceMaxHp = extra.maxHp ?? faceHp;
   btn.dataset.cardId = card.id;
   btn.innerHTML = `
-    <div class="card-top"><span>${card.cost}</span><span>${asLeader ? 'リーダー' : CARD_TYPES[card.type]}</span></div>
+    <div class="card-top"><span>${extra.cost ?? card.cost}</span><span>${asLeader ? 'リーダー' : CARD_TYPES[card.type]}</span></div>
     <div class="card-name">${escapeHtml(card.name)}</div>
     ${keywords ? `<div class="card-keywords">${escapeHtml(keywords)}</div>` : ''}
     ${extra.compact || extra.inspect ? '' : (names ? `<div class="card-effect-name">${escapeHtml(names)}</div>` : '')}
@@ -848,8 +850,8 @@ function renderBattle() {
 
   $('#me-name').textContent = mine.name;
   $('#foe-name').textContent = theirs.name;
-  $('#me-meta').textContent = ` HP ${Math.max(0, mine.leader.hp)}  山札 ${mine.deckCount ?? mine.deck.length}  手札 ${mine.handCount ?? mine.hand.length}`;
-  $('#foe-meta').textContent = ` HP ${Math.max(0, theirs.leader.hp)}  山札 ${theirs.deckCount ?? theirs.deck.length}  手札 ${theirs.handCount ?? theirs.hand.length}`;
+  $('#me-meta').textContent = battleMeta(mine);
+  $('#foe-meta').textContent = battleMeta(theirs);
   renderCostMeter($('#me-cost'), mine);
   renderCostMeter($('#foe-cost'), theirs);
   $('#turn-label').textContent = state.phase === 'over'
@@ -886,9 +888,11 @@ function renderBattle() {
   meHand.replaceChildren();
   for (const held of mine.hand) {
     const card = getCard(held.cardId);
-    const el = cardEl(card, { className: 'side-ally', role: card?.type === 'character' ? 'unit' : '' });
+    const shownCost = card ? effectiveCost(state, me, card, held.uid) : 0;
+    const el = cardEl(card, { className: 'side-ally', role: card?.type === 'character' ? 'unit' : '', cost: shownCost });
     el.dataset.uid = held.uid;
-    const affordable = card && mine.cost >= card.cost;
+    const affordable = card && mine.cost >= shownCost;
+    if (app.pendingPlay?.handUids?.includes(held.uid)) el.classList.add('playable');
     const playable = canControl() && affordable && (
       (state.phase === 'main' && state.active === me && card.timing !== 'counter')
       || (state.phase === 'confirm' && canUseCounterNow(state, me) && card.timing === 'counter')
@@ -917,7 +921,8 @@ function renderBattle() {
     app.endTurnHeld = false;
   }
   $('#btn-end-turn').disabled = !(canControl() && state.phase === 'main' && state.active === me);
-  $('#btn-cancel').hidden = !(app.selectedHandUid || app.selectedAttacker || app.pendingPlay);
+  $('#btn-cancel').hidden = !(app.selectedHandUid || app.selectedAttacker || app.pendingPlay || app.pendingChoice);
+  renderPlayChoice();
 
   renderCounter(state);
   renderMulligan(state);
@@ -1010,8 +1015,9 @@ function renderCounter(state) {
   for (const held of hand) {
     const card = getCard(held.cardId);
     if (card?.timing !== 'counter') continue;
-    const el = cardEl(card, { className: 'side-ally', role: card?.type === 'character' ? 'unit' : '' });
-    const affordable = state.players[mine].cost >= card.cost;
+    const shownCost = effectiveCost(state, mine, card, held.uid);
+    const el = cardEl(card, { className: 'side-ally', role: card?.type === 'character' ? 'unit' : '', cost: shownCost });
+    const affordable = state.players[mine].cost >= shownCost;
     const usable = canUseCounterNow(state, mine) && affordable;
     if (usable) el.classList.add('playable');
     else if (!affordable) el.classList.add('unaffordable');
@@ -1027,30 +1033,158 @@ function renderCounter(state) {
   }
 }
 
+function battleMeta(player) {
+  const base = ` HP ${Math.max(0, player.leader.hp)}  山札 ${player.deckCount ?? player.deck.length}  手札 ${player.handCount ?? player.hand.length}`;
+  if (!player.clamorVisible) return base;
+  return `${base}  喧噪 ${player.clamor ?? 0}`;
+}
+
+function playPayload(pending, extra = {}) {
+  return {
+    type: 'play',
+    uid: pending.uid,
+    targetUid: extra.targetUid || pending.targetUid || null,
+    choice: extra.choice || pending.choice || null,
+    handUid: extra.handUid || pending.handUid || null,
+    graveId: extra.graveId || pending.graveId || null,
+  };
+}
+
+function continuePlay(pending) {
+  const state = currentView();
+  const card = getCard(pending.cardId);
+  const choice = card?.choices?.find((item) => item.id === pending.choice);
+  if (card?.choices?.length && !pending.choice) {
+    app.pendingChoice = pending;
+    app.pendingPlay = pending;
+    app.selectedHandUid = pending.uid;
+    renderBattle();
+    return;
+  }
+  const need = choice?.needsTarget || card?.needsTarget;
+  if (need && !pending.targetUid) {
+    const targets = listLegalTargets(app.game, app.viewingSeat, card.id, pending.choice || null);
+    if (card.type !== 'character' && !targets.length) {
+      toast('対象がいません');
+      clearSelection();
+      return;
+    }
+    if (targets.length) {
+      app.pendingPlay = { ...pending, targets };
+      app.selectedHandUid = pending.uid;
+      renderBattle();
+      return;
+    }
+  }
+  if (card?.needsHandSpeech && !pending.handUid) {
+    const handUids = state.players[app.viewingSeat].hand
+      .filter((item) => item.uid !== pending.uid && getCard(item.cardId)?.type === 'speech')
+      .map((item) => item.uid);
+    if (handUids.length) {
+      app.pendingPlay = { ...pending, handUids, pick: 'speech' };
+      app.selectedHandUid = pending.uid;
+      renderBattle();
+      return;
+    }
+  }
+  if (choice?.needsHand && !pending.handUid) {
+    const handUids = state.players[app.viewingSeat].hand
+      .filter((item) => item.uid !== pending.uid)
+      .map((item) => item.uid);
+    if (!handUids.length) {
+      toast('捨てる手札がありません');
+      clearSelection();
+      return;
+    }
+    app.pendingPlay = { ...pending, handUids, pick: 'discard' };
+    app.selectedHandUid = pending.uid;
+    renderBattle();
+    return;
+  }
+  if (card?.needsGraveSpeech && !pending.graveId) {
+    const graveIds = [...new Set(state.players[app.viewingSeat].grave.filter((id) => getCard(id)?.type === 'speech'))];
+    if (!graveIds.length) {
+      toast('戻せる発言がありません');
+      clearSelection();
+      return;
+    }
+    app.pendingChoice = { ...pending, graves: graveIds };
+    app.pendingPlay = pending;
+    app.selectedHandUid = pending.uid;
+    renderBattle();
+    return;
+  }
+  app.pendingPlay = null;
+  app.pendingChoice = null;
+  app.selectedHandUid = null;
+  sendAction(playPayload(pending));
+}
+
+function renderPlayChoice() {
+  const overlay = $('#play-choice-overlay');
+  if (!overlay) return;
+  const pending = app.pendingChoice;
+  if (!pending) {
+    overlay.hidden = true;
+    return;
+  }
+  overlay.hidden = false;
+  const title = $('#play-choice-title');
+  const box = $('#play-choice-actions');
+  box.replaceChildren();
+  if (pending.graves) {
+    title.textContent = '戻す発言を選ぶ';
+    for (const id of pending.graves) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn';
+      btn.textContent = getCard(id)?.name || id;
+      btn.onclick = () => {
+        const next = { ...pending, graveId: id };
+        app.pendingChoice = null;
+        continuePlay(next);
+      };
+      box.append(btn);
+    }
+    return;
+  }
+  title.textContent = '効果を選ぶ';
+  const card = getCard(pending.cardId);
+  for (const choice of card?.choices || []) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn';
+    btn.textContent = choice.label;
+    btn.onclick = () => {
+      const next = { uid: pending.uid, cardId: pending.cardId, choice: choice.id };
+      app.pendingChoice = null;
+      continuePlay(next);
+    };
+    box.append(btn);
+  }
+}
+
 function onHandClick(held) {
   if (!canControl()) return;
   const state = currentView();
   const card = getCard(held.cardId);
   if (!card) return;
+  if (app.pendingPlay?.handUids) {
+    if (!app.pendingPlay.handUids.includes(held.uid)) {
+      toast('そのカードは選べません');
+      return;
+    }
+    const pending = { ...app.pendingPlay, handUid: held.uid, handUids: null };
+    app.pendingPlay = null;
+    continuePlay(pending);
+    return;
+  }
   if (state.phase === 'confirm') {
     if (card.timing === 'counter') sendAction({ type: 'play', uid: held.uid });
     return;
   }
   app.selectedAttacker = null;
-  if (card.needsTarget) {
-    const targets = listLegalTargets(app.game, app.viewingSeat, card.id);
-    if (card.type !== 'character' && !targets.length) {
-      toast('対象がいません');
-      return;
-    }
-    if (targets.length) {
-      app.pendingPlay = { uid: held.uid, cardId: card.id, targets };
-      app.selectedHandUid = held.uid;
-      renderBattle();
-      return;
-    }
-  }
-  sendAction({ type: 'play', uid: held.uid });
+  continuePlay({ uid: held.uid, cardId: card.id });
 }
 
 function onBoardClick(uid, seat) {
@@ -1060,10 +1194,9 @@ function onBoardClick(uid, seat) {
       toast('その対象は選べません');
       return;
     }
-    const play = app.pendingPlay;
+    const play = { ...app.pendingPlay, targetUid: uid, targets: null };
     app.pendingPlay = null;
-    app.selectedHandUid = null;
-    sendAction({ type: 'play', uid: play.uid, targetUid: uid });
+    continuePlay(play);
     return;
   }
   if (app.selectedAttacker) {
@@ -1099,6 +1232,7 @@ function clearSelection() {
   app.selectedHandUid = null;
   app.selectedAttacker = null;
   app.pendingPlay = null;
+  app.pendingChoice = null;
   renderBattle();
 }
 
@@ -2306,6 +2440,7 @@ function handleNetEvent({ from, data }) {
     app.selectedHandUid = null;
     app.selectedAttacker = null;
     app.pendingPlay = null;
+    app.pendingChoice = null;
     app.mulliganUids = [];
     app.outcomeShown = false;
     app.lastAction = null;
@@ -2328,6 +2463,7 @@ function handleNetEvent({ from, data }) {
     app.selectedHandUid = null;
     app.selectedAttacker = null;
     app.pendingPlay = null;
+    app.pendingChoice = null;
     renderBattle();
     playBattleFx(prev, app.game, data.action);
     scheduleConfirm();
@@ -3047,6 +3183,7 @@ function bind() {
     sendAction({ type: 'end_turn' });
   };
   $('#btn-cancel').onclick = clearSelection;
+  $('#btn-play-choice-cancel').onclick = clearSelection;
   $('#btn-pass-counter').onclick = () => sendAction({ type: 'pass_confirm' });
   $('#btn-mulligan-keep').onclick = () => {
     app.mulliganUids = [];

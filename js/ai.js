@@ -5,6 +5,7 @@ import {
   applyAction,
   canUnitAttack,
   computedAtk,
+  effectiveCost,
   legalAttackTargets,
   listLegalTargets,
   publicUnit,
@@ -182,16 +183,46 @@ function playActions(state, seat) {
   const actions = [];
   for (const held of player.hand) {
     const card = getCard(held.cardId);
-    if (!card || card.timing === 'counter' || player.cost < card.cost) continue;
-    const targets = listLegalTargets(state, seat, card.id);
-    const optional = card.type === 'character' && !targets.length;
-    if (card.needsTarget && !optional) {
-      for (const targetUid of targets) actions.push({ type: 'play', uid: held.uid, targetUid });
-    } else {
-      actions.push({ type: 'play', uid: held.uid, targetUid: null });
+    if (!card || card.timing === 'counter' || player.cost < effectiveCost(state, seat, card, held.uid)) continue;
+    const choices = card.choices?.length ? card.choices : [null];
+    for (const choice of choices) {
+      if (choice?.needsHand && player.hand.every((item) => item.uid === held.uid)) continue;
+      const targets = listLegalTargets(state, seat, card.id, choice?.id || null);
+      const optional = card.type === 'character' && !targets.length;
+      const need = choice?.needsTarget || card.needsTarget;
+      const extras = playExtras(state, seat, held, card, choice);
+      if (!extras) continue;
+      if (need && !optional) {
+        for (const targetUid of targets) {
+          for (const extra of extras) actions.push({ type: 'play', uid: held.uid, targetUid, choice: choice?.id || null, ...extra });
+        }
+      } else {
+        for (const extra of extras) actions.push({ type: 'play', uid: held.uid, targetUid: null, choice: choice?.id || null, ...extra });
+      }
     }
   }
   return actions;
+}
+
+function playExtras(state, seat, held, card, choice) {
+  const player = state.players[seat];
+  const extras = [{}];
+  if (card.needsHandSpeech) {
+    const speeches = player.hand.filter((item) => item.uid !== held.uid && getCard(item.cardId)?.type === 'speech');
+    if (speeches.length) return speeches.map((item) => ({ handUid: item.uid }));
+    return extras;
+  }
+  if (choice?.needsHand) {
+    const others = player.hand.filter((item) => item.uid !== held.uid);
+    if (!others.length) return null;
+    return others.map((item) => ({ handUid: item.uid }));
+  }
+  if (card.needsGraveSpeech) {
+    const graveIds = [...new Set(player.grave.filter((id) => getCard(id)?.type === 'speech'))];
+    if (!graveIds.length) return null;
+    return graveIds.map((graveId) => ({ graveId }));
+  }
+  return extras;
 }
 
 function attackActions(state, seat) {
@@ -241,7 +272,7 @@ export function chooseConfirmAction(state, seat) {
   const player = state.players[seat];
   const counters = player.hand.filter((held) => {
     const card = getCard(held.cardId);
-    return card?.timing === 'counter' && player.cost >= card.cost;
+    return card?.timing === 'counter' && player.cost >= effectiveCost(state, seat, card, held.uid);
   });
   if (!counters.length) return { type: 'pass_confirm' };
   const speech = getCard(top.cardId);

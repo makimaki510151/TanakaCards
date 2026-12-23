@@ -1,5 +1,7 @@
 /** カードカタログ。画像は持たず、名前と数値・効果文で表す。 */
 
+import { SERIES2_CARDS, SERIES2_KANA } from './series2.js';
+
 export const CARD_TYPES = {
   character: '人物',
   speech: '発言',
@@ -1550,6 +1552,7 @@ export const CARDS = [
     rarity: 'rare',
     effects: [{ name: '点呼', text: 'このフィールドがある間、ターン終了時、ターンプレイヤーの助っ人が3体以上なら、相手リーダーに1ダメージ。', trigger: 'end_turn', op: 'damage_leader_if_helpers', need: 3, value: 1 }],
   }),
+  ...SERIES2_CARDS,
 ];
 
 const LEADER_KITS = {
@@ -1755,6 +1758,7 @@ const CARD_KANA = {
   hikaeshitsu: 'ひかえしつ',
   tsuyoguchi: 'つうようぐち',
   'asa-tenko': 'あさのてんこ',
+  ...SERIES2_KANA,
 };
 
 for (const card of CARDS) {
@@ -1770,6 +1774,19 @@ export function getCard(id) {
 export function isHelperCard(cardOrId) {
   const card = typeof cardOrId === 'string' ? getCard(cardOrId) : cardOrId;
   return Boolean(card?.name && card.name.includes('助っ人'));
+}
+
+export function isHecklerCard(cardOrId) {
+  const card = typeof cardOrId === 'string' ? getCard(cardOrId) : cardOrId;
+  return Boolean(card?.name && card.name.includes('野次'));
+}
+
+export function cardUsesClamor(cardOrId) {
+  const card = typeof cardOrId === 'string' ? getCard(cardOrId) : cardOrId;
+  if (!card) return false;
+  if (card.usesClamor) return true;
+  const texts = [...(card.effects || []), ...(card.leaderEffects || [])].map((effect) => effect.text || '').join('');
+  return texts.includes('喧噪');
 }
 
 export function catalogCards() {
