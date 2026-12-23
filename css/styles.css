@@ -788,6 +788,83 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
   display: grid;
   gap: 0.35rem;
 }
+#grave-overlay {
+  overflow: hidden;
+}
+#grave-overlay .panel {
+  display: flex;
+  flex-direction: column;
+  width: min(1100px, 100%);
+  max-width: 100%;
+  min-width: 0;
+  max-height: 100%;
+  overflow: hidden;
+}
+#grave-overlay .hint {
+  overflow-wrap: break-word;
+}
+#grave-overlay .row-actions {
+  flex: 0 0 auto;
+  margin-top: 0.7rem;
+}
+.grave-list {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 0.55rem;
+  overflow-x: auto;
+  overflow-y: hidden;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  margin: 0.6rem 0;
+  padding: 0.15rem 0.1rem 0.45rem;
+  -webkit-overflow-scrolling: touch;
+}
+.grave-row {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.28rem;
+  flex: 0 0 auto;
+  width: 118px;
+}
+.grave-order {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  text-align: center;
+}
+.grave-row .card {
+  width: 118px;
+  aspect-ratio: var(--card-ratio);
+  height: auto;
+}
+.grave-row .card-name { font-size: 0.78rem; line-height: 1.2; }
+.grave-row .card-effect-text,
+.grave-row .card-plain { font-size: 0.62rem; line-height: 1.25; }
+.grave-row .btn { width: 100%; }
+.grave-empty { color: var(--muted); margin: 0.4rem 0; }
+@media (max-width: 800px) {
+  #grave-overlay {
+    top: var(--vv-top, 0px);
+    left: var(--vv-left, 0px);
+    right: auto;
+    bottom: auto;
+    width: var(--vv-width, 100%);
+    height: var(--vv-height, 100%);
+    padding:
+      max(0.55rem, var(--safe-top, 0px), env(safe-area-inset-top, 0px), env(safe-area-max-inset-top, 0px))
+      max(0.55rem, var(--safe-right, 0px), env(safe-area-inset-right, 0px), env(safe-area-max-inset-right, 0px))
+      max(0.55rem, var(--safe-bottom, 0px), env(safe-area-inset-bottom, 0px), env(safe-area-max-inset-bottom, 0px))
+      max(0.55rem, var(--safe-left, 0px), env(safe-area-inset-left, 0px), env(safe-area-max-inset-left, 0px));
+  }
+  #grave-overlay .panel {
+    padding: 0.9rem 0.8rem 0.85rem;
+  }
+  .grave-row,
+  .grave-row .card { width: 96px; }
+  .grave-row .card-name { font-size: 0.7rem; }
+}
 .overlay {
   position: fixed;
   inset: 0;

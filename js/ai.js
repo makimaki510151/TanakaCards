@@ -231,9 +231,12 @@ function playExtras(state, seat, held, card, choice) {
     return others.map((item) => ({ handUid: item.uid }));
   }
   if (card.needsGraveSpeech) {
-    const graveIds = [...new Set(player.grave.filter((id) => getCard(id)?.type === 'speech'))];
-    if (!graveIds.length) return null;
-    return graveIds.map((graveId) => ({ graveId }));
+    const graveIndexes = player.grave
+      .map((id, graveIndex) => ({ id, graveIndex }))
+      .filter((item) => getCard(item.id)?.type === 'speech')
+      .map((item) => item.graveIndex);
+    if (!graveIndexes.length) return null;
+    return graveIndexes.map((graveIndex) => ({ graveIndex }));
   }
   return extras;
 }
