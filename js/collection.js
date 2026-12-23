@@ -17,10 +17,12 @@ export const MAX_PACK_OPEN = 10;
 export const DAILY_PACK_ID = 'daily';
 export const SERIES0_PACK_ID = 'series-0';
 export const SERIES1_PACK_ID = 'series-1';
+export const SERIES2_PACK_ID = 'series-2';
 export const PROGRESS_EPOCH = '2026-12-22T06:00:00+09:00';
 
 const SERIES0_IDS = CARDS.filter((card) => card.pack === 'starter' || card.pack === 'series0').map((card) => card.id);
 const SERIES1_IDS = CARDS.filter((card) => card.pack === 'series1').map((card) => card.id);
+const SERIES2_IDS = CARDS.filter((card) => card.pack === 'series2').map((card) => card.id);
 
 export const PACKS = [
   {
@@ -45,6 +47,14 @@ export const PACKS = [
     size: PACK_SIZE,
     cost: PACK_COST,
     pool: 'series1',
+    weights: { common: 68, uncommon: 25, rare: 7 },
+  },
+  {
+    id: SERIES2_PACK_ID,
+    name: '第2弾パック　喧噪',
+    size: PACK_SIZE,
+    cost: PACK_COST,
+    pool: 'series2',
     weights: { common: 68, uncommon: 25, rare: 7 },
   },
 ];
@@ -218,7 +228,7 @@ export function grantDueDailyPacks(now = new Date()) {
 
 function packPool(pack) {
   if (pack.pool === 'all') return catalogCards();
-  const ids = new Set(pack.pool === 'series1' ? SERIES1_IDS : SERIES0_IDS);
+  const ids = new Set(pack.pool === 'series2' ? SERIES2_IDS : pack.pool === 'series1' ? SERIES1_IDS : SERIES0_IDS);
   return CARDS.filter((card) => ids.has(card.id));
 }
 

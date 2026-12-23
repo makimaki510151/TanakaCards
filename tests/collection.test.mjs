@@ -33,6 +33,7 @@ import {
   PACK_SIZE,
   SERIES0_PACK_ID,
   SERIES1_PACK_ID,
+  SERIES2_PACK_ID,
   DAILY_PACK_ID,
   packCards,
 } from '../js/collection.js';
@@ -387,12 +388,17 @@ test('マルチの勝敗で田中石を配る', () => {
 test('ショップのパックごとに出るカードが分かれる', () => {
   const series0 = packCards(SERIES0_PACK_ID);
   const series1 = packCards(SERIES1_PACK_ID);
+  const series2 = packCards(SERIES2_PACK_ID);
   const expected0 = catalogCards().filter((card) => card.pack === 'starter' || card.pack === 'series0');
   const expected1 = catalogCards().filter((card) => card.pack === 'series1');
+  const expected2 = catalogCards().filter((card) => card.pack === 'series2');
   assert.deepEqual(series0.map((card) => card.id), expected0.map((card) => card.id));
   assert.deepEqual(series1.map((card) => card.id), expected1.map((card) => card.id));
+  assert.deepEqual(series2.map((card) => card.id), expected2.map((card) => card.id));
   assert.equal(series0.some((card) => card.token), false);
   assert.equal(series1.some((card) => card.token), false);
+  assert.equal(series2.some((card) => card.token), false);
   assert.equal(series0.some((card) => expected1.some((other) => other.id === card.id)), false);
+  assert.equal(series2.some((card) => expected1.some((other) => other.id === card.id)), false);
   assert.deepEqual(packCards('missing'), []);
 });
