@@ -21,6 +21,7 @@
         './js/patch-notes.js',
         './js/cards.js',
         './js/collection.js',
+        './js/mailbox.js',
         './js/engine.js',
         './js/ai.js',
         './js/net.js',
@@ -50,7 +51,10 @@
         </div>
         <p class="version"><button class="version-link" id="app-version-label" type="button">v—</button></p>
       </header>
-      <p class="title-stones" id="title-stones">田中石 0</p>
+      <div class="title-meta">
+        <p class="title-stones" id="title-stones">田中石 0</p>
+        <button class="btn" id="btn-mailbox" type="button">メールボックス</button>
+      </div>
       <div class="daily-banner" id="apology-banner" hidden>
         <p>マルチ対戦の敗北で田中石が渡らない不具合があったため、お詫びとして田中石を50個配布しました。</p>
         <div class="row-actions">
@@ -169,6 +173,27 @@
     </div>
   </section>
 
+  <section id="screen-mailbox" class="screen">
+    <div class="panel">
+      <h2>メールボックス</h2>
+      <div class="row-actions screen-actions">
+        <button class="btn primary" id="btn-mailbox-back" type="button">戻る</button>
+      </div>
+      <p class="hint" id="mailbox-empty" hidden>届いているメールはありません。</p>
+      <div id="mailbox-list" class="pack-list"></div>
+      <article id="mailbox-detail" class="pack-item" hidden>
+        <strong id="mailbox-detail-title"></strong>
+        <p id="mailbox-detail-body"></p>
+        <p class="hint" id="mailbox-detail-stones" hidden></p>
+        <div class="row-actions">
+          <button class="btn primary" id="btn-mailbox-claim" type="button" hidden>受け取る</button>
+          <button class="btn" id="btn-mailbox-delete" type="button" hidden>消す</button>
+          <button class="btn" id="btn-mailbox-list" type="button">一覧へ</button>
+        </div>
+      </article>
+    </div>
+  </section>
+
   <section id="screen-patch-notes" class="screen">
     <div class="panel wide">
       <h2>パッチノート</h2>
@@ -272,7 +297,8 @@
           <li>カードの文中にある助っ人と野次さんの名前を押すと、その詳細を見られます。喧噪と喧噪数を押すと、説明を見られます。</li>
           <li>カード一覧とデッキでは、検索と並び替えができます。</li>
           <li>名前と構築したデッキは、この端末に保存されます。デッキは未完成でも保存できます。対戦に使うときは、使えるデッキかを別に確認します。</li>
-          <li>タイトルの更新を押すと、古いファイルを使わずに読み直します。</li>
+          <li>タイトルの更新を押すと、古いファイルを使わずに読み直します。メールボックスの新しいメールも、この更新で届きます。</li>
+          <li>メールボックスには、詫びの田中石や全体へのメッセージが届きます。アイテムは受け取ってから、表示したメールを消せます。</li>
         </ul>
       </section>
 

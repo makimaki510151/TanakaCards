@@ -4,6 +4,14 @@ import { APP_VERSION } from './version.js';
 import { layoutMobileBattle, visibleBattleFrame } from './battle-layout.js';
 import { logTextParts } from './log-text.js';
 import { PATCH_NOTES } from './patch-notes.js';
+import {
+  claimMailboxMail,
+  deleteMailboxMail,
+  deliverMailboxMails,
+  listMailboxMails,
+  mailboxNoticeCount,
+  openMailboxMail,
+} from './mailbox.js';
 import { createNet } from './net.js';
 import {
   catalogCards,
@@ -125,6 +133,7 @@ const app = {
   openReturn: 'screen-title',
   pendingDailyOpen: false,
   apologyNotice: false,
+  mailboxMailId: null,
   tradeDraft: { cards: {}, stones: 0 },
   tradeMine: null,
   tradeTheirs: null,
@@ -161,6 +170,7 @@ async function refreshApp() {
   const button = $('#btn-update');
   button.disabled = true;
   button.textContent = '更新しています';
+  deliverMailboxMails();
   try {
     if (navigator.serviceWorker) {
       const registrations = await navigator.serviceWorker.getRegistrations();
@@ -2565,9 +2575,65 @@ function packName(packId) {
   return PACKS.find((pack) => pack.id === packId)?.name || 'パック';
 }
 
+function renderMailboxButton() {
+  const button = $('#btn-mailbox');
+  if (!button) return;
+  const count = mailboxNoticeCount();
+  button.textContent = count ? `メールボックス（${count}）` : 'メールボックス';
+}
+
+function renderMailbox() {
+  deliverMailboxMails();
+  const list = $('#mailbox-list');
+  const detail = $('#mailbox-detail');
+  const mails = listMailboxMails();
+  list.replaceChildren();
+  $('#mailbox-empty').hidden = mails.length > 0 || Boolean(app.mailboxMailId);
+  if (app.mailboxMailId) {
+    const opened = openMailboxMail(app.mailboxMailId);
+    if (!opened.ok) {
+      app.mailboxMailId = null;
+    } else {
+      const mail = opened.mail;
+      list.hidden = true;
+      detail.hidden = false;
+      $('#mailbox-detail-title').textContent = mail.title;
+      $('#mailbox-detail-body').textContent = mail.body;
+      const stones = $('#mailbox-detail-stones');
+      stones.hidden = !(mail.stones > 0);
+      stones.textContent = mail.claimed ? `田中石 ${mail.stones}個を受け取りました。` : `田中石 ${mail.stones}個`;
+      $('#btn-mailbox-claim').hidden = !(mail.stones > 0 && !mail.claimed);
+      $('#btn-mailbox-delete').hidden = !(mail.read && (!(mail.stones > 0) || mail.claimed));
+      renderMailboxButton();
+      renderTitleMeta();
+      return;
+    }
+  }
+  detail.hidden = true;
+  list.hidden = false;
+  for (const mail of mails) {
+    const item = document.createElement('article');
+    item.className = 'pack-item';
+    const state = !mail.read ? '未読' : (mail.stones > 0 && !mail.claimed ? '未受取' : '表示済み');
+    item.innerHTML = `<strong>${mail.title}</strong><span class="hint">${state}</span>`;
+    const button = document.createElement('button');
+    button.className = 'btn primary';
+    button.type = 'button';
+    button.textContent = '開く';
+    button.onclick = () => {
+      app.mailboxMailId = mail.id;
+      renderMailbox();
+    };
+    item.append(button);
+    list.append(item);
+  }
+  renderMailboxButton();
+}
+
 function renderTitleMeta() {
   const collection = loadCollection();
   $('#title-stones').textContent = `田中石 ${collection.stones || 0}`;
+  renderMailboxButton();
   const apology = $('#apology-banner');
   if (apology) apology.hidden = !app.apologyNotice;
   const daily = collection.packs.filter((pack) => pack.source === 'daily');
@@ -2632,6 +2698,7 @@ function showStarterScreen() {
 }
 
 function enterTitle() {
+  deliverMailboxMails();
   const apology = grantApologyStonesOnce();
   if (apology.granted) app.apologyNotice = true;
   const collection = loadCollection();
@@ -3065,6 +3132,7 @@ function bind() {
   $('#app-version-label').onclick = openPatchNotes;
   $('#btn-mute').textContent = isMuted() ? '音オフ' : '音';
   $('#player-name').value = loadPlayerName();
+  deliverMailboxMails();
   fillTitleDeckSelects();
   enterTitle();
   $('#player-name').addEventListener('input', () => {
@@ -3096,6 +3164,40 @@ function bind() {
   };
 
   $('#btn-update').onclick = () => refreshApp();
+  $('#btn-mailbox').onclick = () => {
+    app.mailboxMailId = null;
+    renderMailbox();
+    showScreen('screen-mailbox');
+  };
+  $('#btn-mailbox-back').onclick = () => {
+    app.mailboxMailId = null;
+    renderTitleMeta();
+    showScreen('screen-title');
+  };
+  $('#btn-mailbox-list').onclick = () => {
+    app.mailboxMailId = null;
+    renderMailbox();
+  };
+  $('#btn-mailbox-claim').onclick = () => {
+    if (!app.mailboxMailId) return;
+    const result = claimMailboxMail(app.mailboxMailId);
+    if (!result.ok) {
+      toast(result.error);
+      return;
+    }
+    toast(`田中石を${result.stones}個受け取りました。`);
+    renderMailbox();
+  };
+  $('#btn-mailbox-delete').onclick = () => {
+    if (!app.mailboxMailId) return;
+    const result = deleteMailboxMail(app.mailboxMailId);
+    if (!result.ok) {
+      toast(result.error);
+      return;
+    }
+    app.mailboxMailId = null;
+    renderMailbox();
+  };
   $('#btn-howto').onclick = () => showScreen('screen-howto');
   $('#btn-howto-back').onclick = () => showScreen('screen-title');
   $$('.howto-cats a').forEach((link) => {
