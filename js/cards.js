@@ -928,7 +928,7 @@ export const CARDS = [
   equipment({
     id: 'anzengutsu',
     name: '安全靴',
-    cost: 2,
+    cost: 3,
     keywords: [{ id: 'sturdy' }],
     effects: [{ name: '足元', text: '装備している間、装備者は堅牢を持つ。受けるダメージが1減る。' }],
   }),

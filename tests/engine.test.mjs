@@ -700,3 +700,51 @@ test('攻撃ログのカードに持ち主の席が残る', () => {
   assert.equal(line.cards.some((card) => card.id === 'suzuki' && card.seat === 0), true);
   assert.equal(line.cards.some((card) => card.id === 'ikeda' && card.seat === 1), true);
 });
+
+test('複数選択肢の発言は選んだ効果だけを使う', () => {
+  let state = match();
+  state.players[0].cost = 10;
+  state.players[0].hand = [
+    { uid: 'choice-draw', cardId: 'docchi' },
+    { uid: 'choice-buff', cardId: 'hanashi-hiroge' },
+    { uid: 'choice-cycle', cardId: 'naisho-mawasu' },
+    { uid: 'discard-me', cardId: 'suzuki' },
+  ];
+  state.players[0].board = [boardUnit('ally', 'tanaka')];
+  const blocked = applyAction(state, 0, { type: 'play', uid: 'choice-draw' });
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.error, 'need_choice');
+
+  const handBefore = state.players[0].hand.length;
+  state = settle(applyAction(state, 0, { type: 'play', uid: 'choice-draw', choice: 'draw' }).state);
+  assert.equal(state.players[0].hand.length, handBefore);
+  assert.equal(state.players[0].board.some((unit) => unit.cardId === 'yaji'), false);
+
+  const atk = state.players[0].board[0].atk;
+  state = settle(applyAction(state, 0, { type: 'play', uid: 'choice-buff', choice: 'buff', targetUid: 'ally' }).state);
+  assert.equal(state.players[0].board[0].atk, atk + 2);
+
+  state = settle(applyAction(state, 0, { type: 'play', uid: 'choice-cycle', choice: 'cycle', handUid: 'discard-me' }).state);
+  assert.equal(state.players[0].hand.some((held) => held.uid === 'discard-me'), false);
+  assert.equal(state.players[0].grave.includes('suzuki'), true);
+});
+
+test('安全靴のコストは3', () => {
+  assert.equal(getCard('anzengutsu').cost, 3);
+});
+
+test('傘がダメージを防いだら記録に残る', () => {
+  let state = match();
+  state.players[0].cost = 10;
+  state.players[0].board = [boardUnit('guard', 'saito')];
+  state.players[0].hand = [{ uid: 'kasa1', cardId: 'kasa' }];
+  state.players[1].board = [boardUnit('atk', 'watanabe')];
+  state = settle(applyAction(state, 0, { type: 'play', uid: 'kasa1', targetUid: 'guard' }).state);
+  assert.equal(state.players[0].board[0].firstBlock, true);
+  state = settle(applyAction(state, 0, { type: 'end_turn' }).state);
+  const hp = state.players[0].board[0].hp;
+  state = applyAction(state, 1, { type: 'attack', attackerUid: 'atk', targetUid: 'guard' }).state;
+  assert.equal(state.players[0].board[0].hp, hp);
+  assert.equal(state.players[0].board[0].firstBlock, false);
+  assert.equal(state.log.some((entry) => entry.text.includes('傘でダメージを防いだ')), true);
+});
