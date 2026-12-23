@@ -1,6 +1,7 @@
 /** 画面操作と、MkMk Street と同じホスト権威の通信。 */
 
 import { APP_VERSION } from './version.js';
+import { layoutMobileBattle } from './battle-layout.js';
 import { logTextParts } from './log-text.js';
 import { PATCH_NOTES } from './patch-notes.js';
 import { createNet } from './net.js';
@@ -166,11 +167,104 @@ async function refreshApp() {
   location.replace(url.href);
 }
 
+const battleViewportQuery = window.matchMedia('(max-width: 800px)');
+const BATTLE_VIEW_VARS = [
+  '--vv-top',
+  '--vv-left',
+  '--vv-width',
+  '--vv-height',
+  '--safe-top',
+  '--safe-right',
+  '--safe-bottom',
+  '--safe-left',
+  '--battle-card-w',
+  '--battle-card-h',
+  '--battle-hand-w',
+  '--battle-hand-h',
+  '--battle-gap',
+  '--battle-unit-gap',
+  '--battle-foe-hand',
+];
+
+function readSafeArea() {
+  const probe = $('#safe-area-probe');
+  if (!probe) return { top: 0, right: 0, bottom: 0, left: 0 };
+  const style = getComputedStyle(probe);
+  return {
+    top: parseFloat(style.paddingTop) || 0,
+    right: parseFloat(style.paddingRight) || 0,
+    bottom: parseFloat(style.paddingBottom) || 0,
+    left: parseFloat(style.paddingLeft) || 0,
+  };
+}
+
+function clearBattleViewport(screen) {
+  for (const name of BATTLE_VIEW_VARS) screen.style.removeProperty(name);
+  screen.classList.remove('battle-roomy');
+}
+
+function syncBattleViewport() {
+  const screen = $('#screen-battle');
+  if (!screen) return;
+  if (!screen.classList.contains('active') || !battleViewportQuery.matches) {
+    clearBattleViewport(screen);
+    return;
+  }
+  const view = window.visualViewport;
+  const top = view?.offsetTop || 0;
+  const left = view?.offsetLeft || 0;
+  const width = view?.width || window.innerWidth;
+  const height = view?.height || window.innerHeight;
+  const safe = readSafeArea();
+  screen.style.setProperty('--vv-top', `${top}px`);
+  screen.style.setProperty('--vv-left', `${left}px`);
+  screen.style.setProperty('--vv-width', `${width}px`);
+  screen.style.setProperty('--vv-height', `${height}px`);
+  screen.style.setProperty('--safe-top', `${safe.top}px`);
+  screen.style.setProperty('--safe-right', `${safe.right}px`);
+  screen.style.setProperty('--safe-bottom', `${safe.bottom}px`);
+  screen.style.setProperty('--safe-left', `${safe.left}px`);
+
+  const battle = screen.querySelector('.battle');
+  const topBar = screen.querySelector('.battle-top');
+  const bottomBar = screen.querySelector('.battle-bottom');
+  if (!battle || !topBar || !bottomBar) return;
+  const layout = layoutMobileBattle({
+    contentWidth: battle.clientWidth,
+    contentHeight: battle.clientHeight,
+    chromeTop: topBar.getBoundingClientRect().height,
+    chromeBottom: bottomBar.getBoundingClientRect().height,
+    foeHand: 36,
+    gap: 4,
+    lanePadX: 4,
+    lanePadY: 4,
+    unitGap: 4,
+    handCount: $('#me-hand')?.children.length || 1,
+  });
+  screen.style.setProperty('--battle-card-w', `${layout.cardW}px`);
+  screen.style.setProperty('--battle-card-h', `${layout.cardH}px`);
+  screen.style.setProperty('--battle-hand-w', `${layout.handW}px`);
+  screen.style.setProperty('--battle-hand-h', `${layout.handH}px`);
+  screen.style.setProperty('--battle-gap', `${layout.gap}px`);
+  screen.style.setProperty('--battle-unit-gap', `${layout.unitGap}px`);
+  screen.style.setProperty('--battle-foe-hand', `${layout.foeHand}px`);
+  screen.classList.toggle('battle-roomy', layout.mode === 'roomy');
+}
+
+function scheduleBattleViewport() {
+  requestAnimationFrame(() => {
+    syncBattleViewport();
+    requestAnimationFrame(syncBattleViewport);
+  });
+}
+
 function showScreen(id) {
   $$('.screen').forEach((el) => el.classList.toggle('active', el.id === id));
   if (id !== 'screen-battle') setBattleLogOpen(false);
   if (location.hash) history.replaceState(null, '', `${location.pathname}${location.search}`);
   window.scrollTo(0, 0);
+  if (id === 'screen-battle') scheduleBattleViewport();
+  else syncBattleViewport();
 }
 
 function setBattleLogOpen(open) {
@@ -685,6 +779,7 @@ function renderBattle() {
 
   renderCounter(state);
   renderMulligan(state);
+  scheduleBattleViewport();
 }
 
 function renderMulligan(state) {
@@ -2830,5 +2925,10 @@ function bind() {
     }
   });
 }
+
+window.addEventListener('resize', scheduleBattleViewport);
+battleViewportQuery.addEventListener('change', scheduleBattleViewport);
+window.visualViewport?.addEventListener('resize', scheduleBattleViewport);
+window.visualViewport?.addEventListener('scroll', scheduleBattleViewport);
 
 bind();
