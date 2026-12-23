@@ -733,6 +733,14 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
 }
 .inspect-effect { border-top: 1px solid var(--line); padding-top: 0.45rem; }
 .inspect-effect strong { display: block; margin-bottom: 0.15rem; }
+.inspect-effect.is-inactive,
+.hint.is-inactive { color: var(--muted); }
+.inspect-effect .inactive-note {
+  display: block;
+  margin-top: 0.15rem;
+  color: var(--stamp);
+  font-size: 0.85rem;
+}
 .token-link {
   color: #1d4f8b;
   text-decoration: underline;

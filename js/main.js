@@ -403,6 +403,20 @@ function effectTexts(card) {
   return (card.effects || []).map((effect) => effect.text).filter(Boolean).join('');
 }
 
+function leaderEffectNames(card) {
+  return (card.leaderEffects || []).map((effect) => effect.name).filter(Boolean).join('・');
+}
+
+function leaderEffectTexts(card) {
+  return (card.leaderEffects || []).map((effect) => effect.text).filter(Boolean).join('');
+}
+
+function faceRole(extra = {}, cardId = '') {
+  if (extra.role !== 'leader' && extra.role !== 'unit') return '';
+  if (extra.roleCardId && cardId && extra.roleCardId !== cardId) return '';
+  return extra.role;
+}
+
 function keywordTexts(card) {
   return cardKeywordEntries(card)
     .filter((kw) => kw.id !== 'first_block')
@@ -412,6 +426,11 @@ function keywordTexts(card) {
 }
 
 function cardFaceText(card, extra = {}) {
+  if (faceRole(extra, card.id) === 'leader') {
+    const names = leaderEffectNames(card);
+    if (extra.inspect || extra.compact) return names;
+    return leaderEffectTexts(card) || names;
+  }
   const keywords = keywordSummary(card);
   const effects = card.effects || [];
   if (extra.inspect) return effectNames(card) || card.text || '';
@@ -457,21 +476,26 @@ function cardEl(card, extra = {}) {
     btn.textContent = '裏';
     return btn;
   }
-  const effects = card.effects || [];
-  const keywords = keywordSummary(card);
+  const asLeader = faceRole(extra, card.id) === 'leader';
+  const effects = asLeader ? (card.leaderEffects || []) : (card.effects || []);
+  const keywords = asLeader ? '' : keywordSummary(card);
+  const names = asLeader ? leaderEffectNames(card) : effectNames(card);
   const face = cardFaceText(card, extra);
   const atkDelta = extra.atkDelta ?? 0;
   const hpDelta = extra.hpDelta ?? 0;
+  const faceAtk = extra.atk ?? (asLeader ? (card.leaderAtk ?? card.atk) : card.atk);
+  const faceHp = extra.hp ?? (asLeader ? card.leaderHp : card.hp);
+  const faceMaxHp = extra.maxHp ?? faceHp;
   btn.dataset.cardId = card.id;
   btn.innerHTML = `
-    <div class="card-top"><span>${card.cost}</span><span>${extra.role === 'leader' ? 'リーダー' : CARD_TYPES[card.type]}</span></div>
+    <div class="card-top"><span>${card.cost}</span><span>${asLeader ? 'リーダー' : CARD_TYPES[card.type]}</span></div>
     <div class="card-name">${escapeHtml(card.name)}</div>
     ${keywords ? `<div class="card-keywords">${escapeHtml(keywords)}</div>` : ''}
-    ${extra.compact || extra.inspect ? '' : (effectNames(card) ? `<div class="card-effect-name">${escapeHtml(effectNames(card))}</div>` : '')}
+    ${extra.compact || extra.inspect ? '' : (names ? `<div class="card-effect-name">${escapeHtml(names)}</div>` : '')}
     <div class="${effects.length || keywords ? 'card-effect-text' : 'card-plain'}">${cardTextHtml(face)}</div>
     <div class="card-bottom">
-      ${card.type === 'character' ? `<span class="stat-atk"${statTitle('攻撃力', atkDelta)}>${extra.atk ?? card.atk}${formatStatDelta(atkDelta)}</span><span class="stat-hp"${statTitle('体力', hpDelta)}>${Math.max(0, extra.hp ?? card.hp)}/${extra.maxHp ?? card.hp}${formatStatDelta(hpDelta)}</span>` : '<span></span>'}
-      ${card.type === 'character' && extra.role !== 'leader' && extra.showLeaderHp ? `<span>L${card.leaderHp} 攻${card.leaderAtk ?? card.atk}</span>` : ''}
+      ${card.type === 'character' ? `<span class="stat-atk"${statTitle('攻撃力', atkDelta)}>${faceAtk}${formatStatDelta(atkDelta)}</span><span class="stat-hp"${statTitle('体力', hpDelta)}>${Math.max(0, faceHp)}/${faceMaxHp}${formatStatDelta(hpDelta)}</span>` : '<span></span>'}
+      ${card.type === 'character' && !asLeader && extra.showLeaderHp ? `<span>L${card.leaderHp} 攻${card.leaderAtk ?? card.atk}</span>` : ''}
     </div>
     ${extra.equipName ? `<div class="equip-line">装備：${escapeHtml(extra.equipName)}</div>` : ''}
   `;
@@ -571,28 +595,59 @@ function renderInspect() {
   if (!card) return;
   const overlay = $('#inspect-overlay');
   const holder = $('#inspect-card');
+  const role = faceRole(extra, card.id);
   holder.replaceChildren(cardEl(card, {
     ...extra,
+    role,
     inspect: true,
     compact: false,
-    showLeaderHp: card.type === 'character',
+    showLeaderHp: card.type === 'character' && role !== 'unit',
   }));
   $('#inspect-title').textContent = card.name;
   const box = $('#inspect-effects');
   box.replaceChildren();
   const rows = [];
+  const unitInactive = role === 'leader';
+  const leaderInactive = role === 'unit';
   for (const kw of cardKeywordEntries(card)) {
     if (kw.id === 'first_block') continue;
-    rows.push({ name: keywordLabel(kw), text: keywordText(kw) });
+    rows.push({
+      name: keywordLabel(kw),
+      text: keywordText(kw),
+      inactive: unitInactive,
+      note: unitInactive ? 'リーダーのときは適用されません。' : '',
+    });
   }
-  for (const effect of card.effects || []) rows.push(effect);
+  for (const effect of card.effects || []) {
+    rows.push({
+      name: effect.name,
+      text: effect.text,
+      inactive: unitInactive,
+      note: unitInactive ? 'リーダーのときは適用されません。' : '',
+    });
+  }
+  if (role === 'leader' && card.type === 'character') {
+    rows.push({
+      name: '人物の数値',
+      text: `攻撃力${card.atk}、体力${card.hp}。`,
+      inactive: true,
+      note: 'リーダーのときは適用されません。',
+    });
+  }
   for (const effect of card.leaderEffects || []) {
-    rows.push({ name: `リーダー時・${effect.name}`, text: effect.text });
+    rows.push({
+      name: `リーダー時・${effect.name}`,
+      text: effect.text,
+      inactive: leaderInactive,
+      note: leaderInactive ? '人物のときは適用されません。' : '',
+    });
   }
   if (card.type === 'character') {
     rows.push({
       name: 'リーダー時の数値',
       text: `攻撃力${card.leaderAtk ?? card.atk}、体力${card.leaderHp}。`,
+      inactive: leaderInactive,
+      note: leaderInactive ? '人物のときは適用されません。' : '',
     });
   }
   if (!rows.length) {
@@ -602,18 +657,24 @@ function renderInspect() {
   } else {
     for (const row of rows) {
       const div = document.createElement('div');
-      div.className = 'inspect-effect';
+      div.className = row.inactive ? 'inspect-effect is-inactive' : 'inspect-effect';
       const name = document.createElement('strong');
-      name.textContent = row.name;
+      name.textContent = row.inactive ? `${row.name}（未適用）` : row.name;
       const text = document.createElement('span');
       fillCardText(text, row.text);
       div.append(name, text);
+      if (row.note) {
+        const note = document.createElement('span');
+        note.className = 'inactive-note';
+        note.textContent = row.note;
+        div.append(note);
+      }
       box.append(div);
     }
     if (card.text) {
       const note = document.createElement('p');
-      note.className = 'hint';
-      fillCardText(note, card.text);
+      note.className = role === 'leader' ? 'hint is-inactive' : 'hint';
+      fillCardText(note, role === 'leader' ? `${card.text}（未適用。リーダーのときは適用されません。）` : card.text);
       box.append(note);
     }
   }
@@ -825,7 +886,7 @@ function renderBattle() {
   meHand.replaceChildren();
   for (const held of mine.hand) {
     const card = getCard(held.cardId);
-    const el = cardEl(card, { className: 'side-ally' });
+    const el = cardEl(card, { className: 'side-ally', role: card?.type === 'character' ? 'unit' : '' });
     el.dataset.uid = held.uid;
     const affordable = card && mine.cost >= card.cost;
     const playable = canControl() && affordable && (
@@ -887,7 +948,7 @@ function renderMulligan(state) {
   const selected = new Set(app.mulliganUids);
   for (const held of player.hand || []) {
     const card = getCard(held.cardId);
-    const el = cardEl(card, { className: 'side-ally' });
+    const el = cardEl(card, { className: 'side-ally', role: card?.type === 'character' ? 'unit' : '' });
     el.dataset.uid = held.uid;
     if (!reviewing && selected.has(held.uid)) el.classList.add('mulligan-pick');
     el.onclick = reviewing ? null : () => {
@@ -949,7 +1010,7 @@ function renderCounter(state) {
   for (const held of hand) {
     const card = getCard(held.cardId);
     if (card?.timing !== 'counter') continue;
-    const el = cardEl(card, { className: 'side-ally' });
+    const el = cardEl(card, { className: 'side-ally', role: card?.type === 'character' ? 'unit' : '' });
     const affordable = state.players[mine].cost >= card.cost;
     const usable = canUseCounterNow(state, mine) && affordable;
     if (usable) el.classList.add('playable');
@@ -1498,7 +1559,8 @@ function renderDeckContents() {
   leaderBox.replaceChildren();
   if (leader) {
     const ids = [leader.id, ...new Set(app.editingDeck.cards)];
-    const el = cardEl(leader, { showLeaderHp: true, inspectIds: ids });
+    const el = cardEl(leader, { role: 'leader', showLeaderHp: true, inspectIds: [leader.id] });
+    el.onclick = () => openCardInspect(leader.id, { role: 'leader', inspectIds: [leader.id], showLeaderHp: true });
     leaderBox.append(el);
   }
 
@@ -1517,6 +1579,7 @@ function renderDeckContents() {
     const wrap = document.createElement('div');
     wrap.className = 'deck-card';
     const el = cardEl(card, {
+      role: card.type === 'character' ? 'unit' : '',
       showLeaderHp: card.type === 'character',
       inspectIds: uniqueIds,
     });
