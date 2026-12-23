@@ -207,11 +207,19 @@ function readSafeArea() {
   };
 }
 
-function readViewportUnitSize() {
-  const probe = $('#viewport-size-probe');
+function readProbeSize(selector) {
+  const probe = $(selector);
   if (!probe) return { width: 0, height: 0 };
   const rect = probe.getBoundingClientRect();
   return { width: rect.width, height: rect.height };
+}
+
+function readViewportUnitSize() {
+  return readProbeSize('#viewport-size-probe');
+}
+
+function readSmallViewportSize() {
+  return readProbeSize('#viewport-small-probe');
 }
 
 function battleContentBox(screen) {
@@ -253,6 +261,7 @@ function syncBattleViewport() {
   const view = window.visualViewport;
   const safe = readSafeArea();
   const unit = readViewportUnitSize();
+  const small = readSmallViewportSize();
   const frame = visibleBattleFrame({
     visualTop: view?.offsetTop || 0,
     visualLeft: view?.offsetLeft || 0,
@@ -264,6 +273,8 @@ function syncBattleViewport() {
     clientHeight: document.documentElement.clientHeight,
     unitWidth: unit.width,
     unitHeight: unit.height,
+    smallWidth: small.width,
+    smallHeight: small.height,
     safeTop: safe.top,
     safeRight: safe.right,
     safeBottom: safe.bottom,
@@ -325,6 +336,7 @@ function scheduleBattleViewport() {
 
 function showScreen(id) {
   $$('.screen').forEach((el) => el.classList.toggle('active', el.id === id));
+  document.body.classList.toggle('battle-lock', id === 'screen-battle');
   if (id !== 'screen-battle') setBattleLogOpen(false);
   if (location.hash) history.replaceState(null, '', `${location.pathname}${location.search}`);
   window.scrollTo(0, 0);

@@ -16,7 +16,7 @@
 }
 
 * { box-sizing: border-box; }
-html, body { margin: 0; min-height: 100%; }
+html, body { margin: 0; min-height: 100%; min-height: 100dvh; }
 #safe-area-probe {
   position: fixed;
   left: 0;
@@ -45,6 +45,20 @@ html, body { margin: 0; min-height: 100%; }
   visibility: hidden;
   pointer-events: none;
 }
+#viewport-small-probe {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100svw;
+  height: 100svh;
+  visibility: hidden;
+  pointer-events: none;
+}
+body.battle-lock {
+  overflow: hidden;
+  height: 100dvh;
+  height: 100svh;
+}
 body {
   font-family: var(--font);
   color: var(--ink);
@@ -59,7 +73,7 @@ h1 { font-size: 2rem; letter-spacing: 0.04em; }
 h2 { font-size: 1.35rem; }
 h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
 
-.screen { display: none; min-height: 100vh; padding: 1.25rem; }
+.screen { display: none; min-height: 100vh; min-height: 100dvh; padding: 1.25rem; }
 .screen.active { display: block; }
 
 .panel {
@@ -440,6 +454,7 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
 
 #screen-battle.active {
   height: 100vh;
+  height: 100dvh;
   padding: 0.4rem 0.5rem;
   overflow: hidden;
 }
@@ -1061,8 +1076,9 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
     top: var(--vv-top, 0px);
     left: var(--vv-left, 0px);
     width: var(--vv-width, 100%);
-    height: var(--vv-height, 100dvh);
-    max-height: var(--vv-height, 100dvh);
+    min-height: 0;
+    height: var(--vv-height, 100svh);
+    max-height: var(--vv-height, 100svh);
     overflow: hidden;
     padding:
       max(var(--safe-top, 0px), env(safe-area-inset-top, 0px), env(safe-area-max-inset-top, 0px))
@@ -1079,7 +1095,7 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
     top: calc(var(--vv-top, 0px) + var(--safe-top, 0px) + 0.35rem);
     left: calc(var(--vv-left, 0px) + var(--safe-left, 0px) + 0.35rem);
     width: calc(var(--vv-width, 100%) - var(--safe-left, 0px) - var(--safe-right, 0px) - 0.7rem);
-    height: calc(var(--vv-height, 100dvh) - var(--safe-top, 0px) - var(--safe-bottom, 0px) - 0.7rem);
+    height: calc(var(--vv-height, 100svh) - var(--safe-top, 0px) - var(--safe-bottom, 0px) - 0.7rem);
     z-index: 18;
     max-height: none;
     box-shadow: 0 8px 24px rgba(31, 28, 24, 0.18);
@@ -1173,8 +1189,10 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
     font-size: 0.58rem;
     line-height: 1.2;
   }
+  html, body { min-height: 100svh; }
+  .screen { min-height: 100svh; }
   h1 { font-size: 1.6rem; }
-  #screen-title.screen { padding: 0.7rem; }
+  #screen-title.screen { padding: 0.7rem; min-height: 100svh; }
   .title-shell { padding: 0.9rem 0.85rem 0.8rem; }
   .title-hero {
     display: flex;
