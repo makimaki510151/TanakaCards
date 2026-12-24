@@ -348,8 +348,8 @@ export const SERIES2_CARDS = [
     usesClamor: true,
     costIfClamor: { need: 7, cost: 3 },
     effects: [
-      { name: '締め', text: '相手リーダーに4ダメージ。', op: 'damage_enemy_leader', value: 4 },
-      { name: '締め', text: 'カードを2枚引く。喧噪が7以上なら、この発言のコストは3になる。', op: 'draw', value: 2 },
+      { name: '締めの一撃', text: '相手リーダーに4ダメージ。', op: 'damage_enemy_leader', value: 4 },
+      { name: '締めの引き', text: 'カードを2枚引く。喧噪が7以上なら、この発言のコストは3になる。', op: 'draw', value: 2 },
     ],
   }),
   speech({
@@ -396,8 +396,7 @@ export const SERIES2_CARDS = [
     id: 'mimisen',
     name: '耳栓',
     cost: 2,
-    keywords: [{ id: 'sturdy' }],
-    effects: [{ name: '遮断', text: '装備している間、装備者は堅牢を持つ。相手が発言を使ったとき、1ターンに1度、装備者の体力を1回復する。', trigger: 'foe_speech', op: 'heal_self', value: 1 }],
+    effects: [{ name: '遮断', text: '装備している間、相手が発言を使ったとき、1ターンに1度、装備者の体力を1回復する。', trigger: 'foe_speech', op: 'heal_self', value: 1 }],
   }),
   equipment({
     id: 'gogai',
