@@ -412,7 +412,7 @@ function applyLeaderEffects(state, seat, trigger, ctx = {}) {
       const info = findUnit(state, ctx.targetUid);
       if (info?.kind === 'unit' && info.unit.hp > 0) {
         info.unit.attacksUsed = Math.max(info.unit.attacksUsed || 0, maxAttacks(info.unit, 'unit'));
-        log(state, `${getCard(info.unit.cardId).name}はこのターン攻撃できない`, [info.unit.cardId], info.seat);
+        log(state, `${getCard(info.unit.cardId).name}はこのターンの間攻撃できない`, [info.unit.cardId], info.seat);
       }
     }
     if (ef.op === 'first_face_bonus' && !p.faceBonusUsed) {
@@ -1708,7 +1708,7 @@ function applyFirstStrike(state, attackerInfo, targetInfo) {
     targetInfo.unit.attacksUsed = Math.max(targetInfo.unit.attacksUsed || 0, maxAttacks(targetInfo.unit, 'unit'));
     log(
       state,
-      `${getCard(attackerInfo.unit.cardId).name}の先制で${getCard(targetInfo.unit.cardId).name}はこのターン攻撃できない`,
+      `${getCard(attackerInfo.unit.cardId).name}の先制で${getCard(targetInfo.unit.cardId).name}はこのターンの間攻撃できない`,
       [
         { cardId: attackerInfo.unit.cardId, seat: attackerInfo.seat },
         { cardId: targetInfo.unit.cardId, seat: targetInfo.seat },
