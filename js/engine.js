@@ -193,7 +193,7 @@ function fireScrapSpend(state, seat) {
     if (ef.trigger !== 'spend_scrap' || ef.op !== 'buff_ally_atk') continue;
     if (p.scrapBuffUsed) continue;
     p.scrapBuffUsed = true;
-    for (const unit of p.board) addBuff(unit, { atk: ef.value || 1, hp: 0, duration: 'turn' });
+    for (const unit of allyCharacters(p)) addBuff(unit, { atk: ef.value || 1, hp: 0, duration: 'turn' });
   }
 }
 
@@ -255,8 +255,12 @@ function leaderKit(state, seat) {
   return getCard(state.players[seat].leaderId)?.leaderEffects || [];
 }
 
+function isBoardCharacter(unit) {
+  return Boolean(unit) && !isHelperUnit(unit) && !isHecklerUnit(unit);
+}
+
 function allyCharacters(player) {
-  return (player?.board || []).filter((unit) => !isHelperUnit(unit));
+  return (player?.board || []).filter((unit) => isBoardCharacter(unit));
 }
 
 function healUnit(unit, amount) {
@@ -385,7 +389,7 @@ function applyLeaderEffects(state, seat, trigger, ctx = {}) {
     if (ef.trigger !== trigger) continue;
     const p = state.players[seat];
     if (ef.op === 'draw') drawCards(state, seat, ef.value || 1);
-    if (ef.op === 'draw_if_ally' && p.board.length) drawCards(state, seat, ef.value || 1);
+    if (ef.op === 'draw_if_ally' && allyCharacters(p).length) drawCards(state, seat, ef.value || 1);
     if (ef.op === 'draw_if_hand_at_most' && p.hand.length <= (ef.value || 0)) drawCards(state, seat, 1);
     if (ef.op === 'draw_if_played' && (p.playedUnits || 0) >= (ef.value || 2)) drawCards(state, seat, 1);
     if (ef.op === 'gain_cost') p.cost = Math.min(MAX_COST, p.cost + (ef.value || 0));
@@ -411,7 +415,7 @@ function applyLeaderEffects(state, seat, trigger, ctx = {}) {
     if (ef.op === 'damage_leader_if_helpers' && helperCount(state, seat) >= (ef.need || 3)) {
       dealDamage(state, { unit: state.players[opponentOf(seat)].leader, kind: 'leader' }, ef.value || 1);
     }
-    if (ef.op === 'heal_if_block' && p.board.some((unit) => unitHasKeyword(unit, 'block'))) {
+    if (ef.op === 'heal_if_block' && allyCharacters(p).some((unit) => unitHasKeyword(unit, 'block'))) {
       healLeader(state, seat, ef.value || 0);
     }
     if (ef.op === 'heal_block_allies') {
@@ -444,7 +448,7 @@ function applyLeaderEffects(state, seat, trigger, ctx = {}) {
       }
     }
     if (ef.op === 'damage_enemy_unit') {
-      const target = state.players[opponentOf(seat)].board[0];
+      const target = allyCharacters(state.players[opponentOf(seat)])[0];
       if (target) dealDamage(state, { unit: target, kind: 'unit' }, ef.value || 0);
     }
     if (ef.op === 'damage_played_unit' && ctx.unit && ctx.unit.hp > 0) {
@@ -454,8 +458,8 @@ function applyLeaderEffects(state, seat, trigger, ctx = {}) {
       }
       dealDamage(state, { unit: ctx.unit, kind: ctx.kind || 'unit' }, ef.value || 1);
     }
-    if (ef.op === 'damage_enemy_units_if' && state.players[opponentOf(seat)].board.length >= (ef.value || 3)) {
-      for (const unit of state.players[opponentOf(seat)].board) {
+    if (ef.op === 'damage_enemy_units_if' && allyCharacters(state.players[opponentOf(seat)]).length >= (ef.value || 3)) {
+      for (const unit of allyCharacters(state.players[opponentOf(seat)])) {
         dealDamage(state, { unit, kind: 'unit' }, 1);
       }
     }
@@ -475,22 +479,22 @@ function applyLeaderEffects(state, seat, trigger, ctx = {}) {
       const targets = allyCharacters(p).filter((unit) => unit.uid !== ctx.unit.uid).map((unit) => unit.uid);
       if (targets.length) state.allyBuff = { seat, targets, value: ef.value || 1 };
     }
-    if (ef.op === 'damage_if_kill_unit' && ctx.targetKind === 'unit' && ctx.targetDied) {
+    if (ef.op === 'damage_if_kill_unit' && ctx.targetKind === 'unit' && ctx.targetDied && ctx.targetCharacter) {
       dealDamage(state, { unit: state.players[opponentOf(seat)].leader, kind: 'leader' }, ef.value || 0);
     }
-    if (ef.op === 'bonus_vs_unit' && ctx.targetKind === 'unit' && ctx.targetUid) {
+    if (ef.op === 'bonus_vs_unit' && ctx.targetKind === 'unit' && ctx.targetUid && ctx.targetCharacter) {
       const info = findUnit(state, ctx.targetUid);
       if (info) dealDamage(state, info, ef.value || 0);
     }
     if (ef.op === 'bonus_vs_leader' && ctx.targetKind === 'leader') {
       dealDamage(state, { unit: state.players[opponentOf(seat)].leader, kind: 'leader' }, ef.value || 0);
     }
-    if (ef.op === 'extra_attack_if_kill' && ctx.targetKind === 'unit' && ctx.targetDied && !p.leader.extraAttackUsed) {
+    if (ef.op === 'extra_attack_if_kill' && ctx.targetKind === 'unit' && ctx.targetDied && ctx.targetCharacter && !p.leader.extraAttackUsed) {
       p.leader.extraAttackUsed = true;
       p.leader.attacksUsed = Math.max(0, (p.leader.attacksUsed || 1) - 1);
       log(state, `${p.name}のリーダーはもう一度攻撃できる`, [], seat);
     }
-    if (ef.op === 'lock_attacked_unit' && ctx.targetKind === 'unit' && ctx.targetUid) {
+    if (ef.op === 'lock_attacked_unit' && ctx.targetKind === 'unit' && ctx.targetUid && ctx.targetCharacter) {
       const info = findUnit(state, ctx.targetUid);
       if (info?.kind === 'unit' && info.unit.hp > 0) {
         info.unit.attacksUsed = Math.max(info.unit.attacksUsed || 0, maxAttacks(info.unit, 'unit'));
@@ -657,10 +661,12 @@ function noteEquipLeft(state, ownerSeat, reason) {
   if (reason === 'strip') {
     for (const ef of field?.effects || []) {
       if (ef.trigger !== 'strip' || ef.op !== 'damage_enemy_leader') continue;
-      const actor = state.players[state.active];
-      if (!actor || actor.fieldStripUsed) continue;
-      actor.fieldStripUsed = true;
-      dealDamage(state, { unit: state.players[opponentOf(state.active)].leader, kind: 'leader' }, ef.value || 1);
+      const fieldOwner = state.field?.owner;
+      if (fieldOwner !== 0 && fieldOwner !== 1) continue;
+      const tracker = state.players[state.active];
+      if (!tracker || tracker.fieldStripUsed) continue;
+      tracker.fieldStripUsed = true;
+      dealDamage(state, { unit: state.players[opponentOf(fieldOwner)].leader, kind: 'leader' }, ef.value || 1);
     }
   }
 }
@@ -766,6 +772,7 @@ function namedEquipBonus(eq, card, key) {
 
 function namedFieldBonus(state, card, key, seat = null) {
   const field = fieldCard(state);
+  if (isHelperCard(card) || isHecklerCard(card)) return 0;
   if (!field?.namedMark || !nameHasMark(card, field.namedMark)) return 0;
   if (field.namedAllyOnly && seat !== state.field?.owner) return 0;
   return key === 'atk' ? (field.namedUnitAtk || 0) : (field.namedUnitHp || 0);
@@ -878,6 +885,7 @@ function keywordEquipBonus(eq, unit, kind, key) {
 }
 
 function keywordFieldBonus(state, unit, key) {
+  if (!isBoardCharacter(unit)) return 0;
   const field = fieldCard(state);
   if (!field?.keywordMark || !unitHasKeyword(unit, field.keywordMark, 'unit')) return 0;
   return key === 'atk' ? (field.keywordUnitAtk || 0) : (field.keywordUnitHp || 0);
@@ -988,23 +996,25 @@ export function computedAtk(state, seat, unit, kind) {
     }
   }
   if (kind === 'unit') {
-    atk += fieldCard(state)?.unitAtk || 0;
-    atk += namedFieldBonus(state, card, 'atk', seat);
-    atk += keywordFieldBonus(state, unit, 'atk');
-    atk += auraAtkBonus(state, seat, unit.uid);
-    atk += leaderAura(state, seat, 'aura_ally_atk');
-    atk += helperAura(state, seat, unit, 'atk');
-    atk += hecklerAura(state, seat, unit, 'atk');
-    if (helperCount(state, seat) >= 3) {
-      for (const src of state.players[seat].board) {
-        for (const ef of getCard(src.cardId)?.effects || []) {
-          if (ef.op === 'aura_ally_atk_if_helpers' && helperCount(state, seat) >= (ef.need || 3)) {
-            atk += ef.value || 0;
+    if (isBoardCharacter(unit)) {
+      atk += fieldCard(state)?.unitAtk || 0;
+      atk += namedFieldBonus(state, card, 'atk', seat);
+      atk += keywordFieldBonus(state, unit, 'atk');
+      atk += auraAtkBonus(state, seat, unit.uid);
+      atk += leaderAura(state, seat, 'aura_ally_atk');
+      if (helperCount(state, seat) >= 3) {
+        for (const src of state.players[seat].board) {
+          for (const ef of getCard(src.cardId)?.effects || []) {
+            if (ef.op === 'aura_ally_atk_if_helpers' && helperCount(state, seat) >= (ef.need || 3)) {
+              atk += ef.value || 0;
+            }
           }
         }
       }
+      atk -= intimidatePenalty(state, seat);
     }
-    atk -= intimidatePenalty(state, seat);
+    atk += helperAura(state, seat, unit, 'atk');
+    atk += hecklerAura(state, seat, unit, 'atk');
   }
   return Math.max(0, atk);
 }
@@ -1025,20 +1035,24 @@ export function computedMaxHp(state, unit, kind) {
     if (eq.keywordMark && eq.missHp && !unitHasKeyword(unit, eq.keywordMark, kind)) hp += eq.missHp;
   }
   if (kind === 'unit') {
-    hp += fieldCard(state)?.unitHp || 0;
     const owner = state.players.findIndex((p) => p.board.some((u) => u.uid === unit.uid));
-    hp += namedFieldBonus(state, card, 'hp', owner);
-    hp += keywordFieldBonus(state, unit, 'hp');
+    if (isBoardCharacter(unit)) {
+      hp += fieldCard(state)?.unitHp || 0;
+      hp += namedFieldBonus(state, card, 'hp', owner);
+      hp += keywordFieldBonus(state, unit, 'hp');
+    }
     if (owner >= 0) {
-      hp += leaderAura(state, owner, 'aura_ally_hp');
-      hp += helperAura(state, owner, unit, 'hp');
-      hp += hecklerAura(state, owner, unit, 'hp');
-      const field = fieldCard(state);
-      for (const ef of field?.effects || []) {
-        if (ef.op === 'ally_hp_if_helpers' && helperCount(state, owner) >= (ef.need || 2)) {
-          hp += ef.value || 0;
+      if (isBoardCharacter(unit)) {
+        hp += leaderAura(state, owner, 'aura_ally_hp');
+        const field = fieldCard(state);
+        for (const ef of field?.effects || []) {
+          if (ef.op === 'ally_hp_if_helpers' && helperCount(state, owner) >= (ef.need || 2)) {
+            hp += ef.value || 0;
+          }
         }
       }
+      hp += helperAura(state, owner, unit, 'hp');
+      hp += hecklerAura(state, owner, unit, 'hp');
     }
   }
   return Math.max(1, hp);
@@ -1358,7 +1372,9 @@ function destroyDead(state) {
           dealDamage(state, { unit: state.players[opponentOf(seat)].leader, kind: 'leader' }, ef.value || 0);
         }
       }
-      applyLeaderEffects(state, seat, 'ally_death', { lethal: unitHasKeyword(unit, 'lethal', 'unit') });
+      if (isBoardCharacter(unit)) {
+        applyLeaderEffects(state, seat, 'ally_death', { lethal: unitHasKeyword(unit, 'lethal', 'unit') });
+      }
     }
     p.board = remain;
   }
@@ -1470,7 +1486,7 @@ function startTurn(state, seat) {
     }
     if (ef.trigger === 'start_turn' && ef.op === 'heal_active_leader_named') {
       let amount = ef.value || 0;
-      if (p.board.some((unit) => nameHasMark(getCard(unit.cardId), ef.mark || '田'))) amount += ef.bonus || 0;
+      if (allyCharacters(p).some((unit) => nameHasMark(getCard(unit.cardId), ef.mark || '田'))) amount += ef.bonus || 0;
       healLeader(state, seat, amount);
     }
     if (ef.trigger === 'start_turn' && ef.op === 'summon_if_helpers_below' && helperCount(state, seat) < (ef.need || 3)) {
@@ -1514,18 +1530,18 @@ function legalTargets(state, seat, card, need = card?.needsTarget) {
   const foe = state.players[opponentOf(seat)];
   if (!need) return [];
   if (need === 'ally') return [me.leader.uid, ...me.board.map((u) => u.uid)];
-  if (need === 'ally_unit') return me.board.map((u) => u.uid);
+  if (need === 'ally_unit') return allyCharacters(me).map((u) => u.uid);
   if (need === 'ally_helper') return me.board.filter((u) => isHelperUnit(u)).map((u) => u.uid);
   if (need === 'ally_heckler') return me.board.filter((u) => isHecklerUnit(u)).map((u) => u.uid);
-  if (need === 'enemy_unit') return foe.board.map((u) => u.uid);
-  if (need === 'any_unit') return [...me.board, ...foe.board].map((u) => u.uid);
+  if (need === 'enemy_unit') return allyCharacters(foe).map((u) => u.uid);
+  if (need === 'any_unit') return [...allyCharacters(me), ...allyCharacters(foe)].map((u) => u.uid);
   if (need === 'any_equip') return equippedUnits(state).map((item) => item.unit.uid);
   if (need === 'foe_equip') {
     return equippedUnits(state).filter((item) => item.seat !== seat).map((item) => item.unit.uid);
   }
-  if (need === 'lethal_ally') return me.board.filter((unit) => wearerHasLethal(unit)).map((unit) => unit.uid);
+  if (need === 'lethal_ally') return allyCharacters(me).filter((unit) => wearerHasLethal(unit)).map((unit) => unit.uid);
   if (need === 'damaged_unit') {
-    return [...me.board, ...foe.board].filter((u) => u.hp < u.maxHp).map((u) => u.uid);
+    return [...allyCharacters(me), ...allyCharacters(foe)].filter((u) => u.hp < u.maxHp).map((u) => u.uid);
   }
   return [];
 }
@@ -1552,12 +1568,12 @@ function applyOps(state, seat, card, targetUid, extra = {}) {
     }
     if (ef.op === 'heal_leader') healLeader(state, seat, ef.value || 0);
     if (ef.op === 'heal_ally_units') {
-      for (const unit of state.players[seat].board) {
+      for (const unit of allyCharacters(state.players[seat])) {
         unit.hp = Math.min(unit.maxHp, unit.hp + (ef.value || 0));
       }
     }
     if (ef.op === 'damage_enemy_units') {
-      for (const unit of state.players[foeSeat].board) {
+      for (const unit of allyCharacters(state.players[foeSeat])) {
         dealDamage(state, { unit, kind: 'unit' }, ef.value || 0);
       }
     }
@@ -1572,30 +1588,30 @@ function applyOps(state, seat, card, targetUid, extra = {}) {
       }
     }
     if (ef.op === 'buff_ally_units') {
-      for (const unit of state.players[seat].board) {
+      for (const unit of allyCharacters(state.players[seat])) {
         addBuff(unit, { atk: ef.atk || 0, hp: ef.hp || 0, duration: ef.duration || 'permanent' });
       }
     }
     if (ef.op === 'buff_named_units') {
-      for (const unit of state.players[seat].board) {
+      for (const unit of allyCharacters(state.players[seat])) {
         if (!nameHasMark(getCard(unit.cardId), ef.mark || '田')) continue;
         addBuff(unit, { atk: ef.atk || 0, hp: ef.hp || 0, duration: ef.duration || 'permanent' });
       }
     }
     if (ef.op === 'debuff_named_enemy_units') {
-      for (const unit of state.players[foeSeat].board) {
+      for (const unit of allyCharacters(state.players[foeSeat])) {
         if (!nameHasMark(getCard(unit.cardId), ef.mark)) continue;
         addBuff(unit, { atk: -(ef.atk || 0), hp: -(ef.hp || 0), duration: ef.duration || 'turn' });
       }
     }
     if (ef.op === 'buff_keyword_units') {
-      for (const unit of state.players[seat].board) {
+      for (const unit of allyCharacters(state.players[seat])) {
         if (!unitHasKeyword(unit, ef.keyword)) continue;
         addBuff(unit, { atk: ef.atk || 0, hp: ef.hp || 0, duration: ef.duration || 'permanent' });
       }
     }
     if (ef.op === 'debuff_keyword_enemy_units') {
-      for (const unit of state.players[foeSeat].board) {
+      for (const unit of allyCharacters(state.players[foeSeat])) {
         if (!unitHasKeyword(unit, ef.keyword)) continue;
         addBuff(unit, { atk: -(ef.atk || 0), hp: -(ef.hp || 0), duration: ef.duration || 'turn' });
       }
@@ -1622,7 +1638,7 @@ function applyOps(state, seat, card, targetUid, extra = {}) {
       drawCards(state, seat, n);
     }
     if (ef.op === 'draw_if_named_ally') {
-      const hasNamed = state.players[seat].board.some((unit) => nameHasMark(getCard(unit.cardId), ef.mark || '田'));
+      const hasNamed = allyCharacters(state.players[seat]).some((unit) => nameHasMark(getCard(unit.cardId), ef.mark || '田'));
       if (hasNamed) drawCards(state, seat, ef.value || 1);
     }
     if (ef.op === 'summon') summonHelpers(state, seat, ef.tokenId || 'helper', speechSummons(state, seat, card, ef.value || 1));
@@ -1779,11 +1795,11 @@ function applyOps(state, seat, card, targetUid, extra = {}) {
     if (ef.op === 'draw_buff_clamor') {
       drawCards(state, seat, 1);
       const atk = clamorOf(state, seat) >= (ef.need || 4) ? (ef.high || 2) : (ef.value || 1);
-      for (const unit of state.players[seat].board) addBuff(unit, { atk, hp: 0, duration: 'turn' });
+      for (const unit of allyCharacters(state.players[seat])) addBuff(unit, { atk, hp: 0, duration: 'turn' });
     }
     if (ef.op === 'damage_units_clamor') {
       const dmg = clamorOf(state, seat) >= (ef.need || 5) ? (ef.high || 2) : (ef.value || 1);
-      for (const unit of state.players[foeSeat].board) {
+      for (const unit of allyCharacters(state.players[foeSeat])) {
         dealDamage(state, { unit, kind: 'unit' }, speechDamage(state, seat, card, dmg));
       }
     }
@@ -1828,7 +1844,7 @@ function applyOps(state, seat, card, targetUid, extra = {}) {
     if (ef.op === 'spend_damage_leader' && spendScrap(state, seat, ef.need || 1)) {
       dealDamage(state, { unit: state.players[foeSeat].leader, kind: 'leader' }, ef.value || 1);
     }
-    if (ef.op === 'spend_return_grave_equip' && spendScrap(state, seat, ef.need || 1)) {
+    if (ef.op === 'spend_return_grave_equip' && graveEquips(state.players[seat]).length && spendScrap(state, seat, ef.need || 1)) {
       returnGraveEquips(state, seat, extra, ef.value || 1);
     }
     if (ef.op === 'gain_scrap') gainScrap(state, seat, ef.value || 1);
@@ -2043,6 +2059,7 @@ function playFromHand(state, seat, uid, targetUid, extra = {}) {
   }
   if (card.needsGraveEquip) {
     const options = graveEquips(p);
+    if (card.type === 'speech' && !options.length) return { ok: false, error: '戻せる装備がありません' };
     if (options.length && extra.graveIndex == null && !extra.graveId) {
       return { ok: false, error: 'need_grave', graveIds: options.map((item) => item.id), graveIndexes: options.map((item) => item.index) };
     }
@@ -2163,6 +2180,7 @@ function strike(state, attackerInfo, targetInfo) {
   if (
     dealt > 0
     && targetInfo.kind === 'unit'
+    && isBoardCharacter(targetInfo.unit)
     && (
       (attackerInfo.kind === 'unit' && unitHasKeyword(attackerInfo.unit, 'pierce'))
       || (attackerInfo.kind === 'leader' && leaderKit(state, attackerInfo.seat).some((ef) => ef.op === 'leader_keyword' && ef.keyword === 'pierce'))
@@ -2202,7 +2220,7 @@ function applyRetaliate(state, attackerInfo, targetInfo) {
 }
 
 function applyLethal(state, attackerInfo, targetInfo, calculated) {
-  if (!calculated || targetInfo.kind !== 'unit') return;
+  if (!calculated || targetInfo.kind !== 'unit' || !isBoardCharacter(targetInfo.unit)) return;
   if (attackerInfo.kind === 'leader') return;
   if (!wearerHasLethal(attackerInfo.unit, attackerInfo.kind)) return;
   const field = fieldCard(state);
@@ -2259,7 +2277,7 @@ function applyFirstStrike(state, attackerInfo, targetInfo) {
   if (attackerInfo.kind !== 'unit' && !leaderFirst) return;
   if (attackerInfo.kind === 'unit' && !unitHasKeyword(attackerInfo.unit, 'first')) return;
   if (targetInfo.kind === 'unit') {
-    if (targetInfo.unit.hp <= 0) return;
+    if (!isBoardCharacter(targetInfo.unit) || targetInfo.unit.hp <= 0) return;
     targetInfo.unit.attacksUsed = Math.max(targetInfo.unit.attacksUsed || 0, maxAttacks(targetInfo.unit, 'unit'));
     log(
       state,
@@ -2336,7 +2354,7 @@ function attack(state, seat, attackerUid, targetUid) {
       summonHelpers(state, seat, bell.tokenId || 'helper', bell.value || 1);
     }
     const hat = (attackEquip.effects || []).find((ef) => ef.trigger === 'kill_unit' && ef.op === 'summon');
-    if (hat && target.kind === 'unit' && targetDied) {
+    if (hat && target.kind === 'unit' && targetDied && isBoardCharacter(target.unit)) {
       summonHelpers(state, seat, hat.tokenId || 'helper', hat.value || 1);
     }
     const extraDraw = (attackEquip.effects || []).find((ef) => ef.trigger === 'after_attack' && ef.op === 'draw_if_clamor_at_least');
@@ -2354,6 +2372,7 @@ function attack(state, seat, attackerUid, targetUid) {
       targetKind: target.kind,
       targetUid: target.unit.uid,
       targetDied,
+      targetCharacter: target.kind === 'unit' && isBoardCharacter(target.unit),
       dealt,
     });
   }
@@ -2428,7 +2447,7 @@ function endTurn(state, seat) {
     if (ef.op === 'heal_active_leader') healLeader(state, seat, ef.value || 0);
     if (ef.op === 'damage_all_units') {
       for (const pl of state.players) {
-        for (const unit of pl.board) dealDamage(state, { unit, kind: 'unit' }, ef.value || 0);
+        for (const unit of allyCharacters(pl)) dealDamage(state, { unit, kind: 'unit' }, ef.value || 0);
       }
     }
     if (ef.op === 'damage_leader_if_helpers' && helperCount(state, seat) >= (ef.need || 3)) {

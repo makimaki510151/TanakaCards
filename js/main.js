@@ -2787,15 +2787,18 @@ async function connectLobby() {
     return;
   }
   if (role === 'guest') $('#join-code').value = roomCode;
+  const previous = app.net;
+  let next = null;
   try {
-    app.net?.destroy();
-    app.net = createNet({
+    next = createNet({
       role,
       roomCode,
       onStatus: ({ msg }) => setLobbyStatus(msg),
       onEvent: handleNetEvent,
     });
-    const info = await app.net.start();
+    const info = await next.start();
+    previous?.destroy();
+    app.net = next;
     $('#lobby-code').textContent = info.roomCode;
     $('#btn-lobby-connect').hidden = true;
     $('#btn-copy-code').hidden = false;
@@ -2816,8 +2819,8 @@ async function connectLobby() {
       });
     }
   } catch (e) {
-    app.net?.destroy();
-    app.net = null;
+    next?.destroy();
+    app.net = previous || null;
     setLobbyStatus(e.message || String(e));
     toast(role === 'host' ? '部屋作成に失敗しました' : '接続に失敗しました');
     return false;
@@ -2910,6 +2913,16 @@ function handleNetEvent({ from, data }) {
       return;
     }
     if (data.type === 'peer_left') {
+      const leftId = data.peerId || from;
+      if (!matchInProgress()) {
+        const before = app.lobbyPlayers.length;
+        app.lobbyPlayers = app.lobbyPlayers.filter((player) => player.isHost || player.peerId !== leftId);
+        if (app.lobbyPlayers.length !== before) {
+          resetTrade();
+          renderLobby();
+          broadcastLobby();
+        }
+      }
       toast('相手が切断しました');
       setLobbyStatus(app.friendMatch
         ? '相手が切断しました。フレンドから、もう一度招待してください'

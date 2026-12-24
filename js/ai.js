@@ -247,7 +247,7 @@ function playExtras(state, seat, held, card, choice) {
       .map((id, graveIndex) => ({ id, graveIndex }))
       .filter((item) => getCard(item.id)?.type === 'equipment')
       .map((item) => item.graveIndex);
-    if (!graveIndexes.length) return extras;
+    if (!graveIndexes.length) return card.type === 'speech' ? null : extras;
     return graveIndexes.map((graveIndex) => ({ graveIndex }));
   }
   if (card.needsHandEquip) {
