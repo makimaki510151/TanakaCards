@@ -628,6 +628,40 @@ test('ちょっと黙っては相手人物の攻撃力を相手のターンま�
   assert.equal(state.players[1].board[0].atk, getCard('watanabe').atk);
 });
 
+test('耳栓は相手の発言で1ターンに2度まで装備者を回復する', () => {
+  let state = match();
+  state.players[0].cost = 10;
+  state.players[0].hand = [
+    { uid: 'sp1', cardId: 'aisatsu' },
+    { uid: 'sp2', cardId: 'aisatsu' },
+    { uid: 'sp3', cardId: 'aisatsu' },
+  ];
+  state.players[1].hand = [];
+  const worn = boardUnit('ears', 'suzuki', {
+    equip: { uid: 'eq-ears', cardId: 'mimisen' },
+    bonusHp: 4,
+    hp: 1,
+    maxHp: 6,
+  });
+  state.players[1].board = [worn];
+  const startHp = worn.hp;
+  state = settle(applyAction(state, 0, { type: 'play', uid: 'sp1' }).state);
+  assert.equal(state.players[1].board[0].hp, startHp + 1);
+  state = settle(applyAction(state, 0, { type: 'play', uid: 'sp2' }).state);
+  assert.equal(state.players[1].board[0].hp, startHp + 2);
+  state = settle(applyAction(state, 0, { type: 'play', uid: 'sp3' }).state);
+  assert.equal(state.players[1].board[0].hp, startHp + 2);
+  state.players[0].leader.attacksUsed = 1;
+  state = settle(applyAction(state, 0, { type: 'end_turn' }).state);
+  state.players[1].leader.attacksUsed = 1;
+  state.players[1].board[0].attacksUsed = 1;
+  state = settle(applyAction(state, 1, { type: 'end_turn' }).state);
+  state.players[0].hand = [{ uid: 'sp4', cardId: 'aisatsu' }];
+  state.players[0].cost = 10;
+  state = settle(applyAction(state, 0, { type: 'play', uid: 'sp4' }).state);
+  assert.equal(state.players[1].board[0].hp, startHp + 3);
+});
+
 test('安全靴を装備した人物は受けるダメージが1減る', () => {
   let state = match();
   state.players[0].cost = 10;

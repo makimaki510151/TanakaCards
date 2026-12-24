@@ -921,9 +921,10 @@ function fireSpeechTriggers(state, seat) {
   for (const unit of [foe.leader, ...foe.board]) {
     const eq = equipCard(unit);
     for (const ef of eq?.effects || []) {
-      if (ef.trigger !== 'foe_speech' || ef.op !== 'heal_self' || unit.foeSpeechUsed) continue;
+      if (ef.trigger !== 'foe_speech' || ef.op !== 'heal_self') continue;
+      if ((unit.foeSpeechUsed || 0) >= (ef.limit || 1)) continue;
       unit.hp = Math.min(unit.maxHp, unit.hp + (ef.value || 1));
-      unit.foeSpeechUsed = true;
+      unit.foeSpeechUsed = (unit.foeSpeechUsed || 0) + 1;
     }
   }
   const field = fieldCard(state);
@@ -1138,7 +1139,7 @@ function startTurn(state, seat) {
     for (const unit of [player.leader, ...player.board]) {
       unit.speechOnceUsed = false;
       unit.equipSpeechUsed = false;
-      unit.foeSpeechUsed = false;
+      unit.foeSpeechUsed = 0;
     }
   }
   for (const unit of p.board) {

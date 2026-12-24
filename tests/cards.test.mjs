@@ -226,6 +226,8 @@ test('耳栓は堅牢を持たず、締めの効果名は効果ごとに分か�
   const earplug = getCard('mimisen');
   assert.equal((earplug.keywords || []).some((keyword) => keyword.id === 'sturdy'), false);
   assert.equal(earplug.effects[0].text.includes('堅牢'), false);
+  assert.equal(earplug.effects[0].text, '装備している間、相手が発言を使ったとき、1ターンに2度まで、装備者の体力を1回復する。');
+  assert.equal(earplug.effects[0].limit, 2);
   assert.equal(getCard('anzengutsu').keywords.some((keyword) => keyword.id === 'sturdy'), true);
   assert.equal(getCard('ijou').effects[0].name, '一斉打ち');
   assert.equal(getCard('necktie').effects[0].name, '結び');

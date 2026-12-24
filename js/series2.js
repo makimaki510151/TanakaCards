@@ -396,7 +396,7 @@ export const SERIES2_CARDS = [
     id: 'mimisen',
     name: '耳栓',
     cost: 2,
-    effects: [{ name: '遮断', text: '装備している間、相手が発言を使ったとき、1ターンに1度、装備者の体力を1回復する。', trigger: 'foe_speech', op: 'heal_self', value: 1 }],
+    effects: [{ name: '遮断', text: '装備している間、相手が発言を使ったとき、1ターンに2度まで、装備者の体力を1回復する。', trigger: 'foe_speech', op: 'heal_self', value: 1, limit: 2 }],
   }),
   equipment({
     id: 'gogai',
