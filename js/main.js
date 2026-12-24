@@ -128,6 +128,8 @@ const app = {
   pendingLobbyDeckId: null,
   outcomeShown: false,
   mulliganUids: [],
+  lookTakeIndex: null,
+  lookBottomOrder: [],
   rewardGranted: false,
   lastReward: null,
   openingPack: null,
@@ -854,6 +856,9 @@ function unitButton(state, seat, unit, kind) {
 }
 
 function isTargetable(uid) {
+  if (app.game?.phase === 'leader_choice' && app.game.pending?.type === 'ally_buff' && canControl()) {
+    return (app.game.pending.targets || []).includes(uid);
+  }
   if (app.pendingPlay) return app.pendingPlay.targets.includes(uid);
   if (app.selectedAttacker) {
     return legalAttackTargets(app.game, app.viewingSeat, app.selectedAttacker).includes(uid);
@@ -873,6 +878,13 @@ function canControl() {
   if (app.game.phase === 'mulligan') {
     const seat = mulliganSeat();
     return !app.game.players[seat]?.mulliganReady;
+  }
+  if (app.game.phase === 'look' || app.game.phase === 'leader_choice') {
+    const chooser = app.game.pending?.seat;
+    if (app.mode === 'cpu' || app.mode === 'offline') return chooser === 0;
+    if (app.mode === 'local') return chooser === app.viewingSeat;
+    if (app.mode === 'host' || app.mode === 'guest') return chooser === app.localSeat;
+    return false;
   }
   if (app.mode === 'cpu' || app.mode === 'offline') {
     if (app.game.phase === 'confirm') return app.game.pending?.responder === 0;
@@ -912,7 +924,11 @@ function renderBattle() {
       ? '手札の確認'
       : state.phase === 'confirm'
         ? '確認中'
-        : `${state.players[state.active].name}のターン`;
+        : state.phase === 'look'
+          ? '山札の確認'
+          : state.phase === 'leader_choice'
+            ? '声かけの対象を選ぶ'
+            : `${state.players[state.active].name}のターン`;
 
   const meLeader = $('#me-leader');
   const foeLeader = $('#foe-leader');
@@ -980,7 +996,63 @@ function renderBattle() {
 
   renderCounter(state);
   renderMulligan(state);
+  renderLook(state);
   scheduleBattleViewport();
+}
+
+function renderLook(state) {
+  const overlay = $('#look-overlay');
+  if (!overlay) return;
+  const mine = state.phase === 'look' && state.pending?.type === 'look' && state.pending.seat === app.viewingSeat && canControl();
+  overlay.hidden = !mine;
+  if (!mine) {
+    app.lookTakeIndex = null;
+    app.lookBottomOrder = [];
+    return;
+  }
+  const cards = state.pending.cards || [];
+  if (app.lookTakeIndex != null && (app.lookTakeIndex < 0 || app.lookTakeIndex >= cards.length)) {
+    app.lookTakeIndex = null;
+    app.lookBottomOrder = [];
+  }
+  const remain = cards.map((_, index) => index).filter((index) => index !== app.lookTakeIndex);
+  if (app.lookTakeIndex != null && remain.length === 1) app.lookBottomOrder = [...remain];
+  app.lookBottomOrder = app.lookBottomOrder.filter((index) => remain.includes(index));
+  const box = $('#look-cards');
+  box.replaceChildren();
+  cards.forEach((cardId, index) => {
+    const wrap = document.createElement('div');
+    const el = cardEl(getCard(cardId), { className: 'side-ally' });
+    if (index === app.lookTakeIndex) el.classList.add('look-take');
+    const order = app.lookBottomOrder.indexOf(index);
+    if (order >= 0) el.classList.add('look-bottom');
+    el.onclick = () => {
+      if (app.lookTakeIndex == null || app.lookTakeIndex === index) {
+        app.lookTakeIndex = app.lookTakeIndex === index ? null : index;
+        app.lookBottomOrder = [];
+      } else if (app.lookBottomOrder.includes(index)) {
+        app.lookBottomOrder = app.lookBottomOrder.filter((item) => item !== index);
+      } else {
+        app.lookBottomOrder = [...app.lookBottomOrder, index];
+      }
+      renderLook(currentView());
+    };
+    wrap.append(el);
+    const label = document.createElement('span');
+    label.className = 'look-order';
+    label.textContent = index === app.lookTakeIndex
+      ? '手札に加える'
+      : order >= 0
+        ? `下から${order + 1}番目`
+        : '選ぶ';
+    wrap.append(label);
+    box.append(wrap);
+  });
+  const ready = app.lookTakeIndex != null && app.lookBottomOrder.length === Math.max(0, cards.length - 1);
+  $('#btn-look-confirm').disabled = !ready;
+  $('#look-text').textContent = app.lookTakeIndex == null
+    ? '手札に加えるカードを1枚選んでください。'
+    : '残りを、山札の下へ戻す順番で選んでください。先に選んだカードが、より下になります。';
 }
 
 function renderMulligan(state) {
@@ -1320,12 +1392,21 @@ function onHandClick(held) {
     if (card.timing === 'counter') sendAction({ type: 'play', uid: held.uid });
     return;
   }
+  if (state.phase === 'look' || state.phase === 'leader_choice') return;
   app.selectedAttacker = null;
   continuePlay({ uid: held.uid, cardId: card.id });
 }
 
 function onBoardClick(uid, seat) {
   if (!canControl() || !app.game) return;
+  if (app.game.phase === 'leader_choice' && app.game.pending?.type === 'ally_buff') {
+    if (!(app.game.pending.targets || []).includes(uid)) {
+      toast('その対象は選べません');
+      return;
+    }
+    sendAction({ type: 'leader_target', targetUid: uid });
+    return;
+  }
   if (app.pendingPlay) {
     if (!app.pendingPlay.targets.includes(uid)) {
       toast('その対象は選べません');
@@ -1390,6 +1471,7 @@ function sendAction(action) {
 
 function actingSeat() {
   if (app.game?.phase === 'confirm') return app.game.pending.responder;
+  if (app.game?.phase === 'look' || app.game?.phase === 'leader_choice') return app.game.pending.seat;
   return app.game?.active ?? 0;
 }
 
@@ -1439,6 +1521,7 @@ function playActionSfx(action, state) {
 function maybeHandoff() {
   if (app.mode !== 'local' || app.game.phase === 'over') return;
   let nextSeat = app.game.phase === 'confirm' ? app.game.pending.responder : app.game.active;
+  if (app.game.phase === 'look' || app.game.phase === 'leader_choice') nextSeat = app.game.pending.seat;
   if (app.game.phase === 'mulligan') {
     const pendingSeat = app.game.players.findIndex((player) => !player.mulliganReady);
     if (pendingSeat < 0) return;
@@ -1461,6 +1544,7 @@ function scheduleAi() {
   if (app.mode === 'cpu' || app.mode === 'offline') {
     if (app.game.phase === 'mulligan' && !app.game.players[1].mulliganReady) seat = 1;
     else if (app.game.phase === 'confirm' && app.game.pending.responder === 1) seat = 1;
+    else if ((app.game.phase === 'look' || app.game.phase === 'leader_choice') && app.game.pending.seat === 1) seat = 1;
     else if (app.game.phase === 'main' && app.game.active === 1) seat = 1;
   }
   if (app.mode === 'host') {
@@ -1468,6 +1552,7 @@ function scheduleAi() {
     if (cpuSeat >= 0) {
       if (app.game.phase === 'mulligan' && !app.game.players[cpuSeat].mulliganReady) seat = cpuSeat;
       else if (app.game.phase === 'confirm' && app.game.pending.responder === cpuSeat) seat = cpuSeat;
+      else if ((app.game.phase === 'look' || app.game.phase === 'leader_choice') && app.game.pending.seat === cpuSeat) seat = cpuSeat;
       else if (app.game.phase === 'main' && app.game.active === cpuSeat) seat = cpuSeat;
     }
   }
@@ -1476,7 +1561,10 @@ function scheduleAi() {
     if (!app.game || app.game.phase === 'over') return;
     const fallback = app.game.phase === 'mulligan'
       ? (app.game.players[seat].mulliganDone ? { type: 'mulligan_confirm' } : { type: 'mulligan', uids: [] })
-      : app.game.phase === 'confirm' ? { type: 'pass_confirm' } : { type: 'end_turn' };
+      : app.game.phase === 'confirm' ? { type: 'pass_confirm' }
+        : app.game.phase === 'look' ? { type: 'look_resolve', takeIndex: 0, bottomOrder: (app.game.pending?.cards || []).map((_, index) => index).filter((index) => index !== 0) }
+          : app.game.phase === 'leader_choice' ? { type: 'leader_target', targetUid: app.game.pending?.targets?.[0] }
+            : { type: 'end_turn' };
     const action = nextAiAction(app.game, seat) || fallback;
     const before = app.game;
     applyLocalAction(seat, action);
@@ -3485,6 +3573,15 @@ function bind() {
   $('#btn-cancel').onclick = clearSelection;
   $('#btn-play-choice-cancel').onclick = clearSelection;
   $('#btn-pass-counter').onclick = () => sendAction({ type: 'pass_confirm' });
+  $('#btn-look-confirm').onclick = () => {
+    if (app.lookTakeIndex == null) {
+      toast('手札に加えるカードを選んでください');
+      return;
+    }
+    sendAction({ type: 'look_resolve', takeIndex: app.lookTakeIndex, bottomOrder: [...app.lookBottomOrder] });
+    app.lookTakeIndex = null;
+    app.lookBottomOrder = [];
+  };
   $('#btn-mulligan-keep').onclick = () => {
     app.mulliganUids = [];
     const player = app.game?.players[mulliganSeat()];
