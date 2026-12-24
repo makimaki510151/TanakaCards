@@ -494,6 +494,20 @@ function baseCombatStats(card, kind) {
   };
 }
 
+const CARD_TYPE_ICONS = {
+  character: '<svg class="card-type-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="3.8" r="2.7"/><path d="M2.4 14.4c.6-3.6 2.7-5.4 5.6-5.4s5 1.8 5.6 5.4z"/></svg>',
+  speech: '<svg class="card-type-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 6.2h2.6L11.4 2.4v11.2L4.2 9.8H1.6z"/><path d="M4.2 9.8v2.8c0 .9.8 1.5 1.6 1.3l1.1-.3"/><path d="M12.6 4.8c1 .9 1.6 2 1.6 3.2s-.6 2.3-1.6 3.2"/></svg>',
+  equipment: '<svg class="card-type-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.3 13.7 3.3v4.6c0 3.5-2.3 6-5.7 7.2C4.6 13.9 2.3 11.4 2.3 7.9V3.3z"/></svg>',
+  field: '<svg class="card-type-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.4 14.5V1.8"/><path d="M3.4 2.2h9.4L10.6 5.3l2.2 3.1H3.4z"/></svg>',
+};
+
+function cardTypeMark(card, asLeader) {
+  const typeLabel = CARD_TYPES[card.type] || '';
+  const label = asLeader ? 'リーダー' : typeLabel;
+  const icon = CARD_TYPE_ICONS[card.type] || '';
+  return `<span class="card-type" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">${icon}<span class="card-type-label">${escapeHtml(label)}</span></span>`;
+}
+
 function cardEl(card, extra = {}) {
   const btn = document.createElement('button');
   btn.type = 'button';
@@ -515,7 +529,7 @@ function cardEl(card, extra = {}) {
   const faceMaxHp = extra.maxHp ?? faceHp;
   btn.dataset.cardId = card.id;
   btn.innerHTML = `
-    <div class="card-top"><span>${extra.cost ?? card.cost}</span><span>${asLeader ? 'リーダー' : CARD_TYPES[card.type]}</span></div>
+    <div class="card-top"><span>${extra.cost ?? card.cost}</span>${cardTypeMark(card, asLeader)}</div>
     <div class="card-name">${escapeHtml(card.name)}</div>
     ${keywords ? `<div class="card-keywords">${escapeHtml(keywords)}</div>` : ''}
     ${extra.compact || extra.inspect ? '' : (names ? `<div class="card-effect-name">${escapeHtml(names)}</div>` : '')}

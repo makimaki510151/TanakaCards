@@ -237,13 +237,14 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
 .card-grid.compact { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }
 
 .card {
+  --card-pad: 0.4rem;
   background: var(--card);
   border: 1px solid var(--ink);
   width: 100%;
   aspect-ratio: var(--card-ratio);
   height: auto;
   min-height: 0;
-  padding: 0.4rem;
+  padding: var(--card-pad);
   display: flex;
   flex-direction: column;
   gap: 0.2rem;
@@ -251,9 +252,22 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
   box-shadow: var(--shadow);
   overflow: hidden;
 }
-.card.speech { background: #f3f1ea; }
-.card.equipment { background: #eef1ea; }
-.card.field { background: #f1eee6; }
+.card.character {
+  background: #f3c98a;
+  border-color: #8a4b12;
+}
+.card.speech {
+  background: #f2e07a;
+  border-color: #8a6d10;
+}
+.card.equipment {
+  background: #b7d8cc;
+  border-color: #1d5a46;
+}
+.card.field {
+  background: #cfc6ea;
+  border-color: #4a3d7a;
+}
 .card.hidden-card {
   background: #d9d1c4;
   border-style: dashed;
@@ -263,9 +277,8 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
 }
 .card.playable { outline: 2px solid var(--ok); }
 .card.unaffordable {
-  opacity: 0.42;
-  filter: grayscale(0.45);
-  background: #e4ddd2;
+  opacity: 0.5;
+  filter: grayscale(0.28);
 }
 .card.unaffordable .card-top span:first-child {
   color: var(--stamp);
@@ -293,6 +306,43 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
   color: var(--muted);
   white-space: nowrap;
   flex: 0 0 auto;
+}
+.card-top {
+  margin: calc(var(--card-pad) * -1) calc(var(--card-pad) * -1) 0.05rem;
+  padding: 0.22rem var(--card-pad) 0.18rem;
+  color: #fff;
+  font-weight: 700;
+}
+.card.character .card-top { background: #b86416; }
+.card.speech .card-top { background: #a78412; }
+.card.equipment .card-top { background: #1f6a52; }
+.card.field .card-top { background: #56468a; }
+.card-type {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.18rem;
+  min-width: 0;
+}
+.card-type-icon {
+  width: 1.15rem;
+  height: 1.15rem;
+  flex: 0 0 auto;
+  fill: currentColor;
+  stroke: currentColor;
+  stroke-width: 1.45;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.inspect-panel .card-type-icon {
+  width: 1.35rem;
+  height: 1.35rem;
+}
+.card-type-icon path,
+.card-type-icon circle { vector-effect: non-scaling-stroke; }
+.card.speech .card-type-icon path:nth-child(2),
+.card.speech .card-type-icon path:nth-child(3),
+.card.field .card-type-icon path:first-child {
+  fill: none;
 }
 .card-name {
   font-size: 1.15rem;
@@ -555,13 +605,21 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
   aspect-ratio: auto;
   flex: 0 0 auto;
 }
-.foe-hand .card {
+.foe-hand .card,
+.foe-hand .card.character,
+.foe-hand .card.speech,
+.foe-hand .card.equipment,
+.foe-hand .card.field {
   width: 42px;
   height: auto;
   aspect-ratio: var(--card-ratio);
+  background: #d9d1c4;
+  border-color: var(--ink);
 }
 .battle .card-name { font-size: 0.82rem; }
 .battle .card-top, .battle .card-bottom { font-size: 0.68rem; }
+.battle .card-type-icon { width: 0.92rem; height: 0.92rem; }
+.battle .hand .card-type-icon { width: 1.05rem; height: 1.05rem; }
 .battle .card-effect-text, .battle .card-plain { font-size: 0.66rem; }
 .battle .hand .card-effect-text, .battle .hand .card-plain { font-size: 0.58rem; }
 .foe-hand .card-name, .foe-hand .card-top, .foe-hand .card-bottom, .foe-hand .card-effect-text, .foe-hand .card-plain { display: none; }
@@ -1285,14 +1343,34 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
     min-height: 0;
     aspect-ratio: auto;
   }
-  .foe-hand .card {
+  .foe-hand .card,
+  .foe-hand .card.character,
+  .foe-hand .card.speech,
+  .foe-hand .card.equipment,
+  .foe-hand .card.field {
     width: calc((var(--battle-foe-hand, 36px) - 2px) / 1.41421356237);
     height: calc(var(--battle-foe-hand, 36px) - 2px);
     aspect-ratio: var(--card-ratio);
+    background: #d9d1c4;
+    border-color: var(--ink);
   }
-  .battle .card { padding: 0.22rem; gap: 0.1rem; }
+  .battle .card { --card-pad: 0.22rem; padding: var(--card-pad); gap: 0.1rem; }
   .battle .card-name { font-size: 0.72rem; line-height: 1.15; }
   .battle .card-top, .battle .card-bottom { font-size: 0.6rem; }
+  .battle .card-top { padding-top: 0.14rem; padding-bottom: 0.12rem; }
+  .battle .field-lane .card-type-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .battle .row.units .card-type-icon,
+  .battle .leader-slot .card-type-icon,
+  .battle .field-lane .card-type-icon {
+    width: 0.95rem;
+    height: 0.95rem;
+  }
   .battle .card-effect-text, .battle .card-plain { display: none; }
   .battle .hand .card-name { font-size: 0.82rem; }
   .battle .hand .card-effect-text,
