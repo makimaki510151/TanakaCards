@@ -39,6 +39,8 @@ import {
   SERIES2_PACK_ID,
   DAILY_PACK_ID,
   packCards,
+  cardPackId,
+  cardMatchesPack,
 } from '../js/collection.js';
 import { STARTER_DECKS, SERIES1_OFFLINE_DECKS, SERIES2_OFFLINE_DECKS, allCardIds, catalogCards, getCard, offlineDecks } from '../js/cards.js';
 
@@ -470,4 +472,21 @@ test('ショップのパックごとに出るカードが分かれる', () => {
   assert.equal(series0.some((card) => expected1.some((other) => other.id === card.id)), false);
   assert.equal(series2.some((card) => expected1.some((other) => other.id === card.id)), false);
   assert.deepEqual(packCards('missing'), []);
+});
+
+test('カードは収録パックごとに分けられる', () => {
+  assert.equal(cardPackId('tanaka'), SERIES0_PACK_ID);
+  assert.equal(cardPackId(getCard('tanaka')), SERIES0_PACK_ID);
+  const series1 = packCards(SERIES1_PACK_ID)[0];
+  const series2 = packCards(SERIES2_PACK_ID)[0];
+  assert.equal(cardPackId(series1), SERIES1_PACK_ID);
+  assert.equal(cardPackId(series2), SERIES2_PACK_ID);
+  assert.equal(cardMatchesPack('tanaka', 'all'), true);
+  assert.equal(cardMatchesPack('tanaka', SERIES0_PACK_ID), true);
+  assert.equal(cardMatchesPack('tanaka', SERIES1_PACK_ID), false);
+  assert.equal(cardMatchesPack(series1, SERIES1_PACK_ID), true);
+  assert.equal(cardMatchesPack(series2, SERIES0_PACK_ID), false);
+  assert.equal(cardPackId('missing'), '');
+  const tokens = catalogCards().filter((card) => card.token);
+  assert.equal(tokens.length, 0);
 });

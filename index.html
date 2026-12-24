@@ -389,6 +389,7 @@
         <button class="btn primary" id="btn-collection-back">戻る</button>
       </div>
       <div class="filters" id="collection-filters"></div>
+      <div class="filters pack-filters" id="collection-pack-filters"></div>
       <label class="owned-only">
         <input id="collection-owned-only" type="checkbox" />
         所持しているカードのみ表示
@@ -465,6 +466,7 @@
         <div>
           <h3>カード一覧</h3>
           <div class="filters" id="deck-filters"></div>
+          <div class="filters pack-filters" id="deck-pack-filters"></div>
           <label class="owned-only">
             <input id="deck-owned-only" type="checkbox" />
             所持しているカードのみ表示
@@ -557,6 +559,7 @@
             <label class="form-field">出す田中石
               <input id="trade-stones" type="number" min="0" step="1" value="0" />
             </label>
+            <div class="filters pack-filters" id="trade-pack-filters"></div>
             <div id="trade-own-list" class="trade-list"></div>
             <button class="btn" id="btn-trade-offer" type="button">この内容で出す</button>
           </div>

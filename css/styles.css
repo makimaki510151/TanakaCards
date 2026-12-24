@@ -204,6 +204,7 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
 
 .panel-head { display: flex; justify-content: space-between; gap: 1rem; align-items: baseline; }
 .filters { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.8rem 0 0.45rem; }
+.pack-filters { margin-top: 0; }
 .owned-only {
   display: inline-flex;
   align-items: center;
