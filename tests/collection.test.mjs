@@ -329,21 +329,24 @@ test('デッキに必要なカードは、余りがなければトレードで�
   assert.equal(validateTradeOffer(collection, { cards: { watanabe: 1 }, stones: 0 }, decks).ok, true);
 });
 
-test('4枚以上持ち相手が2枚以下のカードだけ余りとして選ぶ', () => {
+test('余り選択は自分を3枚残し、相手が4枚以上にならない枚数だけ選ぶ', () => {
   const collection = loadCollection();
   collection.owned.yamada = 5;
   collection.owned.sato = 4;
   collection.owned.tanaka = 3;
-  collection.owned.watanabe = 4;
+  collection.owned.watanabe = 6;
   saveCollection(collection);
-  const picked = surplusTradeCards(collection, { yamada: 2, sato: 3, tanaka: 0, watanabe: 1 }, []);
-  assert.equal(picked.yamada, 5);
-  assert.equal(picked.watanabe, 4);
+  const picked = surplusTradeCards(collection, { yamada: 2, sato: 3, tanaka: 0, watanabe: 0 }, []);
+  assert.equal(picked.yamada, 1);
+  assert.equal(picked.watanabe, 3);
   assert.equal(picked.sato, undefined);
   assert.equal(picked.tanaka, undefined);
   collection.owned.yamada = 4;
   const spare = surplusTradeCards(collection, { yamada: 0 }, [{ id: 'keep', name: '残す', leaderId: 'tanaka', cards: ['yamada', 'yamada', 'yamada'] }]);
   assert.equal(spare.yamada, 1);
+  collection.owned.watanabe = 6;
+  const capped = surplusTradeCards(collection, { watanabe: 2 }, []);
+  assert.equal(capped.watanabe, 1);
 });
 
 test('同じカードを4枚以上持っていれば、デッキに入れていても1枚はトレードできる', () => {

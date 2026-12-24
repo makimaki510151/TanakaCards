@@ -2546,7 +2546,7 @@ function renderTrade() {
   const surplusHint = $('#trade-surplus-hint');
   if (surplusHint) {
     surplusHint.textContent = app.tradeFoeOwned
-      ? '自分が4枚以上持ち、相手が2枚以下のカードを、出せる枚数だけ選びます。'
+      ? '自分は3枚残し、相手が受け取っても3枚までのカードを選びます。'
       : '相手の所持枚数を待っています。';
   }
   $('#trade-own-stones').textContent = `所持の田中石 ${collection.stones || 0}`;

@@ -613,9 +613,12 @@ export function tradeableCount(collection, cardId, decks = loadDecks()) {
 export function surplusTradeCards(collection, foeOwned, decks = loadDecks()) {
   const cards = {};
   for (const id of Object.keys(collection?.owned || {})) {
-    if (ownedCount(collection, id) < 4) continue;
-    if ((Number(foeOwned?.[id]) || 0) > 2) continue;
-    const spare = tradeableCount(collection, id, decks);
+    const owned = ownedCount(collection, id);
+    if (owned < 4) continue;
+    const foe = Number(foeOwned?.[id]) || 0;
+    const room = 3 - foe;
+    if (room <= 0) continue;
+    const spare = Math.min(tradeableCount(collection, id, decks), owned - 3, room);
     if (spare > 0) cards[id] = spare;
   }
   return cards;
