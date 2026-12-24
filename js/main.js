@@ -77,7 +77,7 @@ import {
   viewForSeat,
 } from './engine.js';
 import { nextAiAction } from './ai.js';
-import { isMuted, playSfx, setMuted, unlockSfx } from './sfx.js';
+import { combatCues, isMuted, playCues, playSfx, setMuted, unlockSfx } from './sfx.js';
 import { playBattleFx } from './fx.js';
 
 const REJOIN_KEY = 'tanaka.rejoin';
@@ -1527,7 +1527,7 @@ function applyLocalAction(seat, action) {
     }
     return;
   }
-  playActionSfx(action, result.state);
+  playActionSfx(action, app.game, result.state);
   const prev = app.game;
   app.game = result.state;
   app.lastAction = action;
@@ -1542,17 +1542,13 @@ function applyLocalAction(seat, action) {
   scheduleConfirm();
 }
 
-function playActionSfx(action, state) {
-  if (action?.type === 'attack') playSfx('attack');
-  else if (action?.type === 'play') {
-    const top = state.pending?.stack?.at(-1);
+function playActionSfx(action, prev, next) {
+  if (action?.type === 'play') {
+    const top = next.pending?.stack?.at(-1);
     playSfx(top?.kind === 'counter' ? 'counter' : 'play');
   } else if (action?.type === 'end_turn') playSfx('turn');
   else if (action?.type === 'pass_confirm' || action?.type === 'pass_counter') playSfx('confirm');
-  const last = state.log?.[0]?.text || '';
-  if (last.includes('退場')) playSfx('death');
-  else if (last.includes('ダメージ')) playSfx('damage');
-  else if (last.includes('回復')) playSfx('heal');
+  playCues(combatCues(prev, next, action));
 }
 
 function maybeHandoff() {
@@ -2784,6 +2780,7 @@ function handleNetEvent({ from, data }) {
     app.pendingPlay = null;
     app.pendingChoice = null;
     renderBattle();
+    playActionSfx(data.action, prev, app.game);
     playBattleFx(prev, app.game, data.action);
     scheduleConfirm();
     return;
