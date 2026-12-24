@@ -4,6 +4,7 @@ import {
   KEYWORDS,
   cardMatchesQuery,
   cardsByType,
+  catalogCards,
   characterCards,
   effectSummary,
   getCard,
@@ -75,7 +76,7 @@ test('回復・ダメージ軽減・攻撃寄りのリーダー体力を抑え�
 });
 
 test('先制の説明は攻撃後の効果を書く', () => {
-  assert.match(KEYWORDS.first.text, /このターン攻撃できない/);
+  assert.match(KEYWORDS.first.text, /このターンの間攻撃できない/);
   assert.equal(KEYWORDS.first.text.includes('相手からダメージを受けない'), false);
 });
 
@@ -219,6 +220,43 @@ test('カード文中の助っ人名は、長い名前を優先して分ける',
   const generic = cardTextParts('味方の助っ人が2体以上いればカードを1枚引く。');
   assert.equal(generic.some((part) => part.tokenId), false);
   assert.equal(both.map((part) => part.text).join(''), '助っ人さんと急ぎの助っ人さん');
+});
+
+test('同じ効果文は同じ効果名にする', () => {
+  const byText = new Map();
+  for (const card of catalogCards()) {
+    for (const effect of [...(card.effects || []), ...(card.leaderEffects || [])]) {
+      if (!byText.has(effect.text)) byText.set(effect.text, new Set());
+      byText.get(effect.text).add(effect.name);
+    }
+  }
+  for (const [text, names] of byText) {
+    assert.equal(names.size, 1, `${text} => ${[...names].join('・')}`);
+  }
+  assert.equal(getCard('yamamoto').effects[0].name, '報告');
+  assert.equal(getCard('yoshida').effects[0].name, '報告');
+  assert.equal(getCard('yamamoto').effects[0].text, getCard('yoshida').effects[0].text);
+});
+
+test('効果文の表記ゆれを残さない', () => {
+  const texts = [];
+  for (const card of catalogCards()) {
+    if (card.text) texts.push(card.text);
+    for (const effect of [...(card.effects || []), ...(card.leaderEffects || [])]) texts.push(effect.text);
+  }
+  for (const keyword of Object.values(KEYWORDS)) {
+    texts.push(typeof keyword.text === 'function' ? keyword.text(1) : keyword.text);
+  }
+  for (const text of texts) {
+    assert.equal(text.includes('自軍'), false, text);
+    assert.equal(text.includes('名前へ'), false, text);
+    assert.equal(/攻撃力\+[0-9]/.test(text), false, text);
+    assert.equal(/体力\+[0-9]/.test(text), false, text);
+    assert.equal(text.includes('さらに1枚引く'), false, text);
+    assert.equal(text.includes('さらに+'), false, text);
+    assert.equal(text.includes('最大+'), false, text);
+    assert.equal(/このターン[、も自]/.test(text), false, text);
+  }
 });
 
 test('カード文中の喧噪数は、喧噪より先に分ける', () => {
