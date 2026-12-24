@@ -495,10 +495,10 @@ function baseCombatStats(card, kind) {
 }
 
 const CARD_TYPE_ICONS = {
-  character: '<svg class="card-type-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="4.1" r="2.5"/><path d="M2.8 14.2c.5-3.4 2.5-5.1 5.2-5.1s4.7 1.7 5.2 5.1z"/></svg>',
-  speech: '<svg class="card-type-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.2 6.1h2.4L11.2 2.8v10.4L4.6 9.9H2.2z"/><path d="M4.6 9.9v2.5c0 .8.7 1.4 1.5 1.2l1-.3"/><path d="M12.4 5.1c.9.8 1.4 1.8 1.4 2.9s-.5 2.1-1.4 2.9"/></svg>',
-  equipment: '<svg class="card-type-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 13.4 3.4v4.4c0 3.3-2.2 5.7-5.4 6.9C4.8 13.5 2.6 11.1 2.6 7.8V3.4z"/></svg>',
-  field: '<svg class="card-type-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.1 14.3V2.2"/><path d="M3.1 2.5h9.2L10.4 5.4l1.9 2.9H3.1z"/></svg>',
+  character: '<svg class="card-type-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="3.8" r="2.7"/><path d="M2.4 14.4c.6-3.6 2.7-5.4 5.6-5.4s5 1.8 5.6 5.4z"/></svg>',
+  speech: '<svg class="card-type-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 6.2h2.6L11.4 2.4v11.2L4.2 9.8H1.6z"/><path d="M4.2 9.8v2.8c0 .9.8 1.5 1.6 1.3l1.1-.3"/><path d="M12.6 4.8c1 .9 1.6 2 1.6 3.2s-.6 2.3-1.6 3.2"/></svg>',
+  equipment: '<svg class="card-type-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.3 13.7 3.3v4.6c0 3.5-2.3 6-5.7 7.2C4.6 13.9 2.3 11.4 2.3 7.9V3.3z"/></svg>',
+  field: '<svg class="card-type-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.4 14.5V1.8"/><path d="M3.4 2.2h9.4L10.6 5.3l2.2 3.1H3.4z"/></svg>',
 };
 
 function cardTypeMark(card, asLeader) {

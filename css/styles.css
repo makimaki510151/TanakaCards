@@ -324,14 +324,18 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
   min-width: 0;
 }
 .card-type-icon {
-  width: 0.95rem;
-  height: 0.95rem;
+  width: 1.15rem;
+  height: 1.15rem;
   flex: 0 0 auto;
   fill: currentColor;
   stroke: currentColor;
-  stroke-width: 1.3;
+  stroke-width: 1.45;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+.inspect-panel .card-type-icon {
+  width: 1.35rem;
+  height: 1.35rem;
 }
 .card-type-icon path,
 .card-type-icon circle { vector-effect: non-scaling-stroke; }
@@ -614,7 +618,8 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
 }
 .battle .card-name { font-size: 0.82rem; }
 .battle .card-top, .battle .card-bottom { font-size: 0.68rem; }
-.battle .card-type-icon { width: 0.78rem; height: 0.78rem; }
+.battle .card-type-icon { width: 0.92rem; height: 0.92rem; }
+.battle .hand .card-type-icon { width: 1.05rem; height: 1.05rem; }
 .battle .card-effect-text, .battle .card-plain { font-size: 0.66rem; }
 .battle .hand .card-effect-text, .battle .hand .card-plain { font-size: 0.58rem; }
 .foe-hand .card-name, .foe-hand .card-top, .foe-hand .card-bottom, .foe-hand .card-effect-text, .foe-hand .card-plain { display: none; }
@@ -1353,8 +1358,6 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
   .battle .card-name { font-size: 0.72rem; line-height: 1.15; }
   .battle .card-top, .battle .card-bottom { font-size: 0.6rem; }
   .battle .card-top { padding-top: 0.14rem; padding-bottom: 0.12rem; }
-  .battle .row.units .card-type-label,
-  .battle .leader-slot .card-type-label,
   .battle .field-lane .card-type-label {
     position: absolute;
     width: 1px;
@@ -1365,8 +1368,8 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
   .battle .row.units .card-type-icon,
   .battle .leader-slot .card-type-icon,
   .battle .field-lane .card-type-icon {
-    width: 0.82rem;
-    height: 0.82rem;
+    width: 0.95rem;
+    height: 0.95rem;
   }
   .battle .card-effect-text, .battle .card-plain { display: none; }
   .battle .hand .card-name { font-size: 0.82rem; }
