@@ -151,6 +151,80 @@ test('手伝ってくださいで助っ人さんを召喚する', () => {
   assert.equal(state.players[0].board[0].cardId, 'helper');
 });
 
+function boardUnit(uid, cardId, extra = {}) {
+  const card = getCard(cardId);
+  return {
+    uid,
+    cardId,
+    atk: card.atk,
+    hp: card.hp,
+    maxHp: card.hp,
+    bonusAtk: 0,
+    bonusHp: 0,
+    tempBuffs: [],
+    equip: null,
+    sick: false,
+    attacksUsed: 0,
+    firstBlock: false,
+    stealthBroken: false,
+    ...extra,
+  };
+}
+
+test('班長の帽子を付けた人物が人物を退場させると助っ人さんを召喚する', () => {
+  let state = match();
+  state.turn = 3;
+  state.players[0].board = [boardUnit('atk1', 'yamada', { equip: { uid: 'eq1', cardId: 'hancho-boshi' } })];
+  state.players[1].board = [boardUnit('foe1', 'ikeda')];
+  const attacked = applyAction(state, 0, { type: 'attack', attackerUid: 'atk1', targetUid: 'foe1' });
+  assert.equal(attacked.ok, true, attacked.error);
+  state = pass(attacked.state);
+  assert.equal(state.players[1].board.length, 0);
+  assert.deepEqual(state.players[0].board.map((unit) => unit.cardId), ['yamada', 'helper']);
+  assert.equal(state.players[0].board[0].atk, getCard('yamada').atk + 1);
+  assert.equal(state.players[0].board[0].maxHp, getCard('yamada').hp + 1);
+});
+
+test('班長の帽子を付けたリーダーが人物を退場させても助っ人さんを召喚する', () => {
+  let state = match();
+  state.turn = 3;
+  state.players[0].leader.equip = { uid: 'eq-leader', cardId: 'hancho-boshi' };
+  state.players[1].board = [boardUnit('foe1', 'ikeda')];
+  const attacked = applyAction(state, 0, {
+    type: 'attack',
+    attackerUid: state.players[0].leader.uid,
+    targetUid: 'foe1',
+  });
+  assert.equal(attacked.ok, true, attacked.error);
+  state = pass(attacked.state);
+  assert.equal(state.players[1].board.length, 0);
+  assert.deepEqual(state.players[0].board.map((unit) => unit.cardId), ['helper']);
+  assert.equal(state.players[0].leader.atk, getCard('tanaka').leaderAtk + 1);
+  assert.equal(state.players[0].leader.maxHp, getCard('tanaka').leaderHp + 1);
+});
+
+test('班長の帽子の装備者が同じ攻撃で倒れても、空いた枠へ助っ人さんを召喚する', () => {
+  let state = match();
+  state.turn = 3;
+  state.players[0].board = [
+    boardUnit('atk1', 'yamada', { hp: 1, equip: { uid: 'eq1', cardId: 'hancho-boshi' } }),
+    boardUnit('a2', 'ikeda'),
+    boardUnit('a3', 'suzuki'),
+    boardUnit('a4', 'hayashi'),
+    boardUnit('a5', 'ito'),
+  ];
+  state.players[1].board = [boardUnit('foe1', 'ikeda', { equip: { uid: 'eq-foe', cardId: 'kujo-bako' } })];
+  const hatHolder = state.players[0].board[0];
+  hatHolder.maxHp = getCard('yamada').hp + 1;
+  hatHolder.hp = 1;
+  const attacked = applyAction(state, 0, { type: 'attack', attackerUid: 'atk1', targetUid: 'foe1' });
+  assert.equal(attacked.ok, true, attacked.error);
+  state = pass(attacked.state);
+  assert.equal(state.players[0].board.some((unit) => unit.uid === 'atk1'), false);
+  assert.equal(state.players[0].board.some((unit) => unit.cardId === 'helper'), true);
+  assert.equal(state.players[0].board.length, 5);
+});
+
 test('退場した助っ人は使用札に入らない', () => {
   let state = match();
   state = giveCost(state, 0, 2);

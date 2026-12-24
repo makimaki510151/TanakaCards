@@ -1094,6 +1094,7 @@ function startTurn(state, seat) {
   p.cost = p.maxCost;
   p.leader.attacksUsed = 0;
   p.leader.extraAttackUsed = false;
+  p.leader.bellUsed = false;
   p.faceBonusUsed = false;
   p.playedUnits = 0;
   p.speechSummonUsed = false;
@@ -1767,14 +1768,17 @@ function attack(state, seat, attackerUid, targetUid) {
   applyFirstStrike(state, attacker, target);
   applyRetaliate(state, attacker, target);
   const attackEquip = equipCard(attacker.unit);
-  if (attacker.kind === 'unit' && attackEquip) {
+  const targetDied = target.unit.hp <= 0;
+  destroyDead(state);
+  syncHpCaps(state);
+  if (attackEquip) {
     const bell = (attackEquip.effects || []).find((ef) => ef.trigger === 'after_attack' && ef.op === 'summon');
     if (bell && !attacker.unit.bellUsed) {
       attacker.unit.bellUsed = true;
       summonHelpers(state, seat, bell.tokenId || 'helper', bell.value || 1);
     }
     const hat = (attackEquip.effects || []).find((ef) => ef.trigger === 'kill_unit' && ef.op === 'summon');
-    if (hat && target.kind === 'unit' && target.unit.hp <= 0) {
+    if (hat && target.kind === 'unit' && targetDied) {
       summonHelpers(state, seat, hat.tokenId || 'helper', hat.value || 1);
     }
     const extraDraw = (attackEquip.effects || []).find((ef) => ef.trigger === 'after_attack' && ef.op === 'draw_if_clamor_at_least');
@@ -1786,7 +1790,7 @@ function attack(state, seat, attackerUid, targetUid) {
     applyLeaderEffects(state, seat, 'after_attack', {
       targetKind: target.kind,
       targetUid: target.unit.uid,
-      targetDied: target.unit.hp <= 0,
+      targetDied,
       dealt,
     });
   }
