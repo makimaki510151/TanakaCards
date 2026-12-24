@@ -137,6 +137,7 @@ const app = {
   leaderSort: 'default',
   leaderOrder: 'asc',
   editingDeck: null,
+  deckLeave: null,
   aiTimer: null,
   endTurnHeld: false,
   endTurnKey: '',
@@ -2147,6 +2148,72 @@ function saveEditingDeck() {
   renderDeckEditor();
 }
 
+function deckEditKey(deck) {
+  return JSON.stringify({
+    name: (deck?.name || 'デッキ').trim() || 'デッキ',
+    leaderId: deck?.leaderId || '',
+    cards: [...(deck?.cards || [])].sort(),
+  });
+}
+
+function editingDeckIsDirty() {
+  if (!app.editingDeck) return false;
+  syncEditingDeckFields();
+  const saved = currentDecks().find((deck) => deck.id === app.editingDeck.id);
+  if (!saved) return true;
+  return deckEditKey(saved) !== deckEditKey(app.editingDeck);
+}
+
+function closeDeckEditor() {
+  fillTitleDeckSelects();
+  showScreen('screen-title');
+}
+
+function startNewDeck() {
+  app.editingDeck = {
+    id: `deck-${Date.now()}`,
+    name: '新しいデッキ',
+    leaderId: characterCards().find((card) => ownedCount(loadCollection(), card.id) > 0)?.id || 'tanaka',
+    cards: [],
+  };
+  fillDeckSelect([...currentDecks(), app.editingDeck]);
+  renderDeckEditor();
+}
+
+function loadDeckForEdit(deckId) {
+  const deck = currentDecks().find((item) => item.id === deckId);
+  if (!deck) return;
+  app.editingDeck = structuredClone(deck);
+  renderDeckEditor();
+}
+
+function hideDeckUnsavedConfirm() {
+  const overlay = $('#deck-unsaved-overlay');
+  if (overlay) overlay.hidden = true;
+  app.deckLeave = null;
+}
+
+function continueDeckLeave() {
+  const leave = app.deckLeave;
+  hideDeckUnsavedConfirm();
+  if (!leave) return;
+  if (leave.type === 'back') closeDeckEditor();
+  if (leave.type === 'new') startNewDeck();
+  if (leave.type === 'select') loadDeckForEdit(leave.deckId);
+}
+
+function requestDeckLeave(leave) {
+  if (!editingDeckIsDirty()) {
+    app.deckLeave = leave;
+    continueDeckLeave();
+    return;
+  }
+  app.deckLeave = leave;
+  if (leave.type === 'select') $('#deck-select').value = app.editingDeck.id;
+  $('#toast').hidden = true;
+  $('#deck-unsaved-overlay').hidden = false;
+}
+
 function useEditingDeck() {
   syncEditingDeckFields();
   const check = validateDeck(app.editingDeck);
@@ -3908,28 +3975,31 @@ function bind() {
   $('#btn-collection').onclick = () => { renderCollection(); showScreen('screen-collection'); };
   $('#btn-collection-back').onclick = () => showScreen('screen-title');
   $('#btn-deck').onclick = openDeckEditor;
-  $('#btn-deck-back').onclick = () => {
-    fillTitleDeckSelects();
-    showScreen('screen-title');
+  window.addEventListener('beforeunload', (event) => {
+    if (!document.querySelector('#screen-deck')?.classList.contains('active')) return;
+    if (!editingDeckIsDirty()) return;
+    event.preventDefault();
+    event.returnValue = '';
+  });
+  $('#btn-deck-back').onclick = () => requestDeckLeave({ type: 'back' });
+  $('#btn-deck-unsaved-save').onclick = () => {
+    persistEditingDeck();
+    toast('デッキを保存しました');
+    continueDeckLeave();
+  };
+  $('#btn-deck-unsaved-discard').onclick = () => continueDeckLeave();
+  $('#btn-deck-unsaved-cancel').onclick = () => {
+    hideDeckUnsavedConfirm();
+    renderDeckEditor();
   };
   $('#btn-deck-save').onclick = saveEditingDeck;
   $('#btn-deck-use').onclick = useEditingDeck;
   $('#btn-deck-delete').onclick = deleteEditingDeck;
-  $('#btn-deck-new').onclick = () => {
-    app.editingDeck = {
-      id: `deck-${Date.now()}`,
-      name: '新しいデッキ',
-      leaderId: characterCards().find((card) => ownedCount(loadCollection(), card.id) > 0)?.id || 'tanaka',
-      cards: [],
-    };
-    fillDeckSelect([...currentDecks(), app.editingDeck]);
-    renderDeckEditor();
-  };
+  $('#btn-deck-new').onclick = () => requestDeckLeave({ type: 'new' });
   $('#deck-select').onchange = () => {
-    const deck = currentDecks().find((d) => d.id === $('#deck-select').value);
-    if (!deck) return;
-    app.editingDeck = structuredClone(deck);
-    renderDeckEditor();
+    const deckId = $('#deck-select').value;
+    if (deckId === app.editingDeck?.id) return;
+    requestDeckLeave({ type: 'select', deckId });
   };
   $('#deck-name').addEventListener('input', () => {
     if (!app.editingDeck) return;
