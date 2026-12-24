@@ -222,6 +222,27 @@ test('カード文中の助っ人名は、長い名前を優先して分ける',
   assert.equal(both.map((part) => part.text).join(''), '助っ人さんと急ぎの助っ人さん');
 });
 
+test('耳栓は堅牢を持たず、締めの効果名は効果ごとに分かれる', () => {
+  const earplug = getCard('mimisen');
+  assert.equal((earplug.keywords || []).some((keyword) => keyword.id === 'sturdy'), false);
+  assert.equal(earplug.effects[0].text.includes('堅牢'), false);
+  assert.equal(earplug.effects[0].text, '装備している間、相手が発言を使ったとき、1ターンに2度まで、装備者の体力を1回復する。');
+  assert.equal(earplug.effects[0].limit, 2);
+  assert.equal(getCard('anzengutsu').keywords.some((keyword) => keyword.id === 'sturdy'), true);
+  assert.equal(getCard('ijou').effects[0].name, '一斉打ち');
+  assert.equal(getCard('necktie').effects[0].name, '結び');
+  assert.equal(getCard('shime-gorei').effects[0].name, '号令締め');
+  assert.equal(getCard('shime-gorei').effects[0].text, 'ターン終了時、攻撃した人数に応じて1ダメージ。最大2回。');
+  assert.deepEqual(getCard('honjitsu-shime').effects.map((effect) => effect.name), ['締めの一撃', '締めの引き']);
+  const shime = [];
+  for (const card of catalogCards()) {
+    for (const effect of [...(card.effects || []), ...(card.leaderEffects || [])]) {
+      if (effect.name === '締め') shime.push(card.name);
+    }
+  }
+  assert.deepEqual(shime, []);
+});
+
 test('同じ効果文は同じ効果名にする', () => {
   const byText = new Map();
   for (const card of catalogCards()) {

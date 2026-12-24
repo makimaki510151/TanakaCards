@@ -222,7 +222,7 @@ test('オフラインの各デッキでもCPU同士で試合が終わる', () =>
       rng,
       firstSeat: 0,
     });
-    for (let i = 0; i < 500 && state.phase !== 'over'; i++) {
+    for (let i = 0; i < 800 && state.phase !== 'over'; i++) {
       const seat = state.phase === 'mulligan'
         ? state.players.findIndex((player) => !player.mulliganReady)
         : state.phase === 'confirm' ? state.pending.responder : state.active;

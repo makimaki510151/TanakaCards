@@ -595,7 +595,7 @@ export const CARDS = [
     id: 'ijou',
     name: '以上です',
     cost: 2,
-    effects: [{ name: '締め', text: '相手の人物すべてに1ダメージ。', op: 'damage_enemy_units', value: 1 }],
+    effects: [{ name: '一斉打ち', text: '相手の人物すべてに1ダメージ。', op: 'damage_enemy_units', value: 1 }],
   }),
   speech({
     id: 'matte',
@@ -879,7 +879,7 @@ export const CARDS = [
     cost: 2,
     atk: 1,
     leaderAtk: 2,
-    effects: [{ name: '締め', text: '装備している間、装備者がリーダーなら攻撃力を+2し、人物なら攻撃力を+1する。' }],
+    effects: [{ name: '結び', text: '装備している間、装備者がリーダーなら攻撃力を+2し、人物なら攻撃力を+1する。' }],
   }),
   equipment({
     id: 'helmet',
@@ -1061,8 +1061,8 @@ export const CARDS = [
     cost: 3,
     rarity: 'rare',
     effects: [{
-      name: '締め',
-      text: 'ターン終了時、ターンプレイヤーの人物のうちこのターンに攻撃した人数だけ、相手リーダーに1ダメージ。最大2。',
+      name: '号令締め',
+      text: 'ターン終了時、攻撃した人数に応じて1ダメージ。最大2回。',
       trigger: 'end_turn',
       op: 'damage_foe_leader_per_attack',
       value: 1,
