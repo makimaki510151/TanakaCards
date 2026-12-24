@@ -41,6 +41,8 @@ import {
   SERIES25_PACK_ID,
   SERIES3_PACK_ID,
   DAILY_PACK_ID,
+  PACKS,
+  drawPackCards,
   packCards,
   cardPackId,
   cardMatchesPack,
@@ -369,6 +371,36 @@ test('デイリーパックは全カードから出る', () => {
     const result = openOwnedPack(`daily-test-${i}`, () => (i % 10) / 10);
     assert.equal(result.pulled.length, 4);
     for (const item of result.pulled) assert.equal(ids.has(item.id), true);
+  }
+});
+
+function seededRng(seed) {
+  let state = seed >>> 0;
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 2 ** 32;
+  };
+}
+
+test('パックの収録カードは同じ確率で出る', () => {
+  for (const pack of PACKS) {
+    const pool = packCards(pack.id);
+    assert.ok(pool.length > 0, pack.id);
+    assert.deepEqual(drawPackCards(pack.id, () => 0), Array(pack.size).fill(pool[0].id));
+    assert.deepEqual(drawPackCards(pack.id, () => 0.999999), Array(pack.size).fill(pool[pool.length - 1].id));
+
+    const counts = Object.fromEntries(pool.map((card) => [card.id, 0]));
+    const rng = seededRng(20261225);
+    const draws = pool.length * 80;
+    for (let i = 0; i < draws; i++) {
+      const [id] = drawPackCards(pack.id, rng);
+      counts[id] += 1;
+    }
+    const expected = draws / pool.length;
+    for (const card of pool) {
+      assert.ok(counts[card.id] > 0, `${pack.id} ${card.id}`);
+      assert.ok(Math.abs(counts[card.id] - expected) < expected * 0.45, `${pack.id} ${card.id} ${counts[card.id]}`);
+    }
   }
 });
 

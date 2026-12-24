@@ -35,7 +35,6 @@ export const PACKS = [
     size: PACK_SIZE,
     cost: 0,
     pool: 'all',
-    weights: { common: 70, uncommon: 24, rare: 6 },
   },
   {
     id: SERIES0_PACK_ID,
@@ -44,7 +43,6 @@ export const PACKS = [
     size: PACK_SIZE,
     cost: PACK_COST,
     pool: 'series0',
-    weights: { common: 68, uncommon: 25, rare: 7 },
   },
   {
     id: SERIES1_PACK_ID,
@@ -53,7 +51,6 @@ export const PACKS = [
     size: PACK_SIZE,
     cost: PACK_COST,
     pool: 'series1',
-    weights: { common: 68, uncommon: 25, rare: 7 },
   },
   {
     id: SERIES2_PACK_ID,
@@ -62,7 +59,6 @@ export const PACKS = [
     size: PACK_SIZE,
     cost: PACK_COST,
     pool: 'series2',
-    weights: { common: 68, uncommon: 25, rare: 7 },
   },
   {
     id: SERIES25_PACK_ID,
@@ -71,7 +67,6 @@ export const PACKS = [
     size: PACK_SIZE,
     cost: PACK_COST,
     pool: 'series25',
-    weights: { common: 68, uncommon: 25, rare: 7 },
   },
   {
     id: SERIES3_PACK_ID,
@@ -80,7 +75,6 @@ export const PACKS = [
     size: PACK_SIZE,
     cost: PACK_COST,
     pool: 'series3',
-    weights: { common: 68, uncommon: 25, rare: 7 },
   },
 ];
 
@@ -303,27 +297,14 @@ export function cardMatchesPack(cardOrId, packFilter = 'all') {
   return cardPackId(cardOrId) === packFilter;
 }
 
-function pickRarity(weights, rng) {
-  const entries = Object.entries(weights);
-  const total = entries.reduce((s, [, w]) => s + w, 0);
-  let roll = rng() * total;
-  for (const [rarity, w] of entries) {
-    roll -= w;
-    if (roll <= 0) return rarity;
-  }
-  return entries[0][0];
-}
-
 export function drawPackCards(packId, rng = Math.random) {
   const pack = PACKS.find((item) => item.id === packId);
   if (!pack) throw new Error('パックがありません');
-  const pool = packPool(pack);
+  const pool = packCards(packId);
+  if (!pool.length) throw new Error('パックのカードがありません');
   const pulled = [];
   for (let i = 0; i < pack.size; i++) {
-    const rarity = pickRarity(pack.weights, rng);
-    const matched = pool.filter((card) => card.rarity === rarity);
-    const fallback = matched.length ? matched : pool;
-    const card = fallback[Math.floor(rng() * fallback.length)];
+    const card = pool[Math.floor(rng() * pool.length)];
     pulled.push(card.id);
   }
   return pulled;

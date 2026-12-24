@@ -4,6 +4,14 @@
  */
 export const PATCH_NOTES = [
   {
+    version: '0.9.2',
+    date: '2026-12-25',
+    title: 'パックの排出率',
+    items: [
+      'どのパックも、収録カードが同じ確率で出るようにした。',
+    ],
+  },
+  {
     version: '0.9.1',
     date: '2026-12-25',
     title: 'トレードの余り選択',
