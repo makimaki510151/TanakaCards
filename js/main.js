@@ -859,7 +859,7 @@ function isTargetable(uid) {
   if (app.game?.phase === 'leader_choice' && app.game.pending?.type === 'ally_buff' && canControl()) {
     return (app.game.pending.targets || []).includes(uid);
   }
-  if (app.pendingPlay) return app.pendingPlay.targets.includes(uid);
+  if (app.pendingPlay) return (app.pendingPlay.targets || []).includes(uid);
   if (app.selectedAttacker) {
     return legalAttackTargets(app.game, app.viewingSeat, app.selectedAttacker).includes(uid);
   }
@@ -1408,7 +1408,7 @@ function onBoardClick(uid, seat) {
     return;
   }
   if (app.pendingPlay) {
-    if (!app.pendingPlay.targets.includes(uid)) {
+    if (!(app.pendingPlay.targets || []).includes(uid)) {
       toast('その対象は選べません');
       return;
     }
@@ -1479,8 +1479,10 @@ function applyLocalAction(seat, action) {
   const result = applyAction(app.game, seat, action);
   if (!result.ok) {
     const reason = result.error === 'need_target' ? '対象を選んでください'
-      : result.error === 'need_grave' ? '戻す発言を選んでください'
-        : (result.error || 'できません');
+      : result.error === 'need_choice' ? '効果を選んでください'
+        : result.error === 'need_hand' ? '手札を選んでください'
+          : result.error === 'need_grave' ? '戻す発言を選んでください'
+            : (result.error || 'できません');
     if (app.mode === 'host' && seat !== app.localSeat) {
       const guest = app.lobbyPlayers.find((p) => !p.isHost);
       if (guest) app.net.sendTo(guest.peerId, { type: 'reject', reason });
