@@ -511,6 +511,8 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
 .lobby-players { list-style: none; padding: 0; margin: 0.8rem 0; }
 .lobby-players li { border-bottom: 1px solid var(--line); padding: 0.4rem 0; }
 .room-code { margin: 0.6rem 0; font-size: 1.1rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.friend-code { letter-spacing: 0.06em; }
+#friend-invite-overlay { z-index: 28; }
 
 #screen-battle.active {
   height: 100vh;

@@ -12,7 +12,15 @@ import {
   mailboxNoticeCount,
   openMailboxMail,
 } from './mailbox.js';
-import { createNet } from './net.js';
+import { createNet, createNetFromConnection, createPresence } from './net.js';
+import {
+  addFriend,
+  formatFriendCode,
+  hasFriend,
+  listFriends,
+  myFriendCode,
+  removeFriend,
+} from './friends.js';
 import {
   catalogCards,
   CARD_TYPES,
@@ -88,6 +96,11 @@ const $$ = (sel) => [...document.querySelectorAll(sel)];
 const app = {
   mode: null,
   net: null,
+  presence: null,
+  presenceError: '',
+  pendingInvite: null,
+  inviting: false,
+  friendMatch: false,
   game: null,
   localSeat: 0,
   viewingSeat: 0,
@@ -2556,6 +2569,7 @@ async function openLobby(mode) {
   app.game = null;
   app.lobbyPlayers = [];
   app.lobbyTab = 'prep';
+  app.friendMatch = false;
   $('#lobby-title').textContent = mode === 'host' ? '部屋を作る' : '部屋に入る';
   $('#join-code-field').hidden = mode !== 'guest';
   $('#btn-lobby-connect').hidden = false;
@@ -2640,7 +2654,9 @@ async function connectLobby() {
     app.net = null;
     setLobbyStatus(e.message || String(e));
     toast(role === 'host' ? '部屋作成に失敗しました' : '接続に失敗しました');
+    return false;
   }
+  return true;
 }
 
 function handleNetEvent({ from, data }) {
@@ -2679,6 +2695,9 @@ function handleNetEvent({ from, data }) {
       else app.lobbyPlayers.push(entry);
       renderLobby();
       broadcastLobby();
+      if (app.friendMatch && app.lobbyPlayers.length >= 2) {
+        setLobbyStatus('フレンドが参加しました。対戦を開始できます');
+      }
       return;
     }
     if (data.type === 'deck_update') {
@@ -2721,7 +2740,9 @@ function handleNetEvent({ from, data }) {
     }
     if (data.type === 'peer_left') {
       toast('相手が切断しました');
-      setLobbyStatus('相手が切断しました。同じ部屋で再接続できます');
+      setLobbyStatus(app.friendMatch
+        ? '相手が切断しました。フレンドから、もう一度招待してください'
+        : '相手が切断しました。同じ部屋で再接続できます');
     }
     return;
   }
@@ -2819,9 +2840,297 @@ function handleNetEvent({ from, data }) {
   }
   if (data.type === 'host_left') {
     toast('ホストとの接続が切れました');
-    $('#btn-lobby-reconnect').hidden = false;
-    $('#btn-battle-reconnect').hidden = false;
+    if (!app.friendMatch) {
+      $('#btn-lobby-reconnect').hidden = false;
+      $('#btn-battle-reconnect').hidden = false;
+    }
   }
+}
+
+let presenceStarting = null;
+let presenceRetryTimer = null;
+
+function schedulePresenceRetry() {
+  if (presenceRetryTimer || app.presence?.connected) return;
+  presenceRetryTimer = setTimeout(() => {
+    presenceRetryTimer = null;
+    startPresence();
+  }, 8000);
+}
+
+function friendBusy() {
+  return Boolean(app.pendingInvite || app.inviting || matchInProgress() || app.net?.connected);
+}
+
+async function startPresence() {
+  if (app.presence?.connected) return true;
+  if (presenceStarting) return presenceStarting;
+  presenceStarting = (async () => {
+    let lastError = null;
+    for (let attempt = 0; attempt < 8; attempt++) {
+      if (attempt) await new Promise((resolve) => setTimeout(resolve, Math.min(4000, 500 * attempt)));
+      const presence = createPresence({
+        code: myFriendCode(),
+        onEvent: handlePresenceEvent,
+        onStatus: () => {},
+      });
+      app.presence = presence;
+      try {
+        await presence.start();
+        app.presenceError = '';
+        return true;
+      } catch (error) {
+        lastError = error;
+        presence.destroy();
+        if (app.presence === presence) app.presence = null;
+        if (error?.type !== 'unavailable-id') break;
+        app.presenceError = '招待の準備をしています。';
+        if ($('#screen-friends')?.classList.contains('active')) renderFriends();
+      }
+    }
+    app.presenceError = lastError?.type === 'unavailable-id'
+      ? 'この端末の別の画面でフレンドを開いています'
+      : (lastError?.message || '招待を受けられません');
+    if (lastError?.type === 'unavailable-id') schedulePresenceRetry();
+    return false;
+  })();
+  try {
+    return await presenceStarting;
+  } finally {
+    presenceStarting = null;
+    if ($('#screen-friends')?.classList.contains('active')) renderFriends();
+  }
+}
+
+function renderFriends() {
+  $('#friend-code').textContent = formatFriendCode(myFriendCode());
+  $('#friend-status').textContent = app.presence?.connected
+    ? '招待を受けられます。相手がゲームを開いているかは、送る前には分かりません。'
+    : (app.presenceError || '招待の準備をしています。');
+  const friends = listFriends();
+  $('#friend-empty').hidden = friends.length > 0;
+  const list = $('#friend-list');
+  list.replaceChildren();
+  for (const friend of friends) {
+    const item = document.createElement('article');
+    item.className = 'pack-item';
+    item.innerHTML = `<strong>${escapeHtml(friend.name)}</strong><span class="hint">${escapeHtml(friend.displayCode)}</span>`;
+    const actions = document.createElement('div');
+    actions.className = 'row-actions';
+    const invite = document.createElement('button');
+    invite.className = 'btn primary';
+    invite.type = 'button';
+    invite.textContent = '招待';
+    invite.onclick = () => inviteFriend(friend.code);
+    const remove = document.createElement('button');
+    remove.className = 'btn';
+    remove.type = 'button';
+    remove.textContent = '外す';
+    remove.onclick = () => {
+      const result = removeFriend(friend.code);
+      if (!result.ok) toast(result.error);
+      renderFriends();
+    };
+    actions.append(invite, remove);
+    item.append(actions);
+    list.append(item);
+  }
+}
+
+function openFriends() {
+  renderFriends();
+  showScreen('screen-friends');
+  startPresence().then(() => renderFriends());
+}
+
+async function copyFriendCode() {
+  const code = formatFriendCode(myFriendCode());
+  try {
+    if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(code);
+    else throw new Error('clipboard unavailable');
+    toast('フレンドコードをコピーしました');
+  } catch (_) {
+    const input = document.createElement('textarea');
+    input.value = code;
+    input.setAttribute('readonly', '');
+    input.style.position = 'fixed';
+    input.style.left = '-9999px';
+    document.body.append(input);
+    input.select();
+    const copied = document.execCommand('copy');
+    input.remove();
+    toast(copied ? 'フレンドコードをコピーしました' : 'コピーできませんでした');
+  }
+}
+
+function addFriendFromForm() {
+  const result = addFriend($('#friend-add-code').value, $('#friend-add-name').value);
+  if (!result.ok) {
+    toast(result.error);
+    return;
+  }
+  $('#friend-add-code').value = '';
+  $('#friend-add-name').value = '';
+  renderFriends();
+  toast('フレンドを追加しました');
+}
+
+function inviteReplyMessage(reason) {
+  if (reason === 'decline') return '相手が招待を断りました';
+  if (reason === 'busy') return '相手はいま別の部屋にいます';
+  if (reason === 'version') return 'バージョンが違うため招待できません';
+  return '招待が届きませんでした';
+}
+
+function openFriendMatch(role, conn) {
+  app.mode = role;
+  app.game = null;
+  app.lobbyPlayers = [];
+  app.lobbyTab = 'prep';
+  app.friendMatch = true;
+  app.net?.destroy();
+  app.net = createNetFromConnection({
+    role,
+    conn,
+    onStatus: ({ msg }) => setLobbyStatus(msg),
+    onEvent: handleNetEvent,
+  });
+  $('#lobby-title').textContent = 'フレンド対戦';
+  $('#join-code-field').hidden = true;
+  $('#btn-lobby-connect').hidden = true;
+  $('#btn-copy-code').hidden = true;
+  $('#btn-lobby-start').hidden = true;
+  $('#btn-lobby-reconnect').hidden = true;
+  $('#lobby-code').textContent = 'フレンド';
+  fillTitleDeckSelects();
+  renderLobby();
+  showScreen('screen-lobby');
+  if (role === 'host') {
+    const name = playerName();
+    const deck = requireDeck();
+    if (!deck) {
+      app.net.destroy();
+      app.net = null;
+      return;
+    }
+    app.lobbyPlayers = [{ peerId: app.presence?.peerId, name, isHost: true, deck }];
+    renderLobby();
+    broadcastLobby();
+    setLobbyStatus('相手の参加を待っています');
+    app.net.sendTo(conn.peer, { type: 'invite_ready' });
+    return;
+  }
+  const name = playerName();
+  const deck = requireDeck();
+  if (!deck) {
+    app.net.destroy();
+    app.net = null;
+    return;
+  }
+  app.net.sendToHost({
+    type: 'hello',
+    name,
+    peerId: app.presence?.peerId,
+    version: APP_VERSION,
+    deck,
+  });
+}
+
+async function inviteFriend(code) {
+  if (app.inviting) return;
+  if (!requireDeck()) return;
+  app.inviting = true;
+  renderFriends();
+  try {
+    const ready = await startPresence();
+    if (!ready || !app.presence) {
+      toast(app.presenceError || '招待を送れません');
+      return;
+    }
+    setFriendWait('招待を送っています');
+    const result = await app.presence.sendInvite(code, {
+      type: 'match_invite',
+      fromCode: myFriendCode(),
+      fromName: playerName(),
+      version: APP_VERSION,
+    });
+    if (!result.msg?.ok) {
+      toast(inviteReplyMessage(result.msg?.reason));
+      try { result.conn.close(); } catch (_) { /* ignore */ }
+      return;
+    }
+    openFriendMatch('host', result.conn);
+  } catch (error) {
+    toast(error?.message || '招待が届きませんでした');
+  } finally {
+    app.inviting = false;
+    if ($('#screen-friends')?.classList.contains('active')) renderFriends();
+  }
+}
+
+function setFriendWait(msg) {
+  if ($('#screen-friends')?.classList.contains('active')) $('#friend-status').textContent = msg;
+}
+
+function clearPendingInvite() {
+  const pending = app.pendingInvite;
+  app.pendingInvite = null;
+  $('#friend-invite-overlay').hidden = true;
+  return pending;
+}
+
+function handlePresenceEvent({ conn, data }) {
+  if (!data) return;
+  if (data.type === 'invite_closed') {
+    if (app.pendingInvite?.conn === conn) {
+      clearPendingInvite();
+      toast('招待が取り消されました');
+    }
+    return;
+  }
+  if (data.type === 'invite_ready') {
+    if (!app.pendingInvite?.waitingReady || app.pendingInvite.conn !== conn) return;
+    clearPendingInvite();
+    openFriendMatch('guest', conn);
+    return;
+  }
+  if (data.type !== 'match_invite') return;
+  if (data.version !== APP_VERSION) {
+    app.presence?.reply(conn, { type: 'invite_reply', ok: false, reason: 'version' });
+    return;
+  }
+  if (friendBusy()) {
+    app.presence?.reply(conn, { type: 'invite_reply', ok: false, reason: 'busy' });
+    return;
+  }
+  app.pendingInvite = {
+    conn,
+    fromCode: data.fromCode,
+    fromName: data.fromName || '相手',
+    waitingReady: false,
+  };
+  $('#friend-invite-text').textContent = `${app.pendingInvite.fromName}から対戦の招待が届きました。受けると、部屋コードなしで対戦と交換ができます。`;
+  $('#friend-invite-overlay').hidden = false;
+}
+
+function acceptFriendInvite() {
+  const pending = app.pendingInvite;
+  if (!pending) return;
+  if (!requireDeck()) return;
+  if (!hasFriend(pending.fromCode)) addFriend(pending.fromCode, pending.fromName);
+  pending.waitingReady = true;
+  $('#friend-invite-overlay').hidden = true;
+  app.presence?.reply(pending.conn, { type: 'invite_reply', ok: true });
+  toast('招待を受けました。接続しています');
+}
+
+function declineFriendInvite() {
+  const pending = clearPendingInvite();
+  if (!pending) return;
+  app.presence?.reply(pending.conn, { type: 'invite_reply', ok: false, reason: 'decline' });
+  setTimeout(() => {
+    try { pending.conn.close(); } catch (_) { /* ignore */ }
+  }, 300);
 }
 
 function packName(packId) {
@@ -2966,6 +3275,7 @@ function enterTitle() {
   fillTitleDeckSelects();
   renderTitleMeta();
   showScreen('screen-title');
+  startPresence();
 }
 
 function renderShop() {
@@ -3381,6 +3691,21 @@ function finishPackOpen() {
 }
 
 function bind() {
+  const releasePresence = () => {
+    app.presence?.destroy();
+    app.presence = null;
+    if (presenceRetryTimer) {
+      clearTimeout(presenceRetryTimer);
+      presenceRetryTimer = null;
+    }
+  };
+  window.addEventListener('pagehide', releasePresence);
+  window.addEventListener('beforeunload', releasePresence);
+  window.addEventListener('pageshow', (event) => {
+    if (!event.persisted) return;
+    if (document.querySelector('#screen-starter')?.classList.contains('active')) return;
+    startPresence();
+  });
   $('#app-version-label').textContent = `v${APP_VERSION}`;
   $('#app-version-label').onclick = openPatchNotes;
   $('#btn-mute').textContent = isMuted() ? '音オフ' : '音';
@@ -3570,11 +3895,22 @@ function bind() {
   };
   $('#btn-host').onclick = () => openLobby('host');
   $('#btn-join').onclick = () => openLobby('guest');
+  $('#btn-friends').onclick = () => openFriends();
+  $('#btn-friends-back').onclick = () => {
+    fillTitleDeckSelects();
+    renderTitleMeta();
+    showScreen('screen-title');
+  };
+  $('#btn-copy-friend-code').onclick = copyFriendCode;
+  $('#btn-friend-add').onclick = addFriendFromForm;
+  $('#btn-friend-invite-accept').onclick = acceptFriendInvite;
+  $('#btn-friend-invite-decline').onclick = declineFriendInvite;
   $('#btn-lobby-connect').onclick = connectLobby;
   $('#btn-copy-code').onclick = copyRoomCode;
   $('#btn-lobby-back').onclick = () => {
     app.net?.destroy();
     app.net = null;
+    app.friendMatch = false;
     resetTrade();
     app.lobbyTab = 'prep';
     fillTitleDeckSelects();

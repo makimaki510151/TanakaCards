@@ -107,6 +107,11 @@
             <strong>部屋に入る</strong>
             <span>部屋コードを入力する</span>
           </button>
+          <button class="mode-card" id="btn-friends" type="button">
+            <span class="mode-kicker">オンライン</span>
+            <strong>フレンド</strong>
+            <span>コードを交換して招待</span>
+          </button>
         </div>
       </section>
 
@@ -313,6 +318,7 @@
           <li>オフライン戦で勝って何かを入手したときは、結果画面に田中石とカードを表示します。</li>
           <li>マルチ対戦では、勝者に田中石40個、敗者に田中石20個が配られます。同じ部屋で続けて対戦しても、勝敗ごとに配ります。</li>
           <li>オンラインは、部屋を作るか部屋に入ります。同じバージョンで入ります。</li>
+          <li>フレンドコードを一度交換すると、相手がゲームを開いているあいだ、フレンド画面から対戦の招待を送れます。招待を受けると、部屋コードを入力せずに対戦と交換ができます。相手が開いているかは、送る前には分かりません。</li>
           <li>オンラインの先行と後攻は、開始時にランダムで決まります。</li>
           <li>決着のあと部屋に戻り、デッキを変えて続けて対戦できます。</li>
         </ul>
@@ -518,6 +524,33 @@
         <button class="btn primary" id="btn-foe-deck-start">対戦開始</button>
         <button class="btn ghost" id="btn-foe-deck-back">戻る</button>
       </div>
+    </div>
+  </section>
+
+  <section id="screen-friends" class="screen">
+    <div class="panel">
+      <h2>フレンド</h2>
+      <div class="row-actions screen-actions">
+        <button class="btn primary" id="btn-friends-back" type="button">戻る</button>
+      </div>
+      <p class="hint">フレンドコードを一度交換すると、相手がゲームを開いているあいだ、ここから対戦の招待を送れます。相手が開いているかは、送る前には分かりません。</p>
+      <p class="room-code">自分のコード <strong id="friend-code" class="friend-code">------------</strong>
+        <button class="btn small" id="btn-copy-friend-code" type="button">コピー</button>
+      </p>
+      <p class="hint" id="friend-status"></p>
+      <h3>フレンドを追加</h3>
+      <label class="form-field">相手のコード
+        <input id="friend-add-code" maxlength="14" placeholder="ABCD-EFGH-JKLM" autocomplete="off" />
+      </label>
+      <label class="form-field">名前
+        <input id="friend-add-name" maxlength="12" placeholder="表示名" />
+      </label>
+      <div class="row-actions">
+        <button class="btn" id="btn-friend-add" type="button">追加</button>
+      </div>
+      <h3>フレンド一覧</h3>
+      <p class="hint" id="friend-empty" hidden>まだフレンドはいません。</p>
+      <div id="friend-list" class="pack-list"></div>
     </div>
   </section>
 
@@ -727,6 +760,16 @@
     </div>
   </section>
 
+  <div class="overlay" id="friend-invite-overlay" hidden>
+    <div class="panel">
+      <h2>対戦の招待</h2>
+      <p id="friend-invite-text"></p>
+      <div class="row-actions">
+        <button class="btn primary" id="btn-friend-invite-accept" type="button">受ける</button>
+        <button class="btn" id="btn-friend-invite-decline" type="button">断る</button>
+      </div>
+    </div>
+  </div>
   <div class="overlay" id="term-overlay" hidden>
     <div class="panel">
       <h2 id="term-title">喧噪</h2>
