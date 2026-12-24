@@ -80,6 +80,7 @@ import {
   attackBlockReason,
   canUnitAttack,
   canUseCounterNow,
+  canUseHandCard,
   createMatch,
   effectiveCost,
   legalAttackTargets,
@@ -351,13 +352,15 @@ function syncBattleViewport() {
   const battle = screen.querySelector('.battle');
   const topBar = screen.querySelector('.battle-top');
   const bottomBar = screen.querySelector('.battle-bottom');
+  const prompt = screen.querySelector('#target-prompt');
   if (!battle || !topBar || !bottomBar) return;
 
   const applyLayout = (contentHeight) => {
+    const promptH = prompt && !prompt.hidden ? prompt.getBoundingClientRect().height : 0;
     const layout = layoutMobileBattle({
       contentWidth: battle.clientWidth,
       contentHeight,
-      chromeTop: topBar.getBoundingClientRect().height,
+      chromeTop: topBar.getBoundingClientRect().height + promptH,
       chromeBottom: bottomBar.getBoundingClientRect().height,
       foeHand: 36,
       gap: 4,
@@ -915,6 +918,7 @@ function unitButton(state, seat, unit, kind) {
   }
   if (app.selectedAttacker === unit.uid) el.classList.add('selected');
   if (isTargetable(unit.uid)) el.classList.add('targetable');
+  else if (boardPickActive()) el.classList.add('untargetable');
   el.onclick = () => onBoardClick(unit.uid, seat);
   return el;
 }
@@ -928,6 +932,12 @@ function isTargetable(uid) {
     return legalAttackTargets(app.game, app.viewingSeat, app.selectedAttacker).includes(uid);
   }
   return false;
+}
+
+function boardPickActive() {
+  if (app.pendingPlay?.targets?.length) return true;
+  if (app.selectedAttacker) return true;
+  return app.game?.phase === 'leader_choice' && app.game.pending?.type === 'ally_buff' && canControl();
 }
 
 function mulliganSeat() {
@@ -1023,14 +1033,10 @@ function renderBattle() {
     const shownCost = card ? effectiveCost(state, me, card, held.uid) : 0;
     const el = cardEl(card, { className: 'side-ally', role: card?.type === 'character' ? 'unit' : '', cost: shownCost });
     el.dataset.uid = held.uid;
-    const affordable = card && mine.cost >= shownCost;
     if (app.pendingPlay?.handUids?.includes(held.uid)) el.classList.add('playable');
-    const playable = canControl() && affordable && (
-      (state.phase === 'main' && state.active === me && card.timing !== 'counter')
-      || (state.phase === 'confirm' && canUseCounterNow(state, me) && card.timing === 'counter')
-    );
+    const playable = canControl() && canUseHandCard(state, me, held.uid);
     if (playable) el.classList.add('playable');
-    else if (card && !affordable) el.classList.add('unaffordable');
+    else if (card) el.classList.add('unusable');
     if (app.selectedHandUid === held.uid) el.classList.add('selected');
     el.onclick = () => onHandClick(held);
     meHand.append(el);
@@ -1055,10 +1061,8 @@ function renderBattle() {
   $('#btn-end-turn').disabled = !(canControl() && state.phase === 'main' && state.active === me);
   $('#btn-cancel').hidden = !(app.selectedHandUid || app.selectedAttacker || app.pendingPlay || app.pendingChoice);
   const skipTarget = $('#btn-skip-target');
-  if (skipTarget) {
-    const card = app.pendingPlay ? getCard(app.pendingPlay.cardId) : null;
-    skipTarget.hidden = !(card?.optionalTarget && app.pendingPlay?.targets?.length);
-  }
+  if (skipTarget) skipTarget.hidden = true;
+  renderTargetPrompt(state);
   renderPlayChoice();
   renderGraveButtons(mine, theirs);
   renderGrave();
@@ -1186,7 +1190,8 @@ function renderWaitConfirm(state) {
 function renderCounter(state) {
   const overlay = $('#counter-overlay');
   const mine = app.viewingSeat;
-  const need = state.phase === 'confirm' && state.pending?.responder === mine && canControl() && !app.pendingPlay;
+  const targeting = !!(app.pendingPlay?.targets?.length || app.pendingPlay?.handUids || app.pendingChoice?.optionalAsk);
+  const need = state.phase === 'confirm' && state.pending?.responder === mine && canControl() && !targeting;
   overlay.hidden = !need;
   renderWaitConfirm(state);
   if (!need) return;
@@ -1223,10 +1228,9 @@ function renderCounter(state) {
     if (card?.timing !== 'counter') continue;
     const shownCost = effectiveCost(state, mine, card, held.uid);
     const el = cardEl(card, { className: 'side-ally', role: card?.type === 'character' ? 'unit' : '', cost: shownCost });
-    const affordable = state.players[mine].cost >= shownCost;
-    const usable = canUseCounterNow(state, mine) && affordable;
+    const usable = canUseHandCard(state, mine, held.uid);
     if (usable) el.classList.add('playable');
-    else if (!affordable) el.classList.add('unaffordable');
+    else el.classList.add('unusable');
     el.onclick = () => {
       if (!usable) {
         toast('今はこのカウンターを使えません');
@@ -1354,6 +1358,13 @@ function continuePlay(pending) {
     return;
   }
   const need = choice?.needsTarget || card?.needsTarget;
+  if (card?.optionalTarget && !pending.optionalDecided && !pending.targetUid && !pending.skipTarget) {
+    app.pendingChoice = { ...pending, optionalAsk: true };
+    app.pendingPlay = pending;
+    app.selectedHandUid = pending.uid;
+    renderBattle();
+    return;
+  }
   if (need && !pending.targetUid && !pending.skipTarget) {
     const targets = listLegalTargets(app.game, app.viewingSeat, card.id, pending.choice || null);
     if (card.type !== 'character' && !targets.length) {
@@ -1440,6 +1451,44 @@ function continuePlay(pending) {
   sendAction(playPayload(pending));
 }
 
+function renderTargetPrompt(state) {
+  const prompt = $('#target-prompt');
+  const screen = $('#screen-battle');
+  if (!prompt) return;
+  const picking = boardPickActive() || !!app.pendingPlay?.handUids || !!app.pendingPlay?.pick;
+  screen?.classList.toggle('picking-target', picking);
+  if (!picking) {
+    prompt.hidden = true;
+    prompt.textContent = '';
+    return;
+  }
+  prompt.hidden = false;
+  const card = app.pendingPlay ? getCard(app.pendingPlay.cardId) : null;
+  const countering = state?.phase === 'confirm';
+  const top = state?.pending?.stack?.at(-1);
+  const topCard = top ? getCard(top.cardId) : null;
+  if (app.pendingPlay?.handUids) {
+    prompt.textContent = app.pendingPlay.pick === 'discard'
+      ? `「${card?.name || 'カード'}」で捨てる手札を選んでください。`
+      : `「${card?.name || 'カード'}」で使う手札を選んでください。`;
+    return;
+  }
+  if (app.selectedAttacker) {
+    prompt.textContent = '攻撃する相手を選んでください。選べる相手は枠が付いています。';
+    return;
+  }
+  if (state?.phase === 'leader_choice') {
+    prompt.textContent = '声かけする味方を選んでください。選べる人物は枠が付いています。';
+    return;
+  }
+  if (countering) {
+    const against = topCard ? `「${topCard.name}」への返しです。` : '確認中です。';
+    prompt.textContent = `${against}「${card?.name || 'カウンター'}」の対象を選んでください。選べるカードは枠が付いています。`;
+    return;
+  }
+  prompt.textContent = `「${card?.name || 'カード'}」の対象を選んでください。選べるカードは枠が付いています。`;
+}
+
 function renderPlayChoice() {
   const overlay = $('#play-choice-overlay');
   if (!overlay) return;
@@ -1452,6 +1501,31 @@ function renderPlayChoice() {
   const title = $('#play-choice-title');
   const box = $('#play-choice-actions');
   box.replaceChildren();
+  if (pending.optionalAsk) {
+    const card = getCard(pending.cardId);
+    title.textContent = `「${card?.name || 'カード'}」の効果を使いますか`;
+    const useBtn = document.createElement('button');
+    useBtn.type = 'button';
+    useBtn.className = 'btn primary';
+    useBtn.textContent = '使う';
+    useBtn.onclick = () => {
+      const next = { ...pending, optionalAsk: false, optionalDecided: true };
+      app.pendingChoice = null;
+      continuePlay(next);
+    };
+    const skipBtn = document.createElement('button');
+    skipBtn.type = 'button';
+    skipBtn.className = 'btn';
+    skipBtn.textContent = '使わない';
+    skipBtn.onclick = () => {
+      const next = { ...pending, optionalAsk: false, optionalDecided: true, skipTarget: true, targets: null };
+      app.pendingChoice = null;
+      app.pendingPlay = null;
+      continuePlay(next);
+    };
+    box.append(useBtn, skipBtn);
+    return;
+  }
   if (pending.graves) {
     title.textContent = '戻す発言を選ぶ';
     for (const id of pending.graves) {
@@ -2787,15 +2861,18 @@ async function connectLobby() {
     return;
   }
   if (role === 'guest') $('#join-code').value = roomCode;
+  const previous = app.net;
+  let next = null;
   try {
-    app.net?.destroy();
-    app.net = createNet({
+    next = createNet({
       role,
       roomCode,
       onStatus: ({ msg }) => setLobbyStatus(msg),
       onEvent: handleNetEvent,
     });
-    const info = await app.net.start();
+    const info = await next.start();
+    previous?.destroy();
+    app.net = next;
     $('#lobby-code').textContent = info.roomCode;
     $('#btn-lobby-connect').hidden = true;
     $('#btn-copy-code').hidden = false;
@@ -2816,8 +2893,8 @@ async function connectLobby() {
       });
     }
   } catch (e) {
-    app.net?.destroy();
-    app.net = null;
+    next?.destroy();
+    app.net = previous || null;
     setLobbyStatus(e.message || String(e));
     toast(role === 'host' ? '部屋作成に失敗しました' : '接続に失敗しました');
     return false;
@@ -2910,6 +2987,16 @@ function handleNetEvent({ from, data }) {
       return;
     }
     if (data.type === 'peer_left') {
+      const leftId = data.peerId || from;
+      if (!matchInProgress()) {
+        const before = app.lobbyPlayers.length;
+        app.lobbyPlayers = app.lobbyPlayers.filter((player) => player.isHost || player.peerId !== leftId);
+        if (app.lobbyPlayers.length !== before) {
+          resetTrade();
+          renderLobby();
+          broadcastLobby();
+        }
+      }
       toast('相手が切断しました');
       setLobbyStatus(app.friendMatch
         ? '相手が切断しました。フレンドから、もう一度招待してください'
@@ -4252,7 +4339,7 @@ function bind() {
   $('#btn-cancel').onclick = clearSelection;
   $('#btn-skip-target').onclick = () => {
     if (!app.pendingPlay) return;
-    const pending = { ...app.pendingPlay, targets: null, skipTarget: true };
+    const pending = { ...app.pendingPlay, targets: null, skipTarget: true, optionalDecided: true };
     app.pendingPlay = null;
     continuePlay(pending);
   };

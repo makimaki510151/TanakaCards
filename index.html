@@ -266,6 +266,7 @@
           <li>リーダーは開始時からいます。</li>
           <li>人物は各最大5体です。出したターンは基本攻撃できません。速攻は例外です。</li>
           <li>召喚で出る助っ人も人物の5体に含みます。場がいっぱいなら召喚に失敗します。助っ人はデッキに入れません。</li>
+          <li>助っ人と野次さんも人物です。人物を対象にする効果や、人物の数を見る効果に入ります。助っ人や野次さんだけを指定する効果は、その名前の人物にだけ働きます。</li>
           <li>装備はリーダーと各人物に原則1つです。</li>
           <li>フィールドは全体で1枚です。後から出したカードで上書きされます。</li>
         </ul>
@@ -633,6 +634,7 @@
         <div class="log" id="battle-log"></div>
       </aside>
       <div class="battle">
+        <p class="target-prompt" id="target-prompt" hidden></p>
         <header class="battle-top">
           <div class="side-status">
             <strong id="foe-name">相手</strong>
