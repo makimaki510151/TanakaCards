@@ -131,11 +131,15 @@ test('装備の上書きではスクラップが増え、退場では増えな�
 
 test('スクラップ使用カードがデッキにあるときだけ自分のスクラップを見せる', () => {
   const plain = match(STARTER_DECKS[0]);
-  assert.equal(viewForSeat(plain, 0).players[0].scrapVisible, false);
+  const plainView = viewForSeat(plain, 0);
+  assert.equal(plainView.players[0].scrapVisible, false);
+  assert.equal(plainView.players[0].scrap, null);
   const scrap = match(fillerDeck('tanaka', ['kessoku-band', 'kessoku-band', 'kessoku-band']));
   const view = viewForSeat(scrap, 0);
   assert.equal(view.players[0].scrapVisible, true);
   assert.equal(view.players[0].scrap, 0);
+  const stripOnly = match(fillerDeck('tanaka', ['hazushite', 'hazushite', 'hazushite']));
+  assert.equal(viewForSeat(stripOnly, 0).players[0].scrapVisible, true);
 });
 
 test('相手リーダーがスクラップを使うなら開始時から相手のスクラップを出す', () => {
@@ -147,11 +151,43 @@ test('相手リーダーがスクラップを使うなら開始時から相手�
 
 test('相手のスクラップは、スクラップ使用カードを見るまで出さない', () => {
   let state = match(STARTER_DECKS[0], fillerDeck('tanaka', ['kessoku-band', 'kessoku-band', 'kessoku-band']));
-  assert.equal(viewForSeat(state, 0).players[1].scrapVisible, false);
+  let view = viewForSeat(state, 0);
+  assert.equal(view.players[1].scrapVisible, false);
+  assert.equal(view.players[1].scrap, null);
+  assert.equal(view.players[1].scrapDeck, undefined);
   state = pass(applyAction(state, 0, { type: 'end_turn' }).state);
   give(state, 1, 'kessoku-band');
   state = play(state, 1, 'kessoku-band', { targetUid: state.players[1].leader.uid });
-  const view = viewForSeat(state, 0);
+  view = viewForSeat(state, 0);
   assert.equal(view.players[1].scrapVisible, true);
   assert.equal(view.players[1].scrap, 0);
+});
+
+test('自分がスクラップ使用カードを出しても、相手のスクラップは出さない', () => {
+  let state = match(fillerDeck('tanaka', ['kessoku-band', 'kessoku-band', 'kessoku-band']), STARTER_DECKS[0]);
+  give(state, 0, 'kessoku-band');
+  state = play(state, 0, 'kessoku-band', { targetUid: state.players[0].leader.uid });
+  const view = viewForSeat(state, 0);
+  assert.equal(view.players[0].scrapVisible, true);
+  assert.equal(view.players[0].scrap, 0);
+  assert.equal(view.players[1].scrapVisible, false);
+  assert.equal(view.players[1].scrap, null);
+  const foeView = viewForSeat(state, 1);
+  assert.equal(foeView.players[0].scrapVisible, true);
+  assert.equal(foeView.players[0].scrap, 0);
+});
+
+test('装備をはがすカードを見ると相手のスクラップを出す', () => {
+  let state = match(STARTER_DECKS[0], fillerDeck('tanaka', ['hazushite', 'hazushite', 'hazushite']));
+  assert.equal(viewForSeat(state, 0).players[1].scrapVisible, false);
+  state = pass(applyAction(state, 0, { type: 'end_turn' }).state);
+  give(state, 1, 'yamada');
+  state = play(state, 1, 'yamada');
+  give(state, 1, 'kasa');
+  state = play(state, 1, 'kasa', { targetUid: state.players[1].board[0].uid });
+  give(state, 1, 'hazushite');
+  state = play(state, 1, 'hazushite', { targetUid: state.players[1].board[0].uid });
+  const view = viewForSeat(state, 0);
+  assert.equal(view.players[1].scrapVisible, true);
+  assert.equal(view.players[1].scrap, 1);
 });

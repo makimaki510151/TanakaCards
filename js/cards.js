@@ -1810,12 +1810,34 @@ export function cardUsesClamor(cardOrId) {
   return texts.includes('喧噪');
 }
 
+const SCRAP_OPS = new Set([
+  'strip_target_equip',
+  'strip_other_ally',
+  'strip_foe_equip',
+  'strip_target_and_another',
+  'spend_strip_foe_all',
+  'return_target_equip',
+  'spend_return_self',
+  'return_self_once',
+  'gain_scrap',
+  'gain_scrap_if_leader',
+  'gain_scrap_if_grave_equip',
+  'gain_scrap_if_at_most',
+  'gain_scrap_active_once',
+]);
+
+function effectUsesScrap(effect) {
+  if (!effect) return false;
+  if (String(effect.text || '').includes('スクラップ')) return true;
+  if (SCRAP_OPS.has(effect.op)) return true;
+  return (effect.choices || []).some((choice) => (choice.effects || []).some((item) => effectUsesScrap(item)));
+}
+
 export function cardUsesScrap(cardOrId) {
   const card = typeof cardOrId === 'string' ? getCard(cardOrId) : cardOrId;
   if (!card) return false;
   if (card.usesScrap) return true;
-  const texts = [...(card.effects || []), ...(card.leaderEffects || [])].map((effect) => effect.text || '').join('');
-  return texts.includes('スクラップ');
+  return [...(card.effects || []), ...(card.leaderEffects || [])].some((effect) => effectUsesScrap(effect));
 }
 
 export function catalogCards() {
@@ -1843,7 +1865,7 @@ export const TEXT_TERMS = [
     id: 'scrap',
     text: 'スクラップ',
     title: 'スクラップ',
-    body: 'スクラップは、装備を上書きしたとき、はがしたとき、手札に戻したときに、その行動をしたプレイヤーが1得ます。人物の退場で外れた装備では増えません。上限はありません。墓地から装備を手札に戻しただけでは増えません。スクラップを使うカードがデッキにあるときだけ表示します。',
+    body: 'スクラップは、装備を上書きしたとき、はがしたとき、手札に戻したときに、その行動をしたプレイヤーが1得ます。人物の退場で外れた装備では増えません。上限はありません。墓地から装備を手札に戻しただけでは増えません。スクラップを使うカードがデッキにあるときだけ、自分のスクラップを表示します。相手のスクラップは、相手のスクラップ使用カードを見てから表示します。',
   },
 ];
 
