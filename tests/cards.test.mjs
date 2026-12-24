@@ -92,6 +92,10 @@ test('傘の内部キーワード名は表示しない', () => {
   assert.equal(effectSummary(getCard('kasa')).includes('first_block'), false);
 });
 
+test('安全靴のコストは3', () => {
+  assert.equal(getCard('anzengutsu').cost, 3);
+});
+
 test('カウンター専用の発言はコスト0か1', () => {
   const counters = cardsByType('speech').filter((card) => card.timing === 'counter');
   assert.ok(counters.length >= 5);

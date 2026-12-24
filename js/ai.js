@@ -363,6 +363,40 @@ export function chooseMainAction(state, seat) {
   return { type: 'end_turn' };
 }
 
+function chooseLookAction(state, seat) {
+  const cards = state.pending?.cards || [];
+  if (!cards.length) return null;
+  let takeIndex = 0;
+  let best = -1;
+  cards.forEach((cardId, index) => {
+    const card = getCard(cardId);
+    const score = (card?.cost || 0) + (card?.type === 'character' ? 2 : 0) + (card?.type === 'speech' ? 1 : 0);
+    if (score > best) {
+      best = score;
+      takeIndex = index;
+    }
+  });
+  const bottomOrder = cards.map((_, index) => index).filter((index) => index !== takeIndex);
+  return { type: 'look_resolve', takeIndex, bottomOrder };
+}
+
+function chooseLeaderTargetAction(state, seat) {
+  const targets = state.pending?.targets || [];
+  let bestUid = targets[0] || null;
+  let bestAtk = -1;
+  for (const uid of targets) {
+    const unit = state.players[seat].board.find((item) => item.uid === uid);
+    if (!unit) continue;
+    const atk = computedAtk(state, seat, unit, 'unit');
+    if (atk > bestAtk) {
+      bestAtk = atk;
+      bestUid = uid;
+    }
+  }
+  if (!bestUid) return null;
+  return { type: 'leader_target', targetUid: bestUid };
+}
+
 export function nextAiAction(state, seat, rng = Math.random) {
   void rng;
   if (state.phase === 'over') return null;
@@ -374,6 +408,12 @@ export function nextAiAction(state, seat, rng = Math.random) {
   }
   if (state.phase === 'confirm' && state.pending?.responder === seat) {
     return chooseConfirmAction(state, seat);
+  }
+  if (state.phase === 'look' && state.pending?.seat === seat) {
+    return chooseLookAction(state, seat);
+  }
+  if (state.phase === 'leader_choice' && state.pending?.seat === seat) {
+    return chooseLeaderTargetAction(state, seat);
   }
   if (state.phase === 'main' && state.active === seat) {
     return chooseMainAction(state, seat);

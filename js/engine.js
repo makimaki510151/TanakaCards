@@ -187,6 +187,130 @@ function leaderKit(state, seat) {
   return getCard(state.players[seat].leaderId)?.leaderEffects || [];
 }
 
+function allyCharacters(player) {
+  return (player?.board || []).filter((unit) => !isHelperUnit(unit));
+}
+
+function healUnit(unit, amount) {
+  if (!unit || amount <= 0) return;
+  unit.hp = Math.min(unit.maxHp, unit.hp + amount);
+}
+
+function takeLookedCard(state, seat, cardId) {
+  const p = state.players[seat];
+  if (p.hand.length >= MAX_HAND) {
+    addToGrave(p, cardId);
+    noteClamorCard(state, seat, cardId);
+    log(state, `${p.name}の手札がいっぱいで${getCard(cardId).name}を捨てた`, [cardId], seat);
+    return;
+  }
+  p.hand.push({ uid: nextUid(), cardId });
+  log(state, `${p.name}は見たカードから「${getCard(cardId).name}」を手札に加えた`, [cardId], seat);
+}
+
+function beginLook(state, seat, count) {
+  const p = state.players[seat];
+  const cards = [];
+  while (cards.length < count && p.deck.length) cards.push(p.deck.shift());
+  if (!cards.length) return;
+  if (cards.length === 1) {
+    takeLookedCard(state, seat, cards[0]);
+    return;
+  }
+  state.phase = 'look';
+  state.pending = { type: 'look', seat, cards };
+  log(state, `${p.name}は山札の上から${cards.length}枚を見た`, [], seat);
+}
+
+function resolveLook(state, seat, takeIndex, bottomOrder) {
+  if (state.phase !== 'look' || state.pending?.type !== 'look' || state.pending.seat !== seat) {
+    return { ok: false, error: '今は山札を確認できません' };
+  }
+  const cards = state.pending.cards || [];
+  if (!Number.isInteger(takeIndex) || takeIndex < 0 || takeIndex >= cards.length) {
+    return { ok: false, error: '手札に加えるカードを選んでください' };
+  }
+  const remain = cards.map((_, index) => index).filter((index) => index !== takeIndex);
+  const order = Array.isArray(bottomOrder) && bottomOrder.length ? bottomOrder : remain;
+  if (order.length !== remain.length || new Set(order).size !== remain.length || order.some((index) => !remain.includes(index))) {
+    return { ok: false, error: '山札の下に戻す順番が不正です' };
+  }
+  takeLookedCard(state, seat, cards[takeIndex]);
+  const p = state.players[seat];
+  for (const index of order) p.deck.push(cards[index]);
+  if (order.length) log(state, `${p.name}は残りのカードを山札の下に戻した`, [], seat);
+  state.pending = null;
+  state.phase = 'main';
+  return { ok: true };
+}
+
+function livingAllyBuffTargets(state, pending) {
+  const board = state.players[pending.seat]?.board || [];
+  return (pending.targets || []).filter((uid) => board.some((unit) => unit.uid === uid && unit.hp > 0));
+}
+
+function applyAllyBuff(state, pending, targetUid) {
+  const unit = state.players[pending.seat].board.find((item) => item.uid === targetUid);
+  if (!unit) return;
+  addBuff(unit, { atk: pending.value || 1, hp: 0, duration: 'turn' });
+  log(
+    state,
+    `${getCard(unit.cardId).name}の攻撃力をこのターンの間+${pending.value || 1}した`,
+    [unit.cardId],
+    pending.seat,
+  );
+}
+
+function openStoredConfirm(state, pending) {
+  if (state.phase === 'over' || !pending?.resumeConfirm) return;
+  openConfirm(state, pending.seat, pending.resumeConfirm);
+}
+
+function settleAllyBuff(state, seat, resumeConfirm) {
+  const pending = state.allyBuff;
+  state.allyBuff = null;
+  if (!pending || pending.seat !== seat || state.phase === 'over') {
+    if (resumeConfirm && state.phase !== 'over') openConfirm(state, seat, resumeConfirm);
+    return;
+  }
+  const targets = livingAllyBuffTargets(state, pending);
+  if (targets.length === 1) {
+    applyAllyBuff(state, pending, targets[0]);
+    syncHpCaps(state);
+    if (resumeConfirm && state.phase !== 'over') openConfirm(state, seat, resumeConfirm);
+    return;
+  }
+  if (targets.length > 1) {
+    state.phase = 'leader_choice';
+    state.pending = {
+      type: 'ally_buff',
+      seat,
+      targets,
+      value: pending.value || 1,
+      resumeConfirm,
+    };
+    return;
+  }
+  if (resumeConfirm && state.phase !== 'over') openConfirm(state, seat, resumeConfirm);
+}
+
+function resolveLeaderTarget(state, seat, targetUid) {
+  if (state.phase !== 'leader_choice' || state.pending?.type !== 'ally_buff' || state.pending.seat !== seat) {
+    return { ok: false, error: '今は対象を選べません' };
+  }
+  const pending = state.pending;
+  if (!pending.targets.includes(targetUid) || !livingAllyBuffTargets(state, pending).includes(targetUid)) {
+    return { ok: false, error: 'その対象は選べません' };
+  }
+  applyAllyBuff(state, pending, targetUid);
+  const resume = pending.resumeConfirm;
+  state.pending = null;
+  state.phase = 'main';
+  syncHpCaps(state);
+  openStoredConfirm(state, { seat, resumeConfirm: resume });
+  return { ok: true };
+}
+
 function applyLeaderEffects(state, seat, trigger, ctx = {}) {
   for (const ef of leaderKit(state, seat)) {
     if (ef.trigger !== trigger) continue;
@@ -221,12 +345,32 @@ function applyLeaderEffects(state, seat, trigger, ctx = {}) {
     if (ef.op === 'heal_if_block' && p.board.some((unit) => unitHasKeyword(unit, 'block'))) {
       healLeader(state, seat, ef.value || 0);
     }
+    if (ef.op === 'heal_block_allies') {
+      for (const unit of allyCharacters(p)) {
+        if (unitHasKeyword(unit, 'block')) healUnit(unit, ef.value || 1);
+      }
+    }
+    if (ef.op === 'heal_damaged_allies') {
+      for (const unit of allyCharacters(p)) {
+        if (unit.hp < unit.maxHp) healUnit(unit, ef.value || 1);
+      }
+    }
+    if (ef.op === 'heal_ally_units') {
+      for (const unit of allyCharacters(p)) healUnit(unit, ef.value || 1);
+    }
+    if (ef.op === 'leader_atk_if_alone' && !allyCharacters(p).length) {
+      addBuff(p.leader, { atk: ef.value || 2, hp: 0, duration: 'turn' });
+    }
+    if (ef.op === 'look_top') beginLook(state, seat, ef.value || 3);
     if (ef.op === 'damage_enemy_leader') {
       dealDamage(state, { unit: state.players[opponentOf(seat)].leader, kind: 'leader' }, ef.value || 0);
     }
     if (ef.op === 'damage_enemy_unit') {
       const target = state.players[opponentOf(seat)].board[0];
       if (target) dealDamage(state, { unit: target, kind: 'unit' }, ef.value || 0);
+    }
+    if (ef.op === 'damage_played_unit' && ctx.unit && ctx.unit.hp > 0) {
+      dealDamage(state, { unit: ctx.unit, kind: 'unit' }, ef.value || 1);
     }
     if (ef.op === 'damage_enemy_units_if' && state.players[opponentOf(seat)].board.length >= (ef.value || 3)) {
       for (const unit of state.players[opponentOf(seat)].board) {
@@ -235,6 +379,19 @@ function applyLeaderEffects(state, seat, trigger, ctx = {}) {
     }
     if (ef.op === 'buff_played_hp' && ctx.unit) {
       addBuff(ctx.unit, { atk: 0, hp: ef.value || 1, duration: 'permanent' });
+    }
+    if (ef.op === 'buff_played_rush_atk' && ctx.unit && unitHasKeyword(ctx.unit, 'rush')) {
+      addBuff(ctx.unit, { atk: ef.value || 1, hp: 0, duration: 'turn' });
+    }
+    if (ef.op === 'buff_played_block_hp' && ctx.unit && unitHasKeyword(ctx.unit, 'block')) {
+      addBuff(ctx.unit, { atk: 0, hp: ef.value || 2, duration: 'permanent' });
+    }
+    if (ef.op === 'buff_played_cost_hp' && ctx.unit && (getCard(ctx.unit.cardId)?.cost || 0) === (ef.cost || 1)) {
+      addBuff(ctx.unit, { atk: 0, hp: ef.value || 1, duration: 'permanent' });
+    }
+    if (ef.op === 'buff_other_ally_atk' && ctx.unit) {
+      const targets = allyCharacters(p).filter((unit) => unit.uid !== ctx.unit.uid).map((unit) => unit.uid);
+      if (targets.length) state.allyBuff = { seat, targets, value: ef.value || 1 };
     }
     if (ef.op === 'damage_if_kill_unit' && ctx.targetKind === 'unit' && ctx.targetDied) {
       dealDamage(state, { unit: state.players[opponentOf(seat)].leader, kind: 'leader' }, ef.value || 0);
@@ -245,6 +402,23 @@ function applyLeaderEffects(state, seat, trigger, ctx = {}) {
     }
     if (ef.op === 'bonus_vs_leader' && ctx.targetKind === 'leader') {
       dealDamage(state, { unit: state.players[opponentOf(seat)].leader, kind: 'leader' }, ef.value || 0);
+    }
+    if (ef.op === 'extra_attack_if_kill' && ctx.targetKind === 'unit' && ctx.targetDied && !p.leader.extraAttackUsed) {
+      p.leader.extraAttackUsed = true;
+      p.leader.attacksUsed = Math.max(0, (p.leader.attacksUsed || 1) - 1);
+      log(state, `${p.name}のリーダーはもう一度攻撃できる`, [], seat);
+    }
+    if (ef.op === 'lock_attacked_unit' && ctx.targetKind === 'unit' && ctx.targetUid) {
+      const info = findUnit(state, ctx.targetUid);
+      if (info?.kind === 'unit' && info.unit.hp > 0) {
+        info.unit.attacksUsed = Math.max(info.unit.attacksUsed || 0, maxAttacks(info.unit, 'unit'));
+        log(state, `${getCard(info.unit.cardId).name}はこのターン攻撃できない`, [info.unit.cardId], info.seat);
+      }
+    }
+    if (ef.op === 'first_face_bonus' && !p.faceBonusUsed) {
+      p.faceBonusUsed = true;
+      const dealt = dealDamage(state, { unit: state.players[opponentOf(seat)].leader, kind: 'leader' }, ef.value || 2);
+      if (dealt > 0) log(state, `${p.name}の号砲で相手リーダーに${dealt}ダメージ`, [], seat);
     }
     if (ef.op === 'heal_if_dealt' && (ctx.dealt || 0) > 0) healLeader(state, seat, ef.value || 0);
   }
@@ -462,6 +636,17 @@ function unitKeywordValue(unit, id, kind = 'unit') {
 
 function unitHasKeyword(unit, id, kind = 'unit') {
   return unitKeywordValue(unit, id, kind) > 0;
+}
+
+function unitHasSturdy(state, unit, kind = 'unit') {
+  if (unitHasKeyword(unit, 'sturdy', kind)) return true;
+  if (kind !== 'unit' || !unit) return false;
+  const eq = equipCard(unit);
+  if (eq?.grantSturdyIfKeyword && unitHasKeyword(unit, eq.grantSturdyIfKeyword, kind)) return true;
+  const seat = state.players.findIndex((player) => player.board.some((item) => item.uid === unit.uid));
+  if (seat < 0 || isHelperUnit(unit)) return false;
+  if (!leaderKit(state, seat).some((ef) => ef.trigger === 'aura' && ef.op === 'aura_block_sturdy')) return false;
+  return unitHasKeyword(unit, 'block', 'unit');
 }
 
 function tempBonus(unit, key) {
@@ -800,7 +985,7 @@ function dealDamage(state, targetInfo, amount) {
     return 0;
   }
   let dealt = amount;
-  if (unitHasKeyword(unit, 'sturdy', targetInfo.kind)) {
+  if (unitHasSturdy(state, unit, targetInfo.kind)) {
     dealt = Math.max(0, dealt - 1);
   }
   if (targetInfo.kind === 'leader') {
@@ -908,6 +1093,8 @@ function startTurn(state, seat) {
   p.maxCost = Math.min(MAX_COST, p.maxCost + 1);
   p.cost = p.maxCost;
   p.leader.attacksUsed = 0;
+  p.leader.extraAttackUsed = false;
+  p.faceBonusUsed = false;
   p.playedUnits = 0;
   p.speechSummonUsed = false;
   p.speechesThisTurn = 0;
@@ -1402,8 +1589,9 @@ function playFromHand(state, seat, uid, targetUid, extra = {}) {
     applyLeaderEffects(state, seat, 'ally_play', { unit });
     syncHpCaps(state);
     applyOps(state, seat, card, targetUid, extra);
+    applyLeaderEffects(state, opponentOf(seat), 'foe_play', { unit });
     afterChange(state);
-    openConfirm(state, seat, { notice: `${p.name}が${card.name}を出した`, cards: [card.id] });
+    settleAllyBuff(state, seat, { notice: `${p.name}が${card.name}を出した`, cards: [card.id] });
     return { ok: true };
   }
 
@@ -1602,6 +1790,9 @@ function attack(state, seat, attackerUid, targetUid) {
       dealt,
     });
   }
+  if (attacker.kind === 'unit' && target.kind === 'leader' && !isHelperUnit(attacker.unit)) {
+    applyLeaderEffects(state, seat, 'ally_face_attack', { attackerUid: attacker.unit.uid });
+  }
   afterChange(state);
   openConfirm(state, seat, {
     notice: `${getCard(attacker.unit.cardId).name}が${getCard(target.unit.cardId).name}を攻撃`,
@@ -1773,6 +1964,11 @@ export function applyAction(state, seat, action) {
   }
   else if (action?.type === 'attack') result = attack(next, seat, action.attackerUid, action.targetUid);
   else if (action?.type === 'end_turn') result = endTurn(next, seat);
+  else if (action?.type === 'look_resolve') {
+    result = resolveLook(next, seat, action.takeIndex, action.bottomOrder);
+  } else if (action?.type === 'leader_target') {
+    result = resolveLeaderTarget(next, seat, action.targetUid);
+  }
   else if (action?.type === 'pass_confirm' || action?.type === 'pass_counter') {
     if (next.phase !== 'confirm' || next.pending?.responder !== seat) {
       result = { ok: false, error: '見送れません' };
@@ -1808,6 +2004,14 @@ export function viewForSeat(state, seat) {
     } else {
       view.players[i].handCount = player.hand.length;
     }
+  }
+  if (view.pending?.type === 'look' && view.pending.seat !== seat) {
+    view.pending = {
+      type: 'look',
+      seat: view.pending.seat,
+      count: (view.pending.cards || []).length,
+      cards: [],
+    };
   }
   return view;
 }
