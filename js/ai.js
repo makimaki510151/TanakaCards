@@ -20,7 +20,7 @@ const PLANS = {
   'series2-listen': { id: 'series2-listen', style: 'clamor-listen', face: 1, keep: 5 },
   'series2-burst': { id: 'series2-burst', style: 'clamor-burst', face: 3, keep: 4 },
   'series25-lethal': { id: 'series25-lethal', style: 'aggro', face: 3, keep: 4 },
-  'series3-scrap': { id: 'series3-scrap', style: 'balance', face: 1, keep: 4 },
+  'series3-scrap': { id: 'series3-scrap', style: 'scrap', face: 1, keep: 4 },
 };
 
 const LEADER_PLANS = {
@@ -41,9 +41,12 @@ function foeSeat(seat) {
 
 export function planFor(state, seat) {
   const player = state.players[seat];
-  if (player?.deckId && PLANS[player.deckId]) return PLANS[player.deckId];
-  if (player?.deckId) return { id: 'generic', style: 'balance', face: 1, keep: 4 };
-  return LEADER_PLANS[player?.leaderId] || { id: 'generic', style: 'balance', face: 1, keep: 4 };
+  const base = (player?.deckId && PLANS[player.deckId])
+    || (player?.deckId ? { id: 'generic', style: 'balance', face: 1, keep: 4 } : null)
+    || LEADER_PLANS[player?.leaderId]
+    || { id: 'generic', style: 'balance', face: 1, keep: 4 };
+  if ((state.turn || 0) < 16) return base;
+  return { ...base, face: (base.face || 0) + 2.4 };
 }
 
 function helpers(player) {
@@ -119,7 +122,40 @@ function scoreState(state, seat, plan) {
     score += (me.clamor || 0) * (plan.style === 'clamor-burst' ? 0.7 : 0.45);
   }
   if (plan.style === 'clamor-listen') score += me.hand.length * 0.4;
+  if (plan.style === 'scrap' || me.scrapVisible) {
+    score += (me.scrap || 0) * (plan.style === 'scrap' ? 0.85 : 0.35);
+    score -= (foe.scrap || 0) * 0.25;
+  }
+  score += leftoverAttackScore(state, seat);
+  score -= incomingThreat(state, seat, plan);
   return score;
+}
+
+function leftoverAttackScore(state, seat) {
+  if (state.phase !== 'main' || state.active !== seat) return 0;
+  let score = 0;
+  const player = state.players[seat];
+  for (const attacker of [player.leader, ...player.board]) {
+    if (canUnitAttack(state, seat, attacker.uid)) score += 0.35;
+  }
+  return score;
+}
+
+function incomingThreat(state, seat, plan) {
+  const foe = state.players[foeSeat(seat)];
+  const me = state.players[seat];
+  if (foe.board.some((unit) => hasKeyword(unit, 'block')) || me.board.some((unit) => hasKeyword(unit, 'block'))) {
+    let blocked = 0;
+    for (const unit of foe.board) blocked += Math.max(0, unit.atk || 0);
+    return blocked * 0.15;
+  }
+  let damage = Math.max(0, foe.leader.atk || 0);
+  for (const unit of foe.board) {
+    if (unit.sick && !hasKeyword(unit, 'rush')) continue;
+    damage += Math.max(0, unit.atk || 0);
+  }
+  if (damage >= me.leader.hp) return 40 + (plan.style === 'guard' ? 8 : 0);
+  return damage * (plan.style === 'aggro' ? 0.35 : 0.7);
 }
 
 function settle(state, seat) {
@@ -210,6 +246,9 @@ function playActions(state, seat) {
       const extras = playExtras(state, seat, held, card, choice);
       if (!extras) continue;
       if (need && !optional) {
+        if (card.optionalTarget) {
+          for (const extra of extras) actions.push({ type: 'play', uid: held.uid, targetUid: null, choice: choice?.id || null, ...extra });
+        }
         for (const targetUid of targets) {
           for (const extra of extras) actions.push({ type: 'play', uid: held.uid, targetUid, choice: choice?.id || null, ...extra });
         }
@@ -298,35 +337,50 @@ function lethalAttack(state, seat) {
   return null;
 }
 
+function counterActions(state, seat) {
+  const player = state.players[seat];
+  const actions = [];
+  for (const held of player.hand) {
+    const card = getCard(held.cardId);
+    if (!card || card.timing !== 'counter' || player.cost < effectiveCost(state, seat, card, held.uid)) continue;
+    if (!card.needsTarget) {
+      actions.push({ type: 'play', uid: held.uid });
+      continue;
+    }
+    const targets = listLegalTargets(state, seat, card.id);
+    if (card.optionalTarget) actions.push({ type: 'play', uid: held.uid });
+    for (const targetUid of targets) actions.push({ type: 'play', uid: held.uid, targetUid });
+  }
+  return actions;
+}
+
+function previewConfirm(state, seat, action) {
+  const result = applyAction(state, seat, action);
+  if (!result.ok) return null;
+  return result.state;
+}
+
 export function chooseConfirmAction(state, seat) {
   const top = state.pending?.stack?.at(-1);
   if (!top) return { type: 'pass_confirm' };
   const plan = planFor(state, seat);
-  const player = state.players[seat];
-  const counters = player.hand.filter((held) => {
-    const card = getCard(held.cardId);
-    return card?.timing === 'counter' && player.cost >= effectiveCost(state, seat, card, held.uid);
-  });
-  if (!counters.length) return { type: 'pass_confirm' };
   const speech = getCard(top.cardId);
   const threat = speechThreat(speech);
   const careful = plan.style === 'guard' || plan.style === 'summon-guard';
-  if (threat < (careful ? 2 : 3)) return { type: 'pass_confirm' };
-  counters.sort((a, b) => counterValue(state, seat, getCard(b.cardId), plan) - counterValue(state, seat, getCard(a.cardId), plan));
-  for (const held of counters) {
-    const card = getCard(held.cardId);
-    if (!card?.needsTarget) return { type: 'play', uid: held.uid };
-    const targets = listLegalTargets(state, seat, card.id);
-    if (card.optionalTarget) {
-      const foe = state.players[seat === 0 ? 1 : 0];
-      const foeIds = new Set([foe.leader.uid, ...foe.board.map((unit) => unit.uid)]);
-      const foeTarget = targets.find((uid) => foeIds.has(uid));
-      return foeTarget
-        ? { type: 'play', uid: held.uid, targetUid: foeTarget }
-        : { type: 'play', uid: held.uid };
-    }
-    if (targets.length) return { type: 'play', uid: held.uid, targetUid: targets[0] };
+  const lethalSoon = incomingThreat(state, seat, plan) >= 40 || threat >= 6;
+  const before = scoreState(state, seat, plan);
+  let best = null;
+  for (const action of counterActions(state, seat)) {
+    const after = previewConfirm(state, seat, action);
+    if (!after) continue;
+    const card = getCard(state.players[seat].hand.find((item) => item.uid === action.uid)?.cardId);
+    let delta = scoreState(after, seat, plan) - before + counterValue(state, seat, card, plan);
+    if (top.seat !== seat) delta += threat * 0.55;
+    if (card?.effects?.some((effect) => String(effect.op || '').startsWith('counter_cancel'))) delta += threat * 0.8;
+    if (!best || delta > best.delta) best = { action, delta };
   }
+  const need = careful || lethalSoon ? 1.4 : 2.2;
+  if (best && (best.delta >= need || (threat >= (careful ? 2 : 3) && best.delta > 0.4))) return best.action;
   return { type: 'pass_confirm' };
 }
 
@@ -363,6 +417,7 @@ function shouldMulligan(card, hand, plan) {
   if (plan.style === 'aggro' && card.cost >= 4 && !card.keywords?.some((item) => (item.id || item) === 'rush')) return true;
   const cheap = hand.filter((held) => (getCard(held.cardId)?.cost || 0) <= 2).length;
   if (cheap === 0 && card.cost >= 4) return true;
+  if (plan.style === 'scrap' && card.type === 'speech' && card.cost >= 4) return true;
   return false;
 }
 
@@ -373,24 +428,99 @@ export function chooseMulliganAction(state, seat) {
   return { type: 'mulligan', uids };
 }
 
+function attackBias(before, who, action, after, plan) {
+  const foe = before.players[foeSeat(who)];
+  let bias = 0;
+  if (action.targetUid === foe.leader.uid) bias += plan.face;
+  const target = foe.board.find((unit) => unit.uid === action.targetUid);
+  if (target && hasKeyword(target, 'block')) bias += plan.style === 'aggro' ? 1.2 : 2;
+  if (target && (target.atk || 0) >= 3) bias += 1.1;
+  if (after.players[foeSeat(who)].leader.hp <= 0) bias += 50;
+  return bias;
+}
+
+function scoredActions(state, seat, plan) {
+  const before = scoreState(state, seat, plan);
+  const scored = [];
+  for (const action of playActions(state, seat)) {
+    const after = preview(state, seat, action);
+    if (!after) continue;
+    const delta = scoreState(after, seat, plan) - before + playBias(state, seat, action, after, plan);
+    scored.push({ action, delta, after });
+  }
+  for (const action of attackActions(state, seat)) {
+    const after = preview(state, seat, action);
+    if (!after) continue;
+    const delta = scoreState(after, seat, plan) - before + attackBias(state, seat, action, after, plan);
+    scored.push({ action, delta, after });
+  }
+  scored.sort((a, b) => b.delta - a.delta);
+  return scored;
+}
+
+function searchScore(state, seat, plan, depth, budget) {
+  if (state.phase === 'over' || depth <= 0 || budget.n <= 0) return scoreState(state, seat, plan);
+  if (state.phase !== 'main' || state.active !== seat) return scoreState(state, seat, plan);
+  const lethal = lethalAttack(state, seat);
+  if (lethal) {
+    const after = preview(state, seat, lethal);
+    if (after) return scoreState(after, seat, plan) + 80;
+  }
+  let best = scoreState(state, seat, plan);
+  const ranked = scoredActions(state, seat, plan).filter((item) => item.delta > -0.8).slice(0, 7);
+  for (const item of ranked) {
+    budget.n -= 1;
+    let score = item.delta + scoreState(state, seat, plan);
+    if (item.after.phase === 'over') score = scoreState(item.after, seat, plan);
+    else if (depth > 1 && item.after.phase === 'main' && item.after.active === seat) {
+      score = searchScore(item.after, seat, plan, depth - 1, budget);
+    } else {
+      score = scoreState(item.after, seat, plan);
+    }
+    if (score > best) best = score;
+    if (budget.n <= 0) break;
+  }
+  return best;
+}
+
+function bestLookahead(state, seat, plan, items, budget) {
+  let best = null;
+  for (const item of items) {
+    budget.n -= 1;
+    let score = item.delta + scoreState(state, seat, plan);
+    if (item.after.phase === 'over') score = scoreState(item.after, seat, plan) + 80;
+    else if (item.after.phase === 'main' && item.after.active === seat) {
+      score = searchScore(item.after, seat, plan, 2, budget);
+    } else {
+      score = scoreState(item.after, seat, plan);
+    }
+    if (!best || score > best.score) best = { action: item.action, score, delta: item.delta };
+    if (budget.n <= 0) break;
+  }
+  return best;
+}
+
 export function chooseMainAction(state, seat) {
   const plan = planFor(state, seat);
   const lethal = lethalAttack(state, seat);
   if (lethal) return lethal;
 
-  const play = bestScored(state, seat, plan, playActions(state, seat), playBias);
-  if (play && play.delta > 0.6) return play.action;
+  const ranked = scoredActions(state, seat, plan);
+  const budget = { n: 70 };
+  let plays = ranked.filter((item) => item.action.type === 'play' && item.delta > 0.6).slice(0, 6);
+  if ((plan.style === 'guard' || plan.style === 'summon-guard') && !state.players[seat].board.some((unit) => hasKeyword(unit, 'block'))) {
+    const blocks = plays.filter((item) => {
+      const held = state.players[seat].hand.find((card) => card.uid === item.action.uid);
+      return getCard(held?.cardId)?.keywords?.some((keyword) => (keyword.id || keyword) === 'block');
+    });
+    if (blocks.length) plays = blocks;
+  }
+  const play = bestLookahead(state, seat, plan, plays, budget);
+  if (play) return play.action;
 
-  const attack = bestScored(state, seat, plan, attackActions(state, seat), (before, who, action, after) => {
-    const foe = before.players[foeSeat(who)];
-    let bias = 0;
-    if (action.targetUid === foe.leader.uid) bias += plan.face;
-    const target = foe.board.find((unit) => unit.uid === action.targetUid);
-    if (target && hasKeyword(target, 'block')) bias += plan.style === 'aggro' ? 1.2 : 2;
-    if (after.players[foeSeat(who)].leader.hp <= 0) bias += 50;
-    return bias;
-  });
-  if (attack && attack.delta > (plan.style === 'guard' ? 0.2 : -0.4)) return attack.action;
+  const attacks = ranked.filter((item) => item.action.type === 'attack' && item.delta > (plan.style === 'guard' ? 0.2 : -0.4)).slice(0, 8);
+  const attack = bestLookahead(state, seat, plan, attacks, budget);
+  if (attack) return attack.action;
   return { type: 'end_turn' };
 }
 

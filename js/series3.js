@@ -499,7 +499,7 @@ export const SERIES3_CARDS = [
     id: 'kaitai-genba',
     name: '解体現場',
     cost: 3,
-    effects: [{ name: '解体場', text: 'このフィールドがある間、装備をはがしたとき、相手リーダーに1ダメージ。1ターンに1度。', trigger: 'strip', op: 'damage_enemy_leader', value: 1 }],
+    effects: [{ name: '解体場', text: 'このフィールドがある間、装備がはがされたとき、今のターンのプレイヤーから見て相手のリーダーに1ダメージ。1ターンに1度。', trigger: 'strip', op: 'damage_enemy_leader', value: 1 }],
   }),
   field({
     id: 'haihin-kaishu',
