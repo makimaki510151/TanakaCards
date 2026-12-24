@@ -225,6 +225,76 @@ test('班長の帽子の装備者が同じ攻撃で倒れても、空いた枠�
   assert.equal(state.players[0].board.length, 5);
 });
 
+test('出勤簿は味方の助っ人の数だけ装備者の攻撃力を上げ、最大2まで', () => {
+  let state = match();
+  state = giveCost(state, 0, 10);
+  state.players[0].board = [boardUnit('u1', 'suzuki')];
+  state.players[0].hand = [{ uid: 'eq1', cardId: 'shukkinbo' }];
+  const equipped = applyAction(state, 0, { type: 'play', uid: 'eq1', targetUid: 'u1' });
+  assert.equal(equipped.ok, true, equipped.error);
+  state = pass(equipped.state);
+  assert.equal(state.players[0].board[0].atk, getCard('suzuki').atk);
+
+  state.players[0].hand = [{ uid: 'h1', cardId: 'tetsudatte' }];
+  state = playNamed(state, 0, 'tetsudatte');
+  assert.equal(state.players[0].board.filter((unit) => unit.cardId === 'helper').length, 1);
+  assert.equal(state.players[0].board[0].atk, getCard('suzuki').atk + 1);
+
+  state.players[0].board.push(
+    boardUnit('h2', 'helper'),
+    boardUnit('h3', 'helper-guard'),
+  );
+  state.players[0].hand = [{ uid: 'h4', cardId: 'tetsudatte' }];
+  state = playNamed(state, 0, 'tetsudatte');
+  assert.equal(state.players[0].board.filter((unit) => getCard(unit.cardId).name.includes('助っ人')).length, 4);
+  assert.equal(state.players[0].board[0].atk, getCard('suzuki').atk + 2);
+});
+
+test('出勤簿をリーダーに装備しても、味方の助っ人の数だけ攻撃力が上がる', () => {
+  let state = match();
+  state = giveCost(state, 0, 10);
+  const leaderUid = state.players[0].leader.uid;
+  const base = getCard(state.players[0].leader.cardId).leaderAtk;
+  state.players[0].hand = [{ uid: 'eq1', cardId: 'shukkinbo' }];
+  const equipped = applyAction(state, 0, { type: 'play', uid: 'eq1', targetUid: leaderUid });
+  assert.equal(equipped.ok, true, equipped.error);
+  state = pass(equipped.state);
+  assert.equal(state.players[0].leader.equip.cardId, 'shukkinbo');
+  assert.equal(state.players[0].leader.atk, base);
+
+  state.players[0].hand = [{ uid: 'h1', cardId: 'tetsudatte' }];
+  state = playNamed(state, 0, 'tetsudatte');
+  assert.equal(state.players[0].leader.atk, base + 1);
+
+  state.players[0].board.push(boardUnit('h2', 'helper'), boardUnit('h3', 'helper'));
+  state.players[0].hand = [{ uid: 'n1', cardId: 'nishimura' }];
+  state = playNamed(state, 0, 'nishimura');
+  assert.ok(state.players[0].board.filter((unit) => getCard(unit.cardId).name.includes('助っ人')).length >= 2);
+  assert.equal(state.players[0].leader.atk, base + 2);
+});
+
+test('出勤簿の装備者は、助っ人が退場すると攻撃力が戻る', () => {
+  let state = match();
+  state = giveCost(state, 0, 10);
+  const leaderUid = state.players[0].leader.uid;
+  const base = getCard(state.players[0].leader.cardId).leaderAtk;
+  state.players[0].hand = [
+    { uid: 'eq1', cardId: 'shukkinbo' },
+    { uid: 'h1', cardId: 'tetsudatte' },
+  ];
+  state = pass(applyAction(state, 0, { type: 'play', uid: 'eq1', targetUid: leaderUid }).state);
+  state = playNamed(state, 0, 'tetsudatte');
+  assert.equal(state.players[0].leader.atk, base + 1);
+
+  const helper = state.players[0].board.find((unit) => unit.cardId === 'helper');
+  helper.hp = 0;
+  const ended = applyAction(state, 0, { type: 'end_turn' });
+  assert.equal(ended.ok, true, ended.error);
+  state = pass(ended.state);
+  assert.equal(state.players[0].board.some((unit) => unit.cardId === 'helper'), false);
+  assert.equal(state.players[0].leader.atk, base);
+});
+
 test('退場した助っ人は使用札に入らない', () => {
   let state = match();
   state = giveCost(state, 0, 2);
