@@ -620,8 +620,8 @@
         <div class="field-lane" id="field-slot"></div>
 
         <div class="lane me">
-          <div class="row units" id="me-units"></div>
           <div class="slot leader-slot" id="me-leader"></div>
+          <div class="row units" id="me-units"></div>
         </div>
 
         <div class="hand me-hand" id="me-hand"></div>
@@ -678,6 +678,12 @@
         <div class="row-actions">
           <button class="btn primary" id="btn-pass-counter">確認</button>
         </div>
+      </div>
+    </div>
+    <div class="overlay" id="wait-confirm-overlay" hidden>
+      <div class="panel">
+        <h2>確認待ち</h2>
+        <p id="wait-confirm-text">相手の確認を待っています。</p>
       </div>
     </div>
     <div class="overlay" id="outcome-overlay" hidden>
