@@ -30,3 +30,17 @@ test('カード面に種類の印を出す', () => {
   assert.match(css, /\.card-type-icon/);
   assert.match(css, /\.foe-hand \.card\.character/);
 });
+
+test('攻撃力と体力の増減は括弧付きで出す', () => {
+  assert.match(main, /\(\+\$\{delta\}\)/);
+  assert.match(main, /\(\$\{delta\}\)/);
+});
+
+test('リーダー枠は左揃えで、コストの丸はハンコにする', () => {
+  assert.match(css, /\.leader-slot \{ display: flex; justify-content: flex-start; \}/);
+  assert.match(css, /\.lane\.me \{ grid-template-columns: 108px minmax\(0, 1fr\); \}/);
+  assert.match(css, /\.cost-pip \{[\s\S]*border-radius: 50%;/);
+  assert.match(css, /\.cost-pip \{[\s\S]*border: 1\.5px solid var\(--stamp\);/);
+  assert.match(main, /leaderStampText/);
+  assert.match(main, /相手の確認待ち/);
+});

@@ -156,15 +156,23 @@ function toast(msg) {
   toast._t = setTimeout(() => { el.hidden = true; }, 2200);
 }
 
+function leaderStampText(player) {
+  const name = getCard(player?.leader?.cardId)?.name || '';
+  const stem = name.replace(/さん$/, '');
+  return stem.slice(0, 2) || '印';
+}
+
 function renderCostMeter(root, player) {
   root.replaceChildren();
   const max = player.maxCost || 0;
   const left = player.cost || 0;
   const spent = Math.max(0, max - left);
+  const stamp = leaderStampText(player);
   for (let i = 0; i < max; i++) {
     const pip = document.createElement('span');
     pip.className = `cost-pip ${i < left ? 'ready' : 'spent'}`;
     pip.title = i < left ? '残りコスト' : '使用済みコスト';
+    pip.textContent = stamp;
     root.append(pip);
   }
   const label = document.createElement('span');
@@ -470,14 +478,14 @@ function cardFaceText(card, extra = {}) {
 
 function formatStatDelta(delta) {
   if (!Number.isFinite(delta) || delta === 0) return '';
-  const text = delta > 0 ? `+${delta}` : `${delta}`;
+  const text = delta > 0 ? `(+${delta})` : `(${delta})`;
   const tone = delta > 0 ? 'up' : 'down';
   return `<span class="stat-delta ${tone}">${text}</span>`;
 }
 
 function statTitle(label, delta) {
   if (!Number.isFinite(delta) || delta === 0) return '';
-  const text = delta > 0 ? `+${delta}` : `${delta}`;
+  const text = delta > 0 ? `(+${delta})` : `(${delta})`;
   return ` title="${label}${text}"`;
 }
 
@@ -958,7 +966,7 @@ function renderBattle() {
     : state.phase === 'mulligan'
       ? '手札の確認'
       : state.phase === 'confirm'
-        ? '確認中'
+        ? (state.pending?.responder === me ? '確認中' : '相手の確認待ち')
         : state.phase === 'look'
           ? '山札の確認'
           : state.phase === 'leader_choice'
@@ -1139,11 +1147,22 @@ function fillUnits(root, state, seat, board) {
   }
 }
 
+function renderWaitConfirm(state) {
+  const overlay = $('#wait-confirm-overlay');
+  if (!overlay) return;
+  const waiting = state.phase === 'confirm' && state.pending?.responder !== app.viewingSeat;
+  overlay.hidden = !waiting;
+  if (!waiting) return;
+  const responder = state.players[state.pending.responder];
+  $('#wait-confirm-text').textContent = `${responder?.name || '相手'}の確認を待っています。`;
+}
+
 function renderCounter(state) {
   const overlay = $('#counter-overlay');
   const mine = app.viewingSeat;
   const need = state.phase === 'confirm' && state.pending?.responder === mine && canControl();
   overlay.hidden = !need;
+  renderWaitConfirm(state);
   if (!need) return;
   const top = state.pending.stack?.at(-1);
   const topCard = top ? getCard(top.cardId) : null;
