@@ -1054,6 +1054,11 @@ function renderBattle() {
   }
   $('#btn-end-turn').disabled = !(canControl() && state.phase === 'main' && state.active === me);
   $('#btn-cancel').hidden = !(app.selectedHandUid || app.selectedAttacker || app.pendingPlay || app.pendingChoice);
+  const skipTarget = $('#btn-skip-target');
+  if (skipTarget) {
+    const card = app.pendingPlay ? getCard(app.pendingPlay.cardId) : null;
+    skipTarget.hidden = !(card?.optionalTarget && app.pendingPlay?.targets?.length);
+  }
   renderPlayChoice();
   renderGraveButtons(mine, theirs);
   renderGrave();
@@ -1349,12 +1354,14 @@ function continuePlay(pending) {
     return;
   }
   const need = choice?.needsTarget || card?.needsTarget;
-  if (need && !pending.targetUid) {
+  if (need && !pending.targetUid && !pending.skipTarget) {
     const targets = listLegalTargets(app.game, app.viewingSeat, card.id, pending.choice || null);
     if (card.type !== 'character' && !targets.length) {
-      toast('対象がいません');
-      clearSelection();
-      return;
+      if (!card.optionalTarget) {
+        toast('対象がいません');
+        clearSelection();
+        return;
+      }
     }
     if (targets.length) {
       app.pendingPlay = { ...pending, targets };
@@ -4243,6 +4250,12 @@ function bind() {
     sendAction({ type: 'end_turn' });
   };
   $('#btn-cancel').onclick = clearSelection;
+  $('#btn-skip-target').onclick = () => {
+    if (!app.pendingPlay) return;
+    const pending = { ...app.pendingPlay, targets: null, skipTarget: true };
+    app.pendingPlay = null;
+    continuePlay(pending);
+  };
   $('#btn-play-choice-cancel').onclick = clearSelection;
   $('#btn-pass-counter').onclick = () => sendAction({ type: 'pass_confirm' });
   $('#btn-look-confirm').onclick = () => {

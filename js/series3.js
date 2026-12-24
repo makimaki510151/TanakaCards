@@ -467,10 +467,11 @@ export const SERIES3_CARDS = [
     cost: 1,
     rarity: 'rare',
     timing: 'counter',
-    needsTarget: 'foe_equip',
+    needsTarget: 'any_equip',
+    optionalTarget: true,
     effects: [
       { name: '制止', text: '相手の発言を無効にする。', op: 'counter_cancel' },
-      { name: '廃棄指定', text: '相手の装備1つをはがして墓地へ送る。', op: 'strip_foe_equip' },
+      { name: '廃棄指定', text: '装備1つをはがして墓地へ送ってもよい。', op: 'strip_any_equip' },
     ],
   }),
 

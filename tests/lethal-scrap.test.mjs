@@ -67,6 +67,81 @@ function play(state, seat, cardId, extra = {}) {
   return pass(played.state);
 }
 
+function settleCounter(state) {
+  let next = state;
+  while (next.phase === 'confirm') {
+    const passed = applyAction(next, next.pending.responder, { type: 'pass_confirm' });
+    assert.equal(passed.ok, true, passed.error);
+    next = passed.state;
+  }
+  return next;
+}
+
+test('それは廃棄ですは装備をはがさなくても使え、敵味方どちらの装備もはがせる', () => {
+  const card = getCard('sore-haiki');
+  assert.equal(card.needsTarget, 'any_equip');
+  assert.equal(card.optionalTarget, true);
+  assert.equal(card.effects[1].text, '装備1つをはがして墓地へ送ってもよい。');
+
+  let skip = match(fillerDeck('tanaka'), fillerDeck('sato'));
+  skip.players[0].leader.equip = { uid: 'skip-ally-eq', cardId: 'meishi' };
+  skip.players[1].leader.equip = { uid: 'skip-foe-eq', cardId: 'meishi' };
+  skip = pass(applyAction(skip, 0, { type: 'end_turn' }).state);
+  give(skip, 1, 'aisatsu');
+  skip = applyAction(skip, 1, { type: 'play', uid: skip.players[1].hand.find((item) => item.cardId === 'aisatsu').uid }).state;
+  give(skip, 0, 'sore-haiki');
+  const skipped = applyAction(skip, 0, { type: 'play', uid: skip.players[0].hand.find((item) => item.cardId === 'sore-haiki').uid });
+  assert.equal(skipped.ok, true, skipped.error);
+  skip = settleCounter(skipped.state);
+  assert.equal(skip.players[0].leader.hp, getCard('tanaka').leaderHp);
+  assert.equal(skip.players[0].leader.equip?.cardId, 'meishi');
+  assert.equal(skip.players[1].leader.equip?.cardId, 'meishi');
+
+  let bare = match(fillerDeck('tanaka'), fillerDeck('sato'));
+  bare = pass(applyAction(bare, 0, { type: 'end_turn' }).state);
+  give(bare, 1, 'aisatsu');
+  bare = applyAction(bare, 1, { type: 'play', uid: bare.players[1].hand.find((item) => item.cardId === 'aisatsu').uid }).state;
+  give(bare, 0, 'sore-haiki');
+  const rejected = applyAction(bare, 0, {
+    type: 'play',
+    uid: bare.players[0].hand.find((item) => item.cardId === 'sore-haiki').uid,
+    targetUid: bare.players[1].leader.uid,
+  });
+  assert.equal(rejected.ok, false);
+
+  let ally = match(fillerDeck('tanaka'), fillerDeck('sato'));
+  ally.players[0].leader.equip = { uid: 'ally-eq', cardId: 'meishi' };
+  ally = pass(applyAction(ally, 0, { type: 'end_turn' }).state);
+  give(ally, 1, 'aisatsu');
+  ally = applyAction(ally, 1, { type: 'play', uid: ally.players[1].hand.find((item) => item.cardId === 'aisatsu').uid }).state;
+  give(ally, 0, 'sore-haiki');
+  const allyPlay = applyAction(ally, 0, {
+    type: 'play',
+    uid: ally.players[0].hand.find((item) => item.cardId === 'sore-haiki').uid,
+    targetUid: ally.players[0].leader.uid,
+  });
+  assert.equal(allyPlay.ok, true, allyPlay.error);
+  ally = settleCounter(allyPlay.state);
+  assert.equal(ally.players[0].leader.equip, null);
+  assert.equal(ally.players[0].grave.includes('meishi'), true);
+
+  let foe = match(fillerDeck('tanaka'), fillerDeck('sato'));
+  foe.players[1].leader.equip = { uid: 'foe-eq', cardId: 'meishi' };
+  foe = pass(applyAction(foe, 0, { type: 'end_turn' }).state);
+  give(foe, 1, 'aisatsu');
+  foe = applyAction(foe, 1, { type: 'play', uid: foe.players[1].hand.find((item) => item.cardId === 'aisatsu').uid }).state;
+  give(foe, 0, 'sore-haiki');
+  const foePlay = applyAction(foe, 0, {
+    type: 'play',
+    uid: foe.players[0].hand.find((item) => item.cardId === 'sore-haiki').uid,
+    targetUid: foe.players[1].leader.uid,
+  });
+  assert.equal(foePlay.ok, true, foePlay.error);
+  foe = settleCounter(foePlay.state);
+  assert.equal(foe.players[1].leader.equip, null);
+  assert.equal(foe.players[1].grave.includes('meishi'), true);
+});
+
 test('第2.5弾は20枚、第3弾は54枚', () => {
   assert.equal(catalogCards().filter((card) => card.pack === 'series25').length, 20);
   assert.equal(catalogCards().filter((card) => card.pack === 'series3').length, 54);

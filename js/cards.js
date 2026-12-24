@@ -1814,6 +1814,7 @@ const SCRAP_OPS = new Set([
   'strip_target_equip',
   'strip_other_ally',
   'strip_foe_equip',
+  'strip_any_equip',
   'strip_target_and_another',
   'spend_strip_foe_all',
   'return_target_equip',
