@@ -63,7 +63,7 @@ test('回復・ダメージ軽減・攻撃寄りのリーダー体力を抑え�
     ikeda: 26,
     hashimoto: 22,
     yamashita: 23,
-    ishikawa: 24,
+    ishikawa: 26,
     maeda: 29,
     fujita: 22,
     goto: 27,
