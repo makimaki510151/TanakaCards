@@ -19,6 +19,8 @@ const PLANS = {
   'series1-rally': { id: 'series1-rally', style: 'summon-rally', face: 3, keep: 4 },
   'series2-listen': { id: 'series2-listen', style: 'clamor-listen', face: 1, keep: 5 },
   'series2-burst': { id: 'series2-burst', style: 'clamor-burst', face: 3, keep: 4 },
+  'series25-lethal': { id: 'series25-lethal', style: 'aggro', face: 3, keep: 4 },
+  'series3-scrap': { id: 'series3-scrap', style: 'balance', face: 1, keep: 4 },
 };
 
 const LEADER_PLANS = {
@@ -29,6 +31,8 @@ const LEADER_PLANS = {
   sakamoto: PLANS['series1-rally'],
   shibata: PLANS['series2-listen'],
   murata: PLANS['series2-burst'],
+  nishida: PLANS['series25-lethal'],
+  kubo: PLANS['series3-scrap'],
 };
 
 function foeSeat(seat) {
@@ -238,6 +242,19 @@ function playExtras(state, seat, held, card, choice) {
     if (!graveIndexes.length) return null;
     return graveIndexes.map((graveIndex) => ({ graveIndex }));
   }
+  if (card.needsGraveEquip) {
+    const graveIndexes = player.grave
+      .map((id, graveIndex) => ({ id, graveIndex }))
+      .filter((item) => getCard(item.id)?.type === 'equipment')
+      .map((item) => item.graveIndex);
+    if (!graveIndexes.length) return extras;
+    return graveIndexes.map((graveIndex) => ({ graveIndex }));
+  }
+  if (card.needsHandEquip) {
+    const equips = player.hand.filter((item) => item.uid !== held.uid && getCard(item.cardId)?.type === 'equipment');
+    if (!equips.length) return null;
+    return equips.map((item) => ({ handUid: item.uid }));
+  }
   return extras;
 }
 
@@ -296,7 +313,13 @@ export function chooseConfirmAction(state, seat) {
   const careful = plan.style === 'guard' || plan.style === 'summon-guard';
   if (threat < (careful ? 2 : 3)) return { type: 'pass_confirm' };
   counters.sort((a, b) => counterValue(state, seat, getCard(b.cardId), plan) - counterValue(state, seat, getCard(a.cardId), plan));
-  return { type: 'play', uid: counters[0].uid };
+  for (const held of counters) {
+    const card = getCard(held.cardId);
+    if (!card?.needsTarget) return { type: 'play', uid: held.uid };
+    const targets = listLegalTargets(state, seat, card.id);
+    if (targets.length) return { type: 'play', uid: held.uid, targetUid: targets[0] };
+  }
+  return { type: 'pass_confirm' };
 }
 
 function speechThreat(card) {

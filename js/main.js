@@ -1179,7 +1179,7 @@ function renderWaitConfirm(state) {
 function renderCounter(state) {
   const overlay = $('#counter-overlay');
   const mine = app.viewingSeat;
-  const need = state.phase === 'confirm' && state.pending?.responder === mine && canControl();
+  const need = state.phase === 'confirm' && state.pending?.responder === mine && canControl() && !app.pendingPlay;
   overlay.hidden = !need;
   renderWaitConfirm(state);
   if (!need) return;
@@ -1226,7 +1226,7 @@ function renderCounter(state) {
         playSfx('error');
         return;
       }
-      sendAction({ type: 'play', uid: held.uid });
+      continuePlay({ uid: held.uid, cardId: held.cardId });
     };
     box.append(el);
   }
@@ -1235,8 +1235,10 @@ function renderCounter(state) {
 function battleMeta(player) {
   const graveCount = player.grave?.length ?? 0;
   const base = ` HP ${Math.max(0, player.leader.hp)}  山札 ${player.deckCount ?? player.deck.length}  手札 ${player.handCount ?? player.hand.length}  墓地 ${graveCount}`;
-  if (!player.clamorVisible) return base;
-  return `${base}  喧噪 ${player.clamor ?? 0}`;
+  let text = base;
+  if (player.clamorVisible) text += `  喧噪 ${player.clamor ?? 0}`;
+  if (player.scrapVisible) text += `  スクラップ ${player.scrap ?? 0}`;
+  return text;
 }
 
 function renderGraveButtons(mine, theirs) {
@@ -1273,8 +1275,10 @@ function renderGrave() {
   const grave = player?.grave || [];
   overlay.hidden = false;
   $('#grave-title').textContent = `${player?.name || '墓地'}の墓地`;
+  const pickCard = view.pick ? getCard(view.pick.cardId) : null;
+  const pickType = pickCard?.needsGraveEquip ? 'equipment' : 'speech';
   $('#grave-hint').textContent = view.pick
-    ? '入った順に並んでいます。戻す発言を選んでください。'
+    ? (pickType === 'equipment' ? '入った順に並んでいます。戻す装備を選んでください。' : '入った順に並んでいます。戻す発言を選んでください。')
     : '入った順に並んでいます。カードを押すと詳細を見られます。';
   const list = $('#grave-list');
   list.replaceChildren();
@@ -1303,11 +1307,11 @@ function renderGrave() {
       const pick = document.createElement('button');
       pick.type = 'button';
       pick.className = 'btn small';
-      const speech = card?.type === 'speech';
-      pick.textContent = speech ? '戻す' : '対象外';
-      pick.disabled = !speech;
+      const allowed = card?.type === pickType;
+      pick.textContent = allowed ? '戻す' : '対象外';
+      pick.disabled = !allowed;
       pick.onclick = () => {
-        if (!speech || !view.pick) return;
+        if (!allowed || !view.pick) return;
         const next = { ...view.pick, graveIndex: index, graveId: cardId };
         app.graveView = null;
         overlay.hidden = true;
@@ -1396,6 +1400,31 @@ function continuePlay(pending) {
     renderBattle();
     return;
   }
+  if (card?.needsGraveEquip && !Number.isInteger(pending.graveIndex)) {
+    const grave = state.players[app.viewingSeat].grave || [];
+    const hasEquip = grave.some((id) => getCard(id)?.type === 'equipment');
+    if (hasEquip) {
+      app.pendingPlay = pending;
+      app.selectedHandUid = pending.uid;
+      openGrave(app.viewingSeat, pending);
+      renderBattle();
+      return;
+    }
+  }
+  if (card?.needsHandEquip && !pending.handUid) {
+    const handUids = state.players[app.viewingSeat].hand
+      .filter((item) => item.uid !== pending.uid && getCard(item.cardId)?.type === 'equipment')
+      .map((item) => item.uid);
+    if (!handUids.length) {
+      toast('下げる装備がありません');
+      clearSelection();
+      return;
+    }
+    app.pendingPlay = { ...pending, handUids, pick: 'equip' };
+    app.selectedHandUid = pending.uid;
+    renderBattle();
+    return;
+  }
   app.pendingPlay = null;
   app.pendingChoice = null;
   app.selectedHandUid = null;
@@ -1462,7 +1491,7 @@ function onHandClick(held) {
     return;
   }
   if (state.phase === 'confirm') {
-    if (card.timing === 'counter') sendAction({ type: 'play', uid: held.uid });
+    if (card.timing === 'counter') continuePlay({ uid: held.uid, cardId: held.cardId });
     return;
   }
   if (state.phase === 'look' || state.phase === 'leader_choice') return;
@@ -3285,6 +3314,26 @@ function renderMailboxButton() {
   button.textContent = count ? `メールボックス（${count}）` : 'メールボックス';
 }
 
+function mailboxRewardText(mail) {
+  const parts = [];
+  if (mail?.stones > 0) parts.push(`田中石 ${mail.stones}個`);
+  for (const item of mail?.packs || []) {
+    const name = PACKS.find((pack) => pack.id === item.packId)?.name || 'パック';
+    parts.push(`${name} ${item.count}つ`);
+  }
+  return parts.join('、');
+}
+
+function mailboxClaimText(result) {
+  const parts = [];
+  if (result?.stones > 0) parts.push(`田中石を${result.stones}個`);
+  for (const item of result?.packs || []) {
+    const name = PACKS.find((pack) => pack.id === item.packId)?.name || 'パック';
+    parts.push(`${name}を${item.count}つ`);
+  }
+  return `${parts.join('、')}受け取りました。`;
+}
+
 function renderMailbox() {
   deliverMailboxMails();
   const list = $('#mailbox-list');
@@ -3303,10 +3352,11 @@ function renderMailbox() {
       $('#mailbox-detail-title').textContent = mail.title;
       $('#mailbox-detail-body').textContent = mail.body;
       const stones = $('#mailbox-detail-stones');
-      stones.hidden = !(mail.stones > 0);
-      stones.textContent = mail.claimed ? `田中石 ${mail.stones}個を受け取りました。` : `田中石 ${mail.stones}個`;
-      $('#btn-mailbox-claim').hidden = !(mail.stones > 0 && !mail.claimed);
-      $('#btn-mailbox-delete').hidden = !(mail.read && (!(mail.stones > 0) || mail.claimed));
+      const reward = mailboxRewardText(mail);
+      stones.hidden = !reward;
+      stones.textContent = mail.claimed ? `${reward}を受け取りました。` : reward;
+      $('#btn-mailbox-claim').hidden = !(reward && !mail.claimed);
+      $('#btn-mailbox-delete').hidden = !(mail.read && (!reward || mail.claimed));
       renderMailboxButton();
       renderTitleMeta();
       return;
@@ -3317,7 +3367,7 @@ function renderMailbox() {
   for (const mail of mails) {
     const item = document.createElement('article');
     item.className = 'pack-item';
-    const state = !mail.read ? '未読' : (mail.stones > 0 && !mail.claimed ? '未受取' : '表示済み');
+    const state = !mail.read ? '未読' : (mailboxRewardText(mail) && !mail.claimed ? '未受取' : '表示済み');
     item.innerHTML = `<strong>${mail.title}</strong><span class="hint">${state}</span>`;
     const button = document.createElement('button');
     button.className = 'btn primary';
@@ -3904,7 +3954,7 @@ function bind() {
       toast(result.error);
       return;
     }
-    toast(`田中石を${result.stones}個受け取りました。`);
+    toast(mailboxClaimText(result));
     renderMailbox();
   };
   $('#btn-mailbox-delete').onclick = () => {

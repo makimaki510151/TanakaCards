@@ -37,12 +37,14 @@ import {
   SERIES0_PACK_ID,
   SERIES1_PACK_ID,
   SERIES2_PACK_ID,
+  SERIES25_PACK_ID,
+  SERIES3_PACK_ID,
   DAILY_PACK_ID,
   packCards,
   cardPackId,
   cardMatchesPack,
 } from '../js/collection.js';
-import { STARTER_DECKS, SERIES1_OFFLINE_DECKS, SERIES2_OFFLINE_DECKS, allCardIds, catalogCards, getCard, offlineDecks } from '../js/cards.js';
+import { STARTER_DECKS, SERIES1_OFFLINE_DECKS, SERIES2_OFFLINE_DECKS, SERIES25_OFFLINE_DECKS, SERIES3_OFFLINE_DECKS, allCardIds, catalogCards, getCard, offlineDecks } from '../js/cards.js';
 
 test('トレードとパックは開いている', () => {
   assert.equal(TRADE_ENABLED, true);
@@ -391,7 +393,7 @@ test('相手デッキのカードを全部持っていると田中石を1個多�
 
 test('第1弾のオフラインデッキは第1弾のカードだけで合法', () => {
   assert.equal(SERIES1_OFFLINE_DECKS.length, 2);
-  assert.equal(offlineDecks().length, STARTER_DECKS.length + SERIES1_OFFLINE_DECKS.length + SERIES2_OFFLINE_DECKS.length);
+  assert.equal(offlineDecks().length, STARTER_DECKS.length + SERIES1_OFFLINE_DECKS.length + SERIES2_OFFLINE_DECKS.length + SERIES25_OFFLINE_DECKS.length + SERIES3_OFFLINE_DECKS.length);
   for (const deck of SERIES1_OFFLINE_DECKS) {
     const result = validateDeck(deck, loadCollection(), { checkOwned: false });
     assert.equal(result.ok, true, `${deck.name}: ${result.errors.join(',')}`);
@@ -407,6 +409,23 @@ test('第2弾のオフラインデッキは第2弾のカードだけで合法', 
     assert.equal(result.ok, true, `${deck.name}: ${result.errors.join(',')}`);
     assert.equal(getCard(deck.leaderId).pack, 'series2');
     for (const id of deck.cards) assert.equal(getCard(id).pack, 'series2', id);
+  }
+});
+
+test('第2.5弾と第3弾のオフラインデッキはそれぞれのカードだけで合法', () => {
+  assert.equal(SERIES25_OFFLINE_DECKS.length, 1);
+  assert.equal(SERIES3_OFFLINE_DECKS.length, 1);
+  for (const deck of SERIES25_OFFLINE_DECKS) {
+    const result = validateDeck(deck, loadCollection(), { checkOwned: false });
+    assert.equal(result.ok, true, `${deck.name}: ${result.errors.join(',')}`);
+    assert.equal(getCard(deck.leaderId).pack, 'series25');
+    for (const id of deck.cards) assert.equal(getCard(id).pack, 'series25', id);
+  }
+  for (const deck of SERIES3_OFFLINE_DECKS) {
+    const result = validateDeck(deck, loadCollection(), { checkOwned: false });
+    assert.equal(result.ok, true, `${deck.name}: ${result.errors.join(',')}`);
+    assert.equal(getCard(deck.leaderId).pack, 'series3');
+    for (const id of deck.cards) assert.equal(getCard(id).pack, 'series3', id);
   }
 });
 
@@ -460,12 +479,20 @@ test('ショップのパックごとに出るカードが分かれる', () => {
   const series0 = packCards(SERIES0_PACK_ID);
   const series1 = packCards(SERIES1_PACK_ID);
   const series2 = packCards(SERIES2_PACK_ID);
+  const series25 = packCards(SERIES25_PACK_ID);
+  const series3 = packCards(SERIES3_PACK_ID);
   const expected0 = catalogCards().filter((card) => card.pack === 'starter' || card.pack === 'series0');
   const expected1 = catalogCards().filter((card) => card.pack === 'series1');
   const expected2 = catalogCards().filter((card) => card.pack === 'series2');
+  const expected25 = catalogCards().filter((card) => card.pack === 'series25');
+  const expected3 = catalogCards().filter((card) => card.pack === 'series3');
   assert.deepEqual(series0.map((card) => card.id), expected0.map((card) => card.id));
   assert.deepEqual(series1.map((card) => card.id), expected1.map((card) => card.id));
   assert.deepEqual(series2.map((card) => card.id), expected2.map((card) => card.id));
+  assert.deepEqual(series25.map((card) => card.id), expected25.map((card) => card.id));
+  assert.deepEqual(series3.map((card) => card.id), expected3.map((card) => card.id));
+  assert.equal(series25.length, 20);
+  assert.equal(series3.length, 54);
   assert.equal(series0.some((card) => card.token), false);
   assert.equal(series1.some((card) => card.token), false);
   assert.equal(series2.some((card) => card.token), false);
@@ -479,8 +506,12 @@ test('カードは収録パックごとに分けられる', () => {
   assert.equal(cardPackId(getCard('tanaka')), SERIES0_PACK_ID);
   const series1 = packCards(SERIES1_PACK_ID)[0];
   const series2 = packCards(SERIES2_PACK_ID)[0];
+  const series25 = packCards(SERIES25_PACK_ID)[0];
+  const series3 = packCards(SERIES3_PACK_ID)[0];
   assert.equal(cardPackId(series1), SERIES1_PACK_ID);
   assert.equal(cardPackId(series2), SERIES2_PACK_ID);
+  assert.equal(cardPackId(series25), SERIES25_PACK_ID);
+  assert.equal(cardPackId(series3), SERIES3_PACK_ID);
   assert.equal(cardMatchesPack('tanaka', 'all'), true);
   assert.equal(cardMatchesPack('tanaka', SERIES0_PACK_ID), true);
   assert.equal(cardMatchesPack('tanaka', SERIES1_PACK_ID), false);
