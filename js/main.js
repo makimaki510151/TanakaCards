@@ -65,6 +65,7 @@ import {
   packCards,
   MAX_PACK_OPEN,
   tradeableCount,
+  surplusTradeCards,
   OFFLINE_WIN_STONES,
   rewardMultiplayer,
   rewardOfflineWin,
@@ -165,6 +166,7 @@ const app = {
   tradeTheirs: null,
   tradeMineAccepted: false,
   tradeTheirsAccepted: false,
+  tradeFoeOwned: null,
 };
 
 function toast(msg) {
@@ -2412,6 +2414,49 @@ function resetTrade() {
   app.tradeTheirsAccepted = false;
 }
 
+function ownedSnapshot() {
+  const owned = loadCollection().owned || {};
+  const snapshot = {};
+  for (const [id, count] of Object.entries(owned)) {
+    const n = Math.max(0, Math.min(99, Math.floor(Number(count) || 0)));
+    if (n > 0 && getCard(id)) snapshot[id] = n;
+  }
+  return snapshot;
+}
+
+function normalizeOwnedSnapshot(owned) {
+  const snapshot = {};
+  if (!owned || typeof owned !== 'object') return snapshot;
+  for (const [id, count] of Object.entries(owned)) {
+    const n = Math.max(0, Math.min(99, Math.floor(Number(count) || 0)));
+    if (n > 0 && getCard(id)) snapshot[id] = n;
+  }
+  return snapshot;
+}
+
+function publishTradeOwned() {
+  if (!tradeReady()) return;
+  publishTrade({ type: 'trade_owned', owned: ownedSnapshot() });
+}
+
+function receiveTradeOwned(owned) {
+  app.tradeFoeOwned = normalizeOwnedSnapshot(owned);
+  renderTrade();
+}
+
+function selectSurplusTrade() {
+  if (!app.tradeFoeOwned) {
+    toast('相手の所持枚数がまだ届いていません');
+    return;
+  }
+  const cards = surplusTradeCards(loadCollection(), app.tradeFoeOwned, loadDecks());
+  app.tradeDraft.cards = cards;
+  app.tradePackFilter = 'all';
+  renderTrade();
+  const count = Object.keys(cards).length;
+  toast(count ? `${count}種類の余りを選びました` : '条件に合うカードはありません');
+}
+
 function tradeReady() {
   return (app.mode === 'host' || app.mode === 'guest') && app.lobbyPlayers.length >= 2 && !matchInProgress();
 }
@@ -2495,6 +2540,14 @@ function renderTrade() {
     };
     row.append(name, minus, count, plus);
     list.append(row);
+  }
+  const surplusButton = $('#btn-trade-surplus');
+  if (surplusButton) surplusButton.disabled = !app.tradeFoeOwned;
+  const surplusHint = $('#trade-surplus-hint');
+  if (surplusHint) {
+    surplusHint.textContent = app.tradeFoeOwned
+      ? '自分が4枚以上持ち、相手が2枚以下のカードを、出せる枚数だけ選びます。'
+      : '相手の所持枚数を待っています。';
   }
   $('#trade-own-stones').textContent = `所持の田中石 ${collection.stones || 0}`;
   const stoneInput = $('#trade-stones');
@@ -2604,6 +2657,7 @@ function maybeFinishTrade() {
     });
   }
   resetTrade();
+  publishTradeOwned();
   renderTrade();
   toast('トレードが成立しました');
 }
@@ -2630,6 +2684,7 @@ function receiveTradeCommit(give, receive) {
     return;
   }
   toast('トレードが成立しました');
+  publishTradeOwned();
 }
 
 function renderLobby() {
@@ -2640,7 +2695,9 @@ function renderLobby() {
     li.textContent = `${p.name}${p.isHost ? '（ホスト）' : ''}`;
     list.append(li);
   }
+  if (app.lobbyPlayers.length < 2) app.tradeFoeOwned = null;
   renderTrade();
+  publishTradeOwned();
   $('#btn-lobby-start').hidden = !(app.mode === 'host' && app.lobbyPlayers.length >= 2);
 }
 
@@ -2671,6 +2728,7 @@ async function openLobby(mode) {
   app.lobbyPlayers = [];
   app.lobbyTab = 'prep';
   app.friendMatch = false;
+  app.tradeFoeOwned = null;
   $('#lobby-title').textContent = mode === 'host' ? '部屋を作る' : '部屋に入る';
   $('#join-code-field').hidden = mode !== 'guest';
   $('#btn-lobby-connect').hidden = false;
@@ -2826,6 +2884,10 @@ function handleNetEvent({ from, data }) {
       renderLobby();
       return;
     }
+    if (data.type === 'trade_owned') {
+      receiveTradeOwned(data.owned);
+      return;
+    }
     if (data.type === 'trade_offer') {
       receiveTradeOffer(data.offer);
       return;
@@ -2866,6 +2928,10 @@ function handleNetEvent({ from, data }) {
       const host = app.lobbyPlayers.find((player) => player.isHost);
       noteFriendName(app.friendCode, host?.name);
     }
+    return;
+  }
+  if (data.type === 'trade_owned') {
+    receiveTradeOwned(data.owned);
     return;
   }
   if (data.type === 'trade_offer') {
@@ -3149,6 +3215,7 @@ function openFriendMatch(role, conn) {
   app.lobbyPlayers = [];
   app.lobbyTab = 'prep';
   app.friendMatch = true;
+  app.tradeFoeOwned = null;
   app.net?.destroy();
   app.net = createNetFromConnection({
     role,
@@ -4106,13 +4173,19 @@ function bind() {
     app.net = null;
     app.friendMatch = false;
     resetTrade();
+    app.tradeFoeOwned = null;
     app.lobbyTab = 'prep';
     fillTitleDeckSelects();
     renderTitleMeta();
     showScreen('screen-title');
   };
   $('#tab-lobby-prep').onclick = () => { app.lobbyTab = 'prep'; renderLobbyTabs(); };
-  $('#tab-lobby-trade').onclick = () => { app.lobbyTab = 'trade'; renderTrade(); };
+  $('#tab-lobby-trade').onclick = () => {
+    app.lobbyTab = 'trade';
+    renderTrade();
+    publishTradeOwned();
+  };
+  $('#btn-trade-surplus').onclick = selectSurplusTrade;
   $('#btn-trade-offer').onclick = offerTrade;
   $('#btn-trade-accept').onclick = acceptTrade;
   $('#btn-trade-cancel').onclick = cancelTrade;

@@ -629,6 +629,17 @@ export function tradeableCount(collection, cardId, decks = loadDecks()) {
   return Math.max(0, ownedCount(collection, cardId) - deckCopiesNeeded(decks, cardId));
 }
 
+export function surplusTradeCards(collection, foeOwned, decks = loadDecks()) {
+  const cards = {};
+  for (const id of Object.keys(collection?.owned || {})) {
+    if (ownedCount(collection, id) < 4) continue;
+    if ((Number(foeOwned?.[id]) || 0) > 2) continue;
+    const spare = tradeableCount(collection, id, decks);
+    if (spare > 0) cards[id] = spare;
+  }
+  return cards;
+}
+
 export function validateTradeOffer(collection, offer, decks = loadDecks()) {
   const next = normalizeTradeOffer(offer);
   if ((collection?.stones || 0) < next.stones) {
