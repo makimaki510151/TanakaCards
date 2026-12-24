@@ -6,6 +6,7 @@ import {
   getCard,
   hasCardKeyword,
   cardUsesClamor,
+  cardUsesScrap,
   isHecklerCard,
   isHelperCard,
   nameHasMark,
@@ -109,6 +110,9 @@ function makePlayer(name, deck, isCPU = false) {
     clamor: 0,
     clamorDeck: deckUsesClamor(deck),
     clamorSeen: false,
+    scrap: 0,
+    scrapDeck: deckUsesScrap(deck),
+    scrapSeen: false,
     watchCarry: 0,
     speechesThisTurn: 0,
     speechListenUsed: false,
@@ -136,6 +140,62 @@ function clamorOf(state, seat) {
   return state.players[seat]?.clamor || 0;
 }
 
+function deckUsesScrap(deck) {
+  if (cardUsesScrap(deck?.leaderId)) return true;
+  return (deck?.cards || []).some((id) => cardUsesScrap(id));
+}
+
+function noteScrapCard(state, seat, cardId) {
+  if (!cardUsesScrap(cardId)) return;
+  const viewer = opponentOf(seat);
+  if (state.players[viewer]) state.players[viewer].scrapSeen = true;
+}
+
+function scrapOf(state, seat) {
+  return state.players[seat]?.scrap || 0;
+}
+
+function gainScrap(state, seat, amount = 1) {
+  if (!state.players[seat] || amount <= 0) return;
+  state.players[seat].scrap = scrapOf(state, seat) + amount;
+}
+
+function spendScrap(state, seat, amount) {
+  if (scrapOf(state, seat) < amount) return false;
+  state.players[seat].scrap = scrapOf(state, seat) - amount;
+  fireScrapSpend(state, seat);
+  return true;
+}
+
+function fireScrapSpend(state, seat) {
+  const p = state.players[seat];
+  for (const unit of p.board) {
+    for (const ef of getCard(unit.cardId)?.effects || []) {
+      if (ef.trigger !== 'spend_scrap') continue;
+      if (ef.limit && (unit.scrapSpendUsed || 0) >= ef.limit) continue;
+      unit.scrapSpendUsed = (unit.scrapSpendUsed || 0) + 1;
+      if (ef.op === 'damage_enemy_leader') {
+        dealDamage(state, { unit: state.players[opponentOf(seat)].leader, kind: 'leader' }, ef.value || 1);
+      }
+    }
+  }
+  for (const ef of leaderKit(state, seat)) {
+    if (ef.trigger !== 'spend_scrap') continue;
+    if (ef.limit && (p.leader.scrapSpendUsed || 0) >= ef.limit) continue;
+    p.leader.scrapSpendUsed = (p.leader.scrapSpendUsed || 0) + 1;
+    if (ef.op === 'damage_enemy_leader') {
+      dealDamage(state, { unit: state.players[opponentOf(seat)].leader, kind: 'leader' }, ef.value || 1);
+    }
+  }
+  const field = fieldCard(state);
+  for (const ef of field?.effects || []) {
+    if (ef.trigger !== 'spend_scrap' || ef.op !== 'buff_ally_atk') continue;
+    if (p.scrapBuffUsed) continue;
+    p.scrapBuffUsed = true;
+    for (const unit of p.board) addBuff(unit, { atk: ef.value || 1, hp: 0, duration: 'turn' });
+  }
+}
+
 function speechBonus(state, seat) {
   let bonus = 0;
   for (const unit of state.players[seat].board) {
@@ -155,6 +215,12 @@ export function effectiveCost(state, seat, card, heldUid = null) {
   if (!player) return cost;
   if (card.costIfClamor && clamorOf(state, seat) >= card.costIfClamor.need) {
     cost = card.costIfClamor.cost;
+  }
+  if (card.type === 'equipment') {
+    const field = fieldCard(state);
+    if ((field?.effects || []).some((ef) => ef.op === 'equip_cost_cut')) cost -= 1;
+    if (heldUid && player.handEquipCuts?.[heldUid]) cost -= player.handEquipCuts[heldUid];
+    return Math.max(card.cost > 0 ? 1 : 0, cost);
   }
   if (card.type !== 'speech') return Math.max(0, cost);
   if (clamorOf(state, seat) >= 2) {
@@ -202,6 +268,7 @@ function takeLookedCard(state, seat, cardId) {
   if (p.hand.length >= MAX_HAND) {
     addToGrave(p, cardId);
     noteClamorCard(state, seat, cardId);
+    noteScrapCard(state, seat, cardId);
     log(state, `${p.name}の手札がいっぱいで${getCard(cardId).name}を捨てた`, [cardId], seat);
     return;
   }
@@ -371,7 +438,11 @@ function applyLeaderEffects(state, seat, trigger, ctx = {}) {
       if (target) dealDamage(state, { unit: target, kind: 'unit' }, ef.value || 0);
     }
     if (ef.op === 'damage_played_unit' && ctx.unit && ctx.unit.hp > 0) {
-      dealDamage(state, { unit: ctx.unit, kind: 'unit' }, ef.value || 1);
+      if (trigger === 'foe_play' || trigger === 'foe_equip') {
+        if (p.leaderPingUsed) continue;
+        p.leaderPingUsed = true;
+      }
+      dealDamage(state, { unit: ctx.unit, kind: ctx.kind || 'unit' }, ef.value || 1);
     }
     if (ef.op === 'damage_enemy_units_if' && state.players[opponentOf(seat)].board.length >= (ef.value || 3)) {
       for (const unit of state.players[opponentOf(seat)].board) {
@@ -422,6 +493,34 @@ function applyLeaderEffects(state, seat, trigger, ctx = {}) {
       if (dealt > 0) log(state, `${p.name}の号砲で相手リーダーに${dealt}ダメージ`, [], seat);
     }
     if (ef.op === 'heal_if_dealt' && (ctx.dealt || 0) > 0) healLeader(state, seat, ef.value || 0);
+    if (ef.op === 'heal_if_lethal_kill' && p.lethalKillThisTurn) healLeader(state, seat, ef.value || 1);
+    if (ef.op === 'damage_if_lethal_kill' && p.lethalKillThisTurn) {
+      dealDamage(state, { unit: state.players[opponentOf(seat)].leader, kind: 'leader' }, ef.value || 2);
+    }
+    if (ef.op === 'draw_if_lethal_ally_death' && ctx.lethal) {
+      if (p.lethalDeathDrawUsed) continue;
+      p.lethalDeathDrawUsed = true;
+      drawCards(state, seat, ef.value || 1);
+    }
+    if (ef.op === 'heal_if_equip_left' && p.equipLeftThisTurn) healLeader(state, seat, ef.value || 1);
+    if (ef.op === 'gain_scrap_if_grave_equip' && p.grave.some((id) => getCard(id)?.type === 'equipment')) {
+      if (p.graveScrapUsed) continue;
+      p.graveScrapUsed = true;
+      gainScrap(state, seat, ef.value || 1);
+    }
+    if (ef.op === 'gain_scrap_if_at_most' && scrapOf(state, seat) <= (ef.need || 2)) gainScrap(state, seat, ef.value || 1);
+    if (ef.op === 'draw_if_scrap_at_least' && scrapOf(state, seat) >= (ef.need || 0)) drawCards(state, seat, ef.value || 1);
+    if (ef.op === 'spend_damage_leader' && spendScrap(state, seat, ef.need || 1)) {
+      dealDamage(state, { unit: state.players[opponentOf(seat)].leader, kind: 'leader' }, ef.value || 1);
+    }
+    if (ef.op === 'damage_if_foe_unequipped' && !equippedUnits(state).some((item) => item.seat === opponentOf(seat))) {
+      dealDamage(state, { unit: state.players[opponentOf(seat)].leader, kind: 'leader' }, ef.value || 1);
+    }
+    if (ef.op === 'heal_if_scrap_at_least' && scrapOf(state, seat) >= (ef.need || 0)) healLeader(state, seat, ef.value || 1);
+    if (ef.op === 'draw_if_no_hand_equip' && !handHasEquip(p)) drawCards(state, seat, ef.value || 1);
+    if (ef.op === 'damage_if_scrap_at_least' && scrapOf(state, seat) >= (ef.need || 0)) {
+      dealDamage(state, { unit: state.players[opponentOf(seat)].leader, kind: 'leader' }, ef.value || 1);
+    }
   }
 }
 
@@ -472,6 +571,7 @@ function drawCards(state, seat, n) {
     if (p.hand.length >= MAX_HAND) {
       addToGrave(p, cardId);
       noteClamorCard(state, seat, cardId);
+      noteScrapCard(state, seat, cardId);
       log(state, `${p.name}の手札がいっぱいで${getCard(cardId).name}を捨てた`, [cardId], seat);
       continue;
     }
@@ -495,6 +595,156 @@ function fieldCard(state) {
 
 function equipCard(unit) {
   return unit?.equip ? getCard(unit.equip.cardId) : null;
+}
+
+function equippedUnits(state) {
+  const list = [];
+  for (let seat = 0; seat < 2; seat++) {
+    const p = state.players[seat];
+    if (p.leader.equip) list.push({ seat, unit: p.leader, kind: 'leader' });
+    for (const unit of p.board) {
+      if (unit.equip) list.push({ seat, unit, kind: 'unit' });
+    }
+  }
+  return list;
+}
+
+function noteEquipLeft(state, ownerSeat, reason) {
+  const owner = state.players[ownerSeat];
+  owner.equipLeftThisTurn = true;
+  for (const unit of owner.board) {
+    for (const ef of getCard(unit.cardId)?.effects || []) {
+      if (ef.trigger !== 'ally_equip_leave') continue;
+      if (ef.op === 'draw') {
+        if (unit.equipLeaveDrawUsed) continue;
+        unit.equipLeaveDrawUsed = true;
+        drawCards(state, ownerSeat, ef.value || 1);
+      }
+      if (ef.op === 'heal_self') healUnit(unit, ef.value || 1);
+    }
+    const equipped = equipCard(unit);
+    for (const ef of equipped?.effects || []) {
+      if (ef.trigger !== 'ally_equip_leave' || ef.op !== 'heal_self') continue;
+      if (unit.equipLeaveHealUsed) continue;
+      unit.equipLeaveHealUsed = true;
+      healUnit(unit, ef.value || 1);
+    }
+  }
+  for (const ef of leaderKit(state, ownerSeat)) {
+    if (ef.trigger !== 'ally_equip_leave' || ef.op !== 'draw') continue;
+    if (owner.leader.equipLeaveDrawUsed) continue;
+    owner.leader.equipLeaveDrawUsed = true;
+    drawCards(state, ownerSeat, ef.value || 1);
+  }
+  const field = fieldCard(state);
+  for (const ef of field?.effects || []) {
+    if (ef.trigger !== 'equip_leave' || ef.op !== 'gain_scrap_active_once') continue;
+    const active = state.players[state.active];
+    if (!active || active.fieldScrapUsed) continue;
+    active.fieldScrapUsed = true;
+    gainScrap(state, state.active, ef.value || 1);
+  }
+  if (reason === 'strip') {
+    for (const ef of field?.effects || []) {
+      if (ef.trigger !== 'strip' || ef.op !== 'damage_enemy_leader') continue;
+      const actor = state.players[state.active];
+      if (!actor || actor.fieldStripUsed) continue;
+      actor.fieldStripUsed = true;
+      dealDamage(state, { unit: state.players[opponentOf(state.active)].leader, kind: 'leader' }, ef.value || 1);
+    }
+  }
+}
+
+function removeEquip(state, unit, ownerSeat, actorSeat, reason) {
+  if (!unit?.equip) return null;
+  const cardId = unit.equip.cardId;
+  const card = getCard(cardId);
+  const owner = state.players[ownerSeat];
+  unit.equip = null;
+  unit.firstBlock = false;
+  const counts = reason === 'overwrite' || reason === 'strip' || reason === 'return';
+  let returned = false;
+  if (counts && card?.effects?.some((ef) => ef.op === 'return_self_once') && !owner.bagReturnedScrap && owner.hand.length < MAX_HAND) {
+    owner.hand.push({ uid: nextUid(), cardId });
+    owner.bagReturnedScrap = true;
+    returned = true;
+    log(state, `${card.name}が手札に戻った`, [cardId], ownerSeat);
+  } else if (reason === 'return' && owner.hand.length < MAX_HAND) {
+    owner.hand.push({ uid: nextUid(), cardId });
+    returned = true;
+    log(state, `${card?.name || '装備'}が手札に戻った`, [cardId], ownerSeat);
+  } else {
+    addToGrave(owner, cardId);
+  }
+  if (counts) {
+    gainScrap(state, actorSeat, 1);
+    if (returned && card?.effects?.some((ef) => ef.op === 'return_self_once')) gainScrap(state, ownerSeat, 1);
+    for (const ef of card?.effects || []) {
+      if (ef.trigger === 'equip_leave' && ef.op === 'gain_scrap') gainScrap(state, ownerSeat, ef.value || 1);
+      if (ef.trigger === 'equip_leave' && ef.op === 'heal_wearer' && unit.hp > 0) healUnit(unit, ef.value || 2);
+      if (reason === 'overwrite' && ef.trigger === 'overwritten' && ef.op === 'heal_leader') healLeader(state, ownerSeat, ef.value || 2);
+    }
+    noteEquipLeft(state, ownerSeat, returned ? 'return' : reason);
+    if (reason === 'overwrite') fireOverwrite(state, actorSeat);
+  } else {
+    for (const ef of card?.effects || []) {
+      if (ef.trigger === 'equip_leave' && ef.op === 'heal_wearer' && unit.hp > 0) healUnit(unit, ef.value || 2);
+    }
+    noteEquipLeft(state, ownerSeat, 'death');
+  }
+  if (reason === 'strip') {
+    const equippedNow = equipCard(unit);
+    for (const ef of equippedNow?.effects || []) {
+      if (ef.trigger === 'foe_strip' && actorSeat !== ownerSeat) healUnit(unit, ef.value || 1);
+    }
+  }
+  return cardId;
+}
+
+function fireOverwrite(state, seat) {
+  const p = state.players[seat];
+  for (const unit of p.board) {
+    for (const ef of getCard(unit.cardId)?.effects || []) {
+      if (ef.trigger === 'overwrite' && ef.op === 'damage_enemy_leader') {
+        dealDamage(state, { unit: state.players[opponentOf(seat)].leader, kind: 'leader' }, ef.value || 1);
+      }
+    }
+  }
+  for (const ef of leaderKit(state, seat)) {
+    if (ef.trigger !== 'overwrite' || ef.op !== 'damage_enemy_leader_once') continue;
+    if (p.leader.overwriteUsed) continue;
+    p.leader.overwriteUsed = true;
+    dealDamage(state, { unit: state.players[opponentOf(seat)].leader, kind: 'leader' }, ef.value || 1);
+  }
+}
+
+function stripEquip(state, targetUid, actorSeat, reason = 'strip') {
+  const info = findUnit(state, targetUid);
+  if (!info?.unit.equip) return false;
+  removeEquip(state, info.unit, info.seat, actorSeat, reason);
+  log(state, `${getCard(info.unit.cardId).name}の装備をはがした`, [{ cardId: info.unit.cardId, seat: info.seat }], actorSeat);
+  return true;
+}
+
+function returnGraveEquips(state, seat, extra, count) {
+  const p = state.players[seat];
+  let moved = 0;
+  const first = graveEquipIndex(p, extra);
+  if (first >= 0) {
+    const [cardId] = p.grave.splice(first, 1);
+    if (p.hand.length < MAX_HAND) p.hand.push({ uid: nextUid(), cardId });
+    else addToGrave(p, cardId);
+    moved += 1;
+  }
+  while (moved < count) {
+    const index = p.grave.findIndex((id) => getCard(id)?.type === 'equipment');
+    if (index < 0) break;
+    const [cardId] = p.grave.splice(index, 1);
+    if (p.hand.length < MAX_HAND) p.hand.push({ uid: nextUid(), cardId });
+    else addToGrave(p, cardId);
+    moved += 1;
+  }
+  return moved;
 }
 
 function namedEquipBonus(eq, card, key) {
@@ -561,7 +811,7 @@ function dismissUnit(state, seat, unit) {
   if (index < 0) return;
   p.board.splice(index, 1);
   if (!getCard(unit.cardId)?.token) addToGrave(p, unit.cardId);
-  if (unit.equip) addToGrave(p, unit.equip.cardId);
+  if (unit.equip) removeEquip(state, unit, seat, seat, 'death');
   log(state, `${getCard(unit.cardId).name}が退場した`, [unit.cardId], seat);
 }
 
@@ -636,7 +886,13 @@ function unitKeywordValue(unit, id, kind = 'unit') {
 }
 
 function unitHasKeyword(unit, id, kind = 'unit') {
+  if (id === 'lethal' && unit?.lethalTurn) return true;
   return unitKeywordValue(unit, id, kind) > 0;
+}
+
+function wearerHasLethal(unit, kind = 'unit') {
+  if (kind !== 'unit' || !unit) return false;
+  return unitHasKeyword(unit, 'lethal', 'unit');
 }
 
 function unitHasSturdy(state, unit, kind = 'unit') {
@@ -644,6 +900,7 @@ function unitHasSturdy(state, unit, kind = 'unit') {
   if (kind !== 'unit' || !unit) return false;
   const eq = equipCard(unit);
   if (eq?.grantSturdyIfKeyword && unitHasKeyword(unit, eq.grantSturdyIfKeyword, kind)) return true;
+  if (eq?.grantSturdyIfScrap && state && scrapOf(state, seatOfUnit(state, unit)) >= eq.grantSturdyIfScrap) return true;
   const seat = state.players.findIndex((player) => player.board.some((item) => item.uid === unit.uid));
   if (seat < 0 || isHelperUnit(unit)) return false;
   if (!leaderKit(state, seat).some((ef) => ef.trigger === 'aura' && ef.op === 'aura_block_sturdy')) return false;
@@ -672,6 +929,9 @@ function expireTempBuffs(state) {
       unit.tempBuffs = (unit.tempBuffs || [])
         .map((buff) => ({ ...buff, turns: buff.turns - 1 }))
         .filter((buff) => buff.turns > 0);
+      unit.lethalTurn = false;
+      unit.lethalImmuneTurn = false;
+      unit.extraAttacks = 0;
     }
   }
 }
@@ -794,19 +1054,29 @@ function syncHpCaps(state) {
   }
 }
 
-function maxAttacks(unit, kind) {
-  if (kind === 'leader') return 1;
-  return Math.max(1, unitKeywordValue(unit, 'multi') || 1);
+function maxAttacks(unit, kind, state = null, seat = null) {
+  let base = 1;
+  if (kind === 'leader') {
+    if (state != null && seat != null) {
+      const granted = leaderKit(state, seat).find((ef) => ef.op === 'leader_multi');
+      if (granted) base = Math.max(base, granted.value || 2);
+    }
+  } else {
+    base = Math.max(1, unitKeywordValue(unit, 'multi') || 1);
+  }
+  return base + (unit?.extraAttacks || 0);
 }
 
 function canAttackNow(state, seat, unit, kind) {
   if (computedAtk(state, seat, unit, kind) <= 0) return false;
-  if ((unit.attacksUsed || 0) >= maxAttacks(unit, kind)) return false;
+  if ((unit.attacksUsed || 0) >= maxAttacks(unit, kind, state, seat)) return false;
   if (kind === 'leader') {
-    if (state.turn === 1 && seat === state.firstSeat) return false;
+    const rush = leaderKit(state, seat).some((ef) => ef.op === 'leader_keyword' && ef.keyword === 'rush');
+    if (state.turn === 1 && seat === state.firstSeat && !rush) return false;
     return true;
   }
-  if (unit.sick && !unitHasKeyword(unit, 'rush')) return false;
+  const scrapRush = equipCard(unit)?.grantRushIfScrap && scrapOf(state, seat) >= equipCard(unit).grantRushIfScrap;
+  if (unit.sick && !unitHasKeyword(unit, 'rush') && !scrapRush) return false;
   return true;
 }
 
@@ -835,8 +1105,15 @@ function canRespondWithCounter(state, seat) {
   });
 }
 
-function applyCounterEffects(state, seat, card) {
+function applyCounterEffects(state, seat, card, targetUid = null) {
   for (const ef of card.effects || []) {
+    if (ef.op === 'counter_cancel') continue;
+    if (ef.op === 'lethal_immune' && targetUid) {
+      const info = findUnit(state, targetUid);
+      if (info?.kind === 'unit') info.unit.lethalImmuneTurn = true;
+    }
+    if (ef.op === 'counter_cancel_draw_if_scrap' && scrapOf(state, seat) >= (ef.need || 2)) drawCards(state, seat, 1);
+    if (ef.op === 'strip_foe_equip' && targetUid) stripEquip(state, targetUid, seat, 'strip');
     if (ef.op === 'counter_cancel_draw') drawCards(state, seat, 1);
     if (ef.op === 'counter_cancel_damage') {
       dealDamage(state, { unit: state.players[opponentOf(seat)].leader, kind: 'leader' }, ef.value || 0);
@@ -950,7 +1227,7 @@ function resolveStackTop(state) {
     resolveSpeech(state, top.seat, getCard(top.cardId), top.targetUid, top);
     return;
   }
-  applyCounterEffects(state, top.seat, getCard(top.cardId));
+  applyCounterEffects(state, top.seat, getCard(top.cardId), top.targetUid);
   noteSpeechUsed(state, top.seat);
   const cancelled = stack.pop();
   if (cancelled) {
@@ -981,6 +1258,7 @@ function isStealthed(unit) {
 }
 
 function dealDamage(state, targetInfo, amount) {
+  state.damageCalculated = false;
   if (amount <= 0) return 0;
   const { unit } = targetInfo;
   if (unit.firstBlock) {
@@ -994,6 +1272,7 @@ function dealDamage(state, targetInfo, amount) {
     }
     return 0;
   }
+  state.damageCalculated = true;
   let dealt = amount;
   if (unitHasSturdy(state, unit, targetInfo.kind)) {
     dealt = Math.max(0, dealt - 1);
@@ -1048,11 +1327,14 @@ function destroyDead(state) {
       if (unit.equip) {
         const bag = equipped?.effects?.some((ef) => ef.trigger === 'death' && ef.op === 'return_equip');
         if (bag && !p.bagReturned && p.hand.length < MAX_HAND) {
-          p.hand.push({ uid: nextUid(), cardId: unit.equip.cardId });
+          const cardId = unit.equip.cardId;
+          unit.equip = null;
+          p.hand.push({ uid: nextUid(), cardId });
           p.bagReturned = true;
-          log(state, `${card.name}のかばんが手札に戻った`, [unit.equip.cardId], seat);
+          log(state, `${card.name}のかばんが手札に戻った`, [cardId], seat);
+          noteEquipLeft(state, seat, 'death');
         } else {
-          addToGrave(p, unit.equip.cardId);
+          removeEquip(state, unit, seat, seat, 'death');
         }
       }
       deaths.push({ seat, helper: isHelperUnit(unit), equipped });
@@ -1063,7 +1345,7 @@ function destroyDead(state) {
           dealDamage(state, { unit: state.players[opponentOf(seat)].leader, kind: 'leader' }, ef.value || 0);
         }
       }
-      applyLeaderEffects(state, seat, 'ally_death');
+      applyLeaderEffects(state, seat, 'ally_death', { lethal: unitHasKeyword(unit, 'lethal', 'unit') });
     }
     p.board = remain;
   }
@@ -1135,11 +1417,30 @@ function startTurn(state, seat) {
   p.nextSpeechCut = 0;
   p.nextSpeechHalfCut = 0;
   p.handSpeechCuts = {};
+  p.handEquipCuts = {};
+  p.lethalKillThisTurn = false;
+  p.equipLeftThisTurn = false;
+  p.lethalFieldHealUsed = false;
+  p.fieldScrapUsed = false;
+  p.fieldStripUsed = false;
+  p.scrapBuffUsed = false;
+  for (const player of state.players) {
+    player.leaderPingUsed = false;
+    player.lethalDeathDrawUsed = false;
+    player.graveScrapUsed = false;
+  }
+  p.leader.overwriteUsed = false;
+  p.leader.scrapSpendUsed = 0;
+  p.leader.equipLeaveDrawUsed = false;
   for (const player of state.players) {
     for (const unit of [player.leader, ...player.board]) {
       unit.speechOnceUsed = false;
       unit.equipSpeechUsed = false;
       unit.foeSpeechUsed = 0;
+      unit.equipLeaveDrawUsed = false;
+      unit.equipLeaveHealUsed = false;
+      unit.scrapSpendUsed = 0;
+      unit.extraAttackSpendUsed = false;
     }
   }
   for (const unit of p.board) {
@@ -1165,6 +1466,9 @@ function startTurn(state, seat) {
     if (ef.trigger === 'start_turn' && ef.op === 'draw_if_clamor_at_least' && clamorOf(state, seat) >= (ef.need || 4)) {
       drawCards(state, seat, ef.value || 1);
     }
+    if (ef.trigger === 'start_turn' && ef.op === 'spend_return_grave_equip' && scrapOf(state, seat) >= (ef.need || 1)) {
+      if (graveEquips(p).length && spendScrap(state, seat, ef.need || 1)) returnGraveEquips(state, seat, {}, ef.value || 1);
+    }
   }
   drawCards(state, seat, 1);
   if (state.phase === 'over') return;
@@ -1182,6 +1486,12 @@ function applyEquipStartTurn(state, seat) {
       if (ef.op === 'draw_if_hand_at_most' && p.hand.length <= (ef.value || 4)) {
         drawCards(state, seat, 1);
       }
+      if (ef.op === 'draw_if_scrap_at_least' && scrapOf(state, seat) >= (ef.need || 3)) {
+        drawCards(state, seat, ef.value || 1);
+      }
+      if (ef.op === 'return_grave_equip_if_no_hand' && !handHasEquip(p)) {
+        returnGraveEquips(state, seat, {}, ef.value || 1);
+      }
     }
   }
 }
@@ -1196,6 +1506,11 @@ function legalTargets(state, seat, card, need = card?.needsTarget) {
   if (need === 'ally_heckler') return me.board.filter((u) => isHecklerUnit(u)).map((u) => u.uid);
   if (need === 'enemy_unit') return foe.board.map((u) => u.uid);
   if (need === 'any_unit') return [...me.board, ...foe.board].map((u) => u.uid);
+  if (need === 'any_equip') return equippedUnits(state).map((item) => item.unit.uid);
+  if (need === 'foe_equip') {
+    return equippedUnits(state).filter((item) => item.seat !== seat).map((item) => item.unit.uid);
+  }
+  if (need === 'lethal_ally') return me.board.filter((unit) => wearerHasLethal(unit)).map((unit) => unit.uid);
   if (need === 'damaged_unit') {
     return [...me.board, ...foe.board].filter((u) => u.hp < u.maxHp).map((u) => u.uid);
   }
@@ -1409,6 +1724,7 @@ function applyOps(state, seat, card, targetUid, extra = {}) {
         const [discarded] = player.hand.splice(index, 1);
         addToGrave(player, discarded.cardId);
         noteClamorCard(state, seat, discarded.cardId);
+        noteScrapCard(state, seat, discarded.cardId);
         log(state, `${player.name}が${getCard(discarded.cardId).name}を捨てた`, [discarded.cardId], seat);
         drawCards(state, seat, ef.value || 2);
       }
@@ -1466,12 +1782,67 @@ function applyOps(state, seat, card, targetUid, extra = {}) {
       const dmg = Math.min(ef.max || 7, (ef.value || 3) + clamorOf(state, seat));
       dealDamage(state, { unit: state.players[foeSeat].leader, kind: 'leader' }, speechDamage(state, seat, card, dmg));
     }
+    if (ef.op === 'grant_lethal_hp1' && targetUid) {
+      const info = findUnit(state, targetUid);
+      if (info?.kind === 'unit') {
+        info.unit.lethalTurn = true;
+        info.unit.hp = 1;
+      }
+    }
+    if (ef.op === 'buff_lethal_atk' && targetUid) {
+      const info = findUnit(state, targetUid);
+      if (info?.kind === 'unit' && wearerHasLethal(info.unit)) {
+        addBuff(info.unit, { atk: ef.value || 2, hp: 0, duration: 'turn' });
+      }
+    }
+    if (ef.op === 'lethal_immune' && targetUid) {
+      const info = findUnit(state, targetUid);
+      if (info?.kind === 'unit') info.unit.lethalImmuneTurn = true;
+    }
+    if (ef.op === 'extra_attack_lethal' && targetUid) {
+      const info = findUnit(state, targetUid);
+      if (info?.kind === 'unit' && wearerHasLethal(info.unit)) {
+        info.unit.extraAttacks = (info.unit.extraAttacks || 0) + 1;
+      }
+    }
+    if (ef.op === 'strip_target_equip' && targetUid) stripEquip(state, targetUid, seat, 'strip');
+    if (ef.op === 'return_target_equip' && targetUid) {
+      const info = findUnit(state, targetUid);
+      if (info?.unit.equip) removeEquip(state, info.unit, info.seat, seat, 'return');
+    }
+    if (ef.op === 'return_grave_equip') returnGraveEquips(state, seat, extra, ef.value || 1);
+    if (ef.op === 'spend_draw' && spendScrap(state, seat, ef.need || 1)) drawCards(state, seat, ef.value || 1);
+    if (ef.op === 'spend_damage_leader' && spendScrap(state, seat, ef.need || 1)) {
+      dealDamage(state, { unit: state.players[foeSeat].leader, kind: 'leader' }, ef.value || 1);
+    }
+    if (ef.op === 'spend_return_grave_equip' && spendScrap(state, seat, ef.need || 1)) {
+      returnGraveEquips(state, seat, extra, ef.value || 1);
+    }
+    if (ef.op === 'gain_scrap') gainScrap(state, seat, ef.value || 1);
+    if (ef.op === 'spend_strip_foe_all' && spendScrap(state, seat, ef.need || 3)) {
+      for (const item of equippedUnits(state).filter((entry) => entry.seat === foeSeat)) {
+        stripEquip(state, item.unit.uid, seat, 'strip');
+      }
+    }
+    if (ef.op === 'strip_target_and_another' && targetUid) {
+      stripEquip(state, targetUid, seat, 'strip');
+      const next = equippedUnits(state).find((item) => item.seat === foeSeat) || equippedUnits(state)[0];
+      if (next) stripEquip(state, next.unit.uid, seat, 'strip');
+    }
+    if (ef.op === 'cut_hand_equip' && extra.handUid) {
+      const held = state.players[seat].hand.find((item) => item.uid === extra.handUid);
+      if (held && getCard(held.cardId)?.type === 'equipment') {
+        const cut = scrapOf(state, seat) >= (ef.need || 3) ? (ef.high || 3) : (ef.value || 2);
+        state.players[seat].handEquipCuts = state.players[seat].handEquipCuts || {};
+        state.players[seat].handEquipCuts[held.uid] = (state.players[seat].handEquipCuts[held.uid] || 0) + cut;
+      }
+    }
     if (ef.op === 'bounce_target' && targetUid) {
       const info = findUnit(state, targetUid);
       if (info?.kind === 'unit') {
         const owner = state.players[info.seat];
         owner.board.splice(info.index, 1);
-        if (info.unit.equip) addToGrave(owner, info.unit.equip.cardId);
+        if (info.unit.equip) removeEquip(state, info.unit, info.seat, seat, 'death');
         if (getCard(info.unit.cardId)?.token) {
           log(state, `${getCard(info.unit.cardId).name}は手札に戻らず退場した`, [info.unit.cardId], info.seat);
         } else {
@@ -1514,6 +1885,47 @@ function graveSpeeches(player) {
     .filter((item) => getCard(item.id)?.type === 'speech');
 }
 
+function graveEquips(player) {
+  return player.grave
+    .map((id, index) => ({ id, index }))
+    .filter((item) => getCard(item.id)?.type === 'equipment');
+}
+
+function graveEquipIndex(player, extra = {}) {
+  if (Number.isInteger(extra.graveIndex)) {
+    const cardId = player.grave[extra.graveIndex];
+    if (cardId && getCard(cardId)?.type === 'equipment') return extra.graveIndex;
+    return -1;
+  }
+  if (!extra.graveId) return -1;
+  return player.grave.findIndex((id) => id === extra.graveId && getCard(id)?.type === 'equipment');
+}
+
+function handHasEquip(player) {
+  return player.hand.some((held) => getCard(held.cardId)?.type === 'equipment');
+}
+
+function applyEquipPlay(state, seat, info, card, extra = {}) {
+  for (const ef of card.effects || []) {
+    if (ef.trigger && ef.trigger !== 'on_play') continue;
+    if (ef.op === 'draw_if_scrap_at_least' && scrapOf(state, seat) >= (ef.need || 0)) drawCards(state, seat, ef.value || 1);
+    if (ef.op === 'return_grave_equip') returnGraveEquips(state, seat, extra, ef.value || 1);
+    if (ef.op === 'gain_scrap') gainScrap(state, seat, ef.value || 1);
+    if (ef.op === 'spend_gain_cost' && spendScrap(state, seat, ef.need || 2)) {
+      const p = state.players[seat];
+      p.cost = Math.min(MAX_COST, p.cost + (ef.value || 1));
+    }
+    if (ef.op === 'spend_damage_leader' && spendScrap(state, seat, ef.need || 1)) {
+      dealDamage(state, { unit: state.players[opponentOf(seat)].leader, kind: 'leader' }, ef.value || 1);
+    }
+    if (ef.op === 'strip_other_ally') {
+      const p = state.players[seat];
+      const other = [p.leader, ...p.board].find((unit) => unit.uid !== info.unit.uid && unit.equip);
+      if (other) stripEquip(state, other.uid, seat, 'strip');
+    }
+  }
+}
+
 function graveSpeechIndex(player, extra = {}) {
   if (Number.isInteger(extra.graveIndex)) {
     const cardId = player.grave[extra.graveIndex];
@@ -1544,9 +1956,15 @@ function playFromHand(state, seat, uid, targetUid, extra = {}) {
     p.hand.splice(index, 1);
     addToGrave(p, card.id);
     noteClamorCard(state, seat, card.id);
+    noteScrapCard(state, seat, card.id);
     if (card.type === 'speech') consumeSpeechCostMods(state, seat, held.uid);
+    if (card.needsTarget) {
+      const targets = legalTargets(state, seat, card, card.needsTarget);
+      if (!targetUid) return { ok: false, error: 'need_target', targets };
+      if (!targets.includes(targetUid)) return { ok: false, error: 'その対象は選べません' };
+    }
     log(state, `${p.name}が「${card.name}」で返した`, [card.id], seat);
-    const stack = [...state.pending.stack, { seat, cardId: card.id, kind: 'counter' }];
+    const stack = [...state.pending.stack, { seat, cardId: card.id, kind: 'counter', targetUid: targetUid || null }];
     openConfirm(state, seat, {
       notice: `${p.name}が「${card.name}」で返した`,
       cards: [card.id],
@@ -1607,6 +2025,19 @@ function playFromHand(state, seat, uid, targetUid, extra = {}) {
     }
     if (graveSpeechIndex(p, extra) < 0) return { ok: false, error: 'その発言は戻せません' };
   }
+  if (card.needsGraveEquip) {
+    const options = graveEquips(p);
+    if (options.length && extra.graveIndex == null && !extra.graveId) {
+      return { ok: false, error: 'need_grave', graveIds: options.map((item) => item.id), graveIndexes: options.map((item) => item.index) };
+    }
+    if (options.length && graveEquipIndex(p, extra) < 0) return { ok: false, error: 'その装備は戻せません' };
+  }
+  if (card.needsHandEquip) {
+    const options = p.hand.filter((item) => item.uid !== held.uid && getCard(item.cardId)?.type === 'equipment');
+    if (!options.length) return { ok: false, error: '下げる装備がありません' };
+    if (!extra.handUid) return { ok: false, error: 'need_hand', handUids: options.map((item) => item.uid) };
+    if (!options.some((item) => item.uid === extra.handUid)) return { ok: false, error: 'その装備は選べません' };
+  }
 
   if (card.type === 'character' && p.board.length >= MAX_BOARD) {
     return { ok: false, error: '人物エリアがいっぱいです' };
@@ -1615,6 +2046,7 @@ function playFromHand(state, seat, uid, targetUid, extra = {}) {
   p.cost -= cost;
   p.hand.splice(index, 1);
   noteClamorCard(state, seat, card.id);
+  noteScrapCard(state, seat, card.id);
   if (card.type === 'speech') consumeSpeechCostMods(state, seat, held.uid);
 
   if (card.type === 'character') {
@@ -1643,7 +2075,7 @@ function playFromHand(state, seat, uid, targetUid, extra = {}) {
     const info = findUnit(state, targetUid);
     if (!info || info.seat !== seat) return { ok: false, error: '装備先が不正です' };
     if (info.unit.equip) {
-      addToGrave(p, info.unit.equip.cardId);
+      removeEquip(state, info.unit, info.seat, seat, 'overwrite');
     }
     info.unit.equip = { uid: nextUid(), cardId: card.id };
     info.unit.firstBlock = hasCardKeyword(card, 'first_block');
@@ -1653,6 +2085,8 @@ function playFromHand(state, seat, uid, targetUid, extra = {}) {
     if (card.drawIfUnnamed && !nameHasMark(getCard(info.unit.cardId), card.namedMark || '田')) {
       drawCards(state, seat, 1);
     }
+    applyEquipPlay(state, seat, info, card, extra);
+    applyLeaderEffects(state, opponentOf(seat), 'foe_equip', { unit: info.unit, kind: info.kind });
     log(state, `${getCard(info.unit.cardId).name}に${card.name}を装備した`, [
       { cardId: info.unit.cardId, seat },
       { cardId: card.id, seat },
@@ -1712,9 +2146,11 @@ function strike(state, attackerInfo, targetInfo) {
   }
   if (
     dealt > 0
-    && attackerInfo.kind === 'unit'
     && targetInfo.kind === 'unit'
-    && unitHasKeyword(attackerInfo.unit, 'pierce')
+    && (
+      (attackerInfo.kind === 'unit' && unitHasKeyword(attackerInfo.unit, 'pierce'))
+      || (attackerInfo.kind === 'leader' && leaderKit(state, attackerInfo.seat).some((ef) => ef.op === 'leader_keyword' && ef.keyword === 'pierce'))
+    )
   ) {
     const excess = Math.max(0, dealt - hpBefore);
     if (excess > 0) {
@@ -1749,8 +2185,63 @@ function applyRetaliate(state, attackerInfo, targetInfo) {
   }
 }
 
+function applyLethal(state, attackerInfo, targetInfo, calculated) {
+  if (!calculated || targetInfo.kind !== 'unit') return;
+  if (attackerInfo.kind === 'leader') return;
+  if (!wearerHasLethal(attackerInfo.unit, attackerInfo.kind)) return;
+  const field = fieldCard(state);
+  for (const ef of field?.effects || []) {
+    if (ef.trigger !== 'lethal_attack' || ef.op !== 'heal_leader') continue;
+    if (state.players[attackerInfo.seat].lethalFieldHealUsed) continue;
+    state.players[attackerInfo.seat].lethalFieldHealUsed = true;
+    healLeader(state, attackerInfo.seat, ef.value || 1);
+  }
+  if (targetInfo.unit.lethalImmuneTurn) return;
+  if (targetInfo.unit.hp <= 0) {
+    state.players[attackerInfo.seat].lethalKillThisTurn = true;
+    return;
+  }
+  targetInfo.unit.hp = 0;
+  state.players[attackerInfo.seat].lethalKillThisTurn = true;
+  log(
+    state,
+    `${getCard(attackerInfo.unit.cardId).name}の必殺で${getCard(targetInfo.unit.cardId).name}を破壊した`,
+    [
+      { cardId: attackerInfo.unit.cardId, seat: attackerInfo.seat },
+      { cardId: targetInfo.unit.cardId, seat: targetInfo.seat },
+    ],
+    attackerInfo.seat,
+  );
+}
+
+function applyAttackEquip(state, seat, attackerInfo, targetInfo) {
+  const eq = equipCard(attackerInfo.unit);
+  if (!eq) return;
+  for (const ef of eq.effects || []) {
+    if (ef.trigger !== 'after_attack') continue;
+    if (ef.op === 'spend_damage_leader' && spendScrap(state, seat, ef.need || 1)) {
+      dealDamage(state, { unit: state.players[opponentOf(seat)].leader, kind: 'leader' }, ef.value || 1);
+    }
+    if (ef.op === 'strip_target_equip' && targetInfo.kind === 'unit' && targetInfo.unit.hp > 0 && targetInfo.unit.equip) {
+      stripEquip(state, targetInfo.unit.uid, seat, 'strip');
+    }
+  }
+  if (attackerInfo.kind === 'unit') {
+    for (const ef of getCard(attackerInfo.unit.cardId)?.effects || []) {
+      if (ef.trigger !== 'after_attack' || ef.op !== 'spend_extra_attack') continue;
+      if (attackerInfo.unit.extraAttackSpendUsed) continue;
+      if (!spendScrap(state, seat, ef.need || 2)) continue;
+      attackerInfo.unit.extraAttackSpendUsed = true;
+      attackerInfo.unit.extraAttacks = (attackerInfo.unit.extraAttacks || 0) + 1;
+    }
+  }
+}
+
 function applyFirstStrike(state, attackerInfo, targetInfo) {
-  if (attackerInfo.kind !== 'unit' || !unitHasKeyword(attackerInfo.unit, 'first')) return;
+  const leaderFirst = attackerInfo.kind === 'leader'
+    && leaderKit(state, attackerInfo.seat).some((ef) => ef.op === 'leader_keyword' && ef.keyword === 'first');
+  if (attackerInfo.kind !== 'unit' && !leaderFirst) return;
+  if (attackerInfo.kind === 'unit' && !unitHasKeyword(attackerInfo.unit, 'first')) return;
   if (targetInfo.kind === 'unit') {
     if (targetInfo.unit.hp <= 0) return;
     targetInfo.unit.attacksUsed = Math.max(targetInfo.unit.attacksUsed || 0, maxAttacks(targetInfo.unit, 'unit'));
@@ -1813,8 +2304,11 @@ function attack(state, seat, attackerUid, targetUid) {
   );
 
   const dealt = strike(state, attacker, target);
+  const calculated = Boolean(state.damageCalculated);
+  applyLethal(state, attacker, target, calculated);
   applyFirstStrike(state, attacker, target);
   applyRetaliate(state, attacker, target);
+  applyAttackEquip(state, seat, attacker, target);
   const attackEquip = equipCard(attacker.unit);
   const targetDied = target.unit.hp <= 0;
   destroyDead(state);
@@ -1888,6 +2382,8 @@ function endTurn(state, seat) {
       if (ef.op === 'draw_if_speeches' && (p.speechesThisTurn || 0) >= (ef.need || 2)) {
         drawCards(state, seat, ef.value || 1);
       }
+      if (ef.op === 'spend_draw' && spendScrap(state, seat, ef.need || 2)) drawCards(state, seat, ef.value || 1);
+      if (ef.op === 'heal_if_scrap_at_least' && scrapOf(state, seat) >= (ef.need || 0)) healLeader(state, seat, ef.value || 1);
     }
     const equipped = equipCard(unit);
     for (const ef of equipped?.effects || []) {
@@ -1895,10 +2391,15 @@ function endTurn(state, seat) {
       if (ef.op === 'summon_if_helpers_below' && helperCount(state, seat) < (ef.need || 2)) {
         summonHelpers(state, seat, ef.tokenId || 'helper', ef.value || 1);
       }
+      if (ef.op === 'spend_draw' && spendScrap(state, seat, ef.need || 2)) drawCards(state, seat, ef.value || 1);
+      if (ef.op === 'spend_return_self' && unit.equip && spendScrap(state, seat, ef.need || 1)) {
+        removeEquip(state, unit, seat, seat, 'return');
+      }
     }
   }
   for (const ef of equipCard(p.leader)?.effects || []) {
     if (ef.trigger !== 'end_turn') continue;
+    if (ef.op === 'gain_scrap_if_leader') gainScrap(state, seat, ef.value || 1);
     if (ef.op === 'gain_cost_if_leader') {
       const before = p.cost;
       p.cost = Math.min(p.maxCost, p.cost + (ef.value || 1));
@@ -1920,6 +2421,9 @@ function endTurn(state, seat) {
     if (ef.op === 'damage_leader_if_clamor' && clamorOf(state, seat) >= (ef.need || 6)) {
       dealDamage(state, { unit: state.players[opponentOf(seat)].leader, kind: 'leader' }, ef.value || 1);
     }
+    if (ef.op === 'draw_if_scrap_at_least' && scrapOf(state, seat) >= (ef.need || 3)) {
+      drawCards(state, seat, ef.value || 1);
+    }
     if (ef.op === 'damage_foe_leader_per_attack') {
       const attacked = p.board.filter((unit) => (unit.attacksUsed || 0) > 0).length;
       const dmg = Math.min(ef.max || 2, attacked * (ef.value || 1));
@@ -1932,6 +2436,7 @@ function endTurn(state, seat) {
   p.nextSpeechCut = 0;
   p.nextSpeechHalfCut = 0;
   p.handSpeechCuts = {};
+  p.handEquipCuts = {};
   afterChange(state);
   if (state.phase !== 'over') {
     expireTempBuffs(state);
@@ -1964,7 +2469,10 @@ export function createMatch({
   for (let seat = 0; seat < 2; seat++) {
     state.players[seat].deck = shuffle(state.players[seat].deck, rng);
   }
-  for (let seat = 0; seat < 2; seat++) noteClamorCard(state, seat, state.players[seat].leaderId);
+  for (let seat = 0; seat < 2; seat++) {
+    noteClamorCard(state, seat, state.players[seat].leaderId);
+    noteScrapCard(state, seat, state.players[seat].leaderId);
+  }
   const second = opponentOf(firstSeat);
   drawCards(state, firstSeat, OPENING_FIRST);
   drawCards(state, second, OPENING_SECOND);
@@ -2063,6 +2571,11 @@ export function viewForSeat(state, seat) {
     view.players[i].clamor = visible ? (player.clamor || 0) : null;
     delete view.players[i].clamorDeck;
     delete view.players[i].clamorSeen;
+    const scrapVisible = i === seat ? Boolean(player.scrapDeck) : Boolean(viewer?.scrapSeen);
+    view.players[i].scrapVisible = scrapVisible;
+    view.players[i].scrap = scrapVisible ? (player.scrap || 0) : null;
+    delete view.players[i].scrapDeck;
+    delete view.players[i].scrapSeen;
     if (i !== seat) {
       view.players[i].handCount = player.hand.length;
       view.players[i].hand = player.hand.map(() => ({ hidden: true }));

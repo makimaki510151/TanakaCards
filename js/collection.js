@@ -18,11 +18,15 @@ export const DAILY_PACK_ID = 'daily';
 export const SERIES0_PACK_ID = 'series-0';
 export const SERIES1_PACK_ID = 'series-1';
 export const SERIES2_PACK_ID = 'series-2';
+export const SERIES25_PACK_ID = 'series-25';
+export const SERIES3_PACK_ID = 'series-3';
 export const PROGRESS_EPOCH = '2026-12-22T06:00:00+09:00';
 
 const SERIES0_IDS = CARDS.filter((card) => card.pack === 'starter' || card.pack === 'series0').map((card) => card.id);
 const SERIES1_IDS = CARDS.filter((card) => card.pack === 'series1').map((card) => card.id);
 const SERIES2_IDS = CARDS.filter((card) => card.pack === 'series2').map((card) => card.id);
+const SERIES25_IDS = CARDS.filter((card) => card.pack === 'series25').map((card) => card.id);
+const SERIES3_IDS = CARDS.filter((card) => card.pack === 'series3').map((card) => card.id);
 
 export const PACKS = [
   {
@@ -58,6 +62,24 @@ export const PACKS = [
     size: PACK_SIZE,
     cost: PACK_COST,
     pool: 'series2',
+    weights: { common: 68, uncommon: 25, rare: 7 },
+  },
+  {
+    id: SERIES25_PACK_ID,
+    name: '第2.5弾パック　必殺',
+    shortName: '第2.5弾　必殺',
+    size: PACK_SIZE,
+    cost: PACK_COST,
+    pool: 'series25',
+    weights: { common: 68, uncommon: 25, rare: 7 },
+  },
+  {
+    id: SERIES3_PACK_ID,
+    name: '第3弾パック　スクラップ',
+    shortName: '第3弾　スクラップ',
+    size: PACK_SIZE,
+    cost: PACK_COST,
+    pool: 'series3',
     weights: { common: 68, uncommon: 25, rare: 7 },
   },
 ];
@@ -169,6 +191,22 @@ export function canUseCard(collection, cardId, copiesNeeded = 1) {
   return ownedCount(collection, cardId) >= copiesNeeded;
 }
 
+export function addPacks(collection, packId, count = 1) {
+  const pack = PACKS.find((item) => item.id === packId);
+  if (!pack || count <= 0) return collection;
+  const packs = collection.packs.slice();
+  for (let i = 0; i < count; i++) {
+    packs.push({
+      uid: `mail-${packId}-${Date.now()}-${i}-${Math.floor(Math.random() * 10000)}`,
+      packId,
+      source: 'mail',
+    });
+  }
+  const next = { ...collection, packs };
+  saveCollection(next);
+  return next;
+}
+
 export function addStones(collection, amount) {
   const next = { ...collection, stones: Math.max(0, (collection.stones || 0) + amount) };
   saveCollection(next);
@@ -233,7 +271,13 @@ export function grantDueDailyPacks(now = new Date()) {
 
 function packPool(pack) {
   if (pack.pool === 'all') return catalogCards();
-  const ids = new Set(pack.pool === 'series2' ? SERIES2_IDS : pack.pool === 'series1' ? SERIES1_IDS : SERIES0_IDS);
+  const ids = new Set(
+    pack.pool === 'series3' ? SERIES3_IDS
+      : pack.pool === 'series25' ? SERIES25_IDS
+        : pack.pool === 'series2' ? SERIES2_IDS
+          : pack.pool === 'series1' ? SERIES1_IDS
+            : SERIES0_IDS,
+  );
   return CARDS.filter((card) => ids.has(card.id));
 }
 
@@ -248,6 +292,8 @@ export function cardPackId(cardOrId) {
   if (!card || card.token) return '';
   if (card.pack === 'series1') return SERIES1_PACK_ID;
   if (card.pack === 'series2') return SERIES2_PACK_ID;
+  if (card.pack === 'series25') return SERIES25_PACK_ID;
+  if (card.pack === 'series3') return SERIES3_PACK_ID;
   if (card.pack === 'starter' || card.pack === 'series0') return SERIES0_PACK_ID;
   return '';
 }

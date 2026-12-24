@@ -19,7 +19,7 @@ import {
 const DURATION_MARKERS = ['永続', 'このターンの間', 'ターンの間', '装備している間', '場にいる間', 'フィールドがある間', 'このフィールドがある間'];
 
 test('汎用効果の定義がある', () => {
-  for (const id of ['rush', 'block', 'multi', 'first', 'pierce', 'drain', 'stealth', 'sturdy', 'regen', 'intimidate']) {
+  for (const id of ['rush', 'block', 'multi', 'first', 'pierce', 'drain', 'stealth', 'sturdy', 'regen', 'intimidate', 'lethal']) {
     assert.ok(KEYWORDS[id], id);
   }
 });
@@ -33,7 +33,8 @@ test('効果のない人物は少数にとどめる', () => {
 
 test('高コスト人物は特殊効果を持つ', () => {
   for (const card of characterCards().filter((c) => c.cost >= 6)) {
-    assert.ok((card.effects || []).length > 0, card.name);
+    const lethal = (card.keywords || []).some((keyword) => keyword.id === 'lethal');
+    assert.ok((card.effects || []).length > 0 || lethal, card.name);
   }
 });
 

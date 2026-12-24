@@ -3,11 +3,21 @@
  * 新しいメールは MAILBOX_MAILS の先頭へ足す。届いた記録は端末に残す。
  */
 
-import { addStones, loadCollection } from './collection.js';
+import { addPacks, addStones, loadCollection } from './collection.js';
 
 const MAILBOX_KEY = 'tanaka.mailbox.v1';
 
 export const MAILBOX_MAILS = [
+  {
+    id: 'series25-series3-launch-2026-12-24',
+    title: '2.5＆3実装記念',
+    body: '第2.5弾「必殺」と第3弾「スクラップ」を追加しました。記念に第2.5弾パックを1つと、第3弾パックを3つお送りします。',
+    stones: 0,
+    packs: [
+      { packId: 'series-25', count: 1 },
+      { packId: 'series-3', count: 3 },
+    ],
+  },
   {
     id: 'equip-rework-apology-2026-12-24',
     title: '装備カード大幅リワークのお知らせとお詫び',
@@ -99,14 +109,25 @@ export function listMailboxMails() {
       return {
         ...mail,
         stones: Math.max(0, Number(mail.stones) || 0),
+        packs: mailPacks(mail),
         read: entry.read,
         claimed: entry.claimed,
       };
     });
 }
 
+function mailPacks(mail) {
+  return (mail?.packs || [])
+    .map((item) => ({ packId: item.packId, count: Math.max(0, Number(item.count) || 0) }))
+    .filter((item) => item.packId && item.count > 0);
+}
+
+function mailHasReward(mail) {
+  return (Math.max(0, Number(mail?.stones) || 0) > 0) || mailPacks(mail).length > 0;
+}
+
 export function mailboxNoticeCount() {
-  return listMailboxMails().filter((mail) => !mail.read || (mail.stones > 0 && !mail.claimed)).length;
+  return listMailboxMails().filter((mail) => !mail.read || (mailHasReward(mail) && !mail.claimed)).length;
 }
 
 export function openMailboxMail(id) {
@@ -125,12 +146,15 @@ export function claimMailboxMail(id) {
   const entry = entryOf(mailbox, id);
   if (!mail || !entry || entry.deleted) return { ok: false, error: 'そのメールはありません。' };
   const stones = Math.max(0, Number(mail.stones) || 0);
-  if (!stones) return { ok: false, error: '受け取るものはありません。' };
+  const packs = mailPacks(mail);
+  if (!stones && !packs.length) return { ok: false, error: '受け取るものはありません。' };
   if (entry.claimed) return { ok: false, error: 'すでに受け取りました。' };
-  const collection = addStones(loadCollection(), stones);
+  let collection = loadCollection();
+  if (stones) collection = addStones(collection, stones);
+  for (const item of packs) collection = addPacks(collection, item.packId, item.count);
   mailbox.delivered[id] = { ...entry, read: true, claimed: true };
   saveMailbox(mailbox);
-  return { ok: true, stones, collection, mail: listMailboxMails().find((item) => item.id === id) };
+  return { ok: true, stones, packs, collection, mail: listMailboxMails().find((item) => item.id === id) };
 }
 
 export function deleteMailboxMail(id) {
@@ -139,8 +163,7 @@ export function deleteMailboxMail(id) {
   const entry = entryOf(mailbox, id);
   if (!mail || !entry || entry.deleted) return { ok: false, error: 'そのメールはありません。' };
   if (!entry.read) return { ok: false, error: '表示したメールだけ消せます。' };
-  const stones = Math.max(0, Number(mail.stones) || 0);
-  if (stones > 0 && !entry.claimed) return { ok: false, error: 'アイテムを受け取ってから消せます。' };
+  if (mailHasReward(mail) && !entry.claimed) return { ok: false, error: 'アイテムを受け取ってから消せます。' };
   mailbox.delivered[id] = { ...entry, deleted: true };
   saveMailbox(mailbox);
   return { ok: true };

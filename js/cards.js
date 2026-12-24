@@ -1,6 +1,8 @@
 /** カードカタログ。画像は持たず、名前と数値・効果文で表す。 */
 
 import { SERIES2_CARDS, SERIES2_KANA } from './series2.js';
+import { SERIES25_CARDS, SERIES25_KANA } from './series25.js';
+import { SERIES3_CARDS, SERIES3_KANA } from './series3.js';
 
 export const CARD_TYPES = {
   character: '人物',
@@ -65,6 +67,11 @@ export const KEYWORDS = {
     id: 'intimidate',
     name: '威圧',
     text: 'この人物が場にいる間、相手の人物の攻撃力を1下げる。',
+  },
+  lethal: {
+    id: 'lethal',
+    name: '必殺',
+    text: 'この人物が相手の人物を攻撃し、ダメージ計算をしたあとで、その人物を破壊する。リーダーには効かない。傘で防いだ攻撃では破壊しない。',
   },
 };
 
@@ -1563,6 +1570,8 @@ export const CARDS = [
     effects: [{ name: '点呼', text: 'このフィールドがある間、ターン終了時、ターンプレイヤーの助っ人が3体以上なら、相手リーダーに1ダメージ。', trigger: 'end_turn', op: 'damage_leader_if_helpers', need: 3, value: 1 }],
   }),
   ...SERIES2_CARDS,
+  ...SERIES25_CARDS,
+  ...SERIES3_CARDS,
 ];
 
 const LEADER_KITS = {
@@ -1769,6 +1778,8 @@ const CARD_KANA = {
   tsuyoguchi: 'つうようぐち',
   'asa-tenko': 'あさのてんこ',
   ...SERIES2_KANA,
+  ...SERIES25_KANA,
+  ...SERIES3_KANA,
 };
 
 for (const card of CARDS) {
@@ -1799,6 +1810,14 @@ export function cardUsesClamor(cardOrId) {
   return texts.includes('喧噪');
 }
 
+export function cardUsesScrap(cardOrId) {
+  const card = typeof cardOrId === 'string' ? getCard(cardOrId) : cardOrId;
+  if (!card) return false;
+  if (card.usesScrap) return true;
+  const texts = [...(card.effects || []), ...(card.leaderEffects || [])].map((effect) => effect.text || '').join('');
+  return texts.includes('スクラップ');
+}
+
 export function catalogCards() {
   return CARDS.filter((card) => !card.token);
 }
@@ -1819,6 +1838,12 @@ export const TEXT_TERMS = [
     text: '喧噪',
     title: '喧噪',
     body: '喧噪は、そのプレイヤーがこの試合で使った発言の回数です。発言が解決したあとで1増えます。今使っている発言は、まだ数えません。カウンターの発言も数えます。喧噪を使うカードがデッキにあるときだけ、自分の喧噪数を表示します。相手の喧噪数は、相手の喧噪使用カードを見てから表示します。',
+  },
+  {
+    id: 'scrap',
+    text: 'スクラップ',
+    title: 'スクラップ',
+    body: 'スクラップは、装備を上書きしたとき、はがしたとき、手札に戻したときに、その行動をしたプレイヤーが1得ます。人物の退場で外れた装備では増えません。上限はありません。墓地から装備を手札に戻しただけでは増えません。スクラップを使うカードがデッキにあるときだけ表示します。',
   },
 ];
 
@@ -2144,6 +2169,56 @@ export const SERIES2_OFFLINE_DECKS = [
   },
 ];
 
+export const SERIES25_OFFLINE_DECKS = [
+  {
+    id: 'series25-lethal',
+    name: '必殺の前線デッキ',
+    leaderId: 'nishida',
+    cards: [
+      'sugawara', 'sugawara', 'sugawara',
+      'sugiyama', 'sugiyama', 'sugiyama',
+      'otsuka', 'otsuka',
+      'imai', 'imai',
+      'uchida', 'uchida',
+      'fujiwara', 'fujiwara',
+      'kitamura', 'kitamura',
+      'tatamimasu', 'tatamimasu', 'tatamimasu',
+      'mada-tatemasu', 'mada-tatemasu',
+      'koko-makasero', 'koko-makasero',
+      'shikomi-tebukuro', 'shikomi-tebukuro',
+      'furui-keibo', 'furui-keibo',
+      'iwata',
+      'oikomi',
+      'saigo-no-hitoshii',
+    ],
+  },
+];
+
+export const SERIES3_OFFLINE_DECKS = [
+  {
+    id: 'series3-scrap',
+    name: 'スクラップの作業デッキ',
+    leaderId: 'kubo',
+    cards: [
+      'masuda', 'masuda', 'masuda',
+      'kono', 'kono',
+      'kikuchi', 'kikuchi',
+      'fukushima', 'fukushima',
+      'hamada', 'hamada',
+      'kessoku-band', 'kessoku-band', 'kessoku-band',
+      'yobi-neji', 'yobi-neji',
+      'hazushite', 'hazushite', 'hazushite',
+      'sore-kashite', 'sore-kashite',
+      'sutenaide', 'sutenaide',
+      'kuminaoshimasu', 'kuminaoshimasu',
+      'soko-hazushite', 'soko-hazushite',
+      'haiki-seal',
+      'shizai-okiba',
+      'sagyodai',
+    ],
+  },
+];
+
 export function offlineDecks() {
-  return [...STARTER_DECKS, ...SERIES1_OFFLINE_DECKS, ...SERIES2_OFFLINE_DECKS];
+  return [...STARTER_DECKS, ...SERIES1_OFFLINE_DECKS, ...SERIES2_OFFLINE_DECKS, ...SERIES25_OFFLINE_DECKS, ...SERIES3_OFFLINE_DECKS];
 }
