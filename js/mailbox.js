@@ -9,6 +9,12 @@ const MAILBOX_KEY = 'tanaka.mailbox.v1';
 
 export const MAILBOX_MAILS = [
   {
+    id: 'equip-rework-apology-2026-12-24',
+    title: '装備カード大幅リワークのお知らせとお詫び',
+    body: '装備カードの効果を見直しました。数字だけの装備を減らし、条件や誘発で役割が分かれるようにしています。お詫びとして田中石を30個お送りします。',
+    stones: 30,
+  },
+  {
     id: 'mailbox-created-2026-12-24',
     title: 'メールボックス',
     body: 'メールボックス作ったで',
