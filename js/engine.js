@@ -1126,7 +1126,7 @@ function applyCounterEffects(state, seat, card, targetUid = null) {
       if (info?.kind === 'unit') info.unit.lethalImmuneTurn = true;
     }
     if (ef.op === 'counter_cancel_draw_if_scrap' && scrapOf(state, seat) >= (ef.need || 2)) drawCards(state, seat, 1);
-    if (ef.op === 'strip_foe_equip' && targetUid) stripEquip(state, targetUid, seat, 'strip');
+    if ((ef.op === 'strip_foe_equip' || ef.op === 'strip_any_equip') && targetUid) stripEquip(state, targetUid, seat, 'strip');
     if (ef.op === 'counter_cancel_draw') drawCards(state, seat, 1);
     if (ef.op === 'counter_cancel_damage') {
       dealDamage(state, { unit: state.players[opponentOf(seat)].leader, kind: 'leader' }, ef.value || 0);
@@ -1973,8 +1973,11 @@ function playFromHand(state, seat, uid, targetUid, extra = {}) {
     if (card.type === 'speech') consumeSpeechCostMods(state, seat, held.uid);
     if (card.needsTarget) {
       const targets = legalTargets(state, seat, card, card.needsTarget);
-      if (!targetUid) return { ok: false, error: 'need_target', targets };
-      if (!targets.includes(targetUid)) return { ok: false, error: 'その対象は選べません' };
+      if (!targetUid) {
+        if (!card.optionalTarget) return { ok: false, error: 'need_target', targets };
+      } else if (!targets.includes(targetUid)) {
+        return { ok: false, error: 'その対象は選べません' };
+      }
     }
     log(state, `${p.name}が「${card.name}」で返した`, [card.id], seat);
     const stack = [...state.pending.stack, { seat, cardId: card.id, kind: 'counter', targetUid: targetUid || null }];

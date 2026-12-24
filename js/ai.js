@@ -317,6 +317,14 @@ export function chooseConfirmAction(state, seat) {
     const card = getCard(held.cardId);
     if (!card?.needsTarget) return { type: 'play', uid: held.uid };
     const targets = listLegalTargets(state, seat, card.id);
+    if (card.optionalTarget) {
+      const foe = state.players[seat === 0 ? 1 : 0];
+      const foeIds = new Set([foe.leader.uid, ...foe.board.map((unit) => unit.uid)]);
+      const foeTarget = targets.find((uid) => foeIds.has(uid));
+      return foeTarget
+        ? { type: 'play', uid: held.uid, targetUid: foeTarget }
+        : { type: 'play', uid: held.uid };
+    }
     if (targets.length) return { type: 'play', uid: held.uid, targetUid: targets[0] };
   }
   return { type: 'pass_confirm' };
