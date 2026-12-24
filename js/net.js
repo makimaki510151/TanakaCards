@@ -3,7 +3,10 @@
  * - ホストが部屋コード付き Peer ID を公開
  * - ゲストは DataChannel でホストへ接続
  * - 操作はホストへ送り、ホストが権威的に状態を配信
+ * - フレンド招待は、端末ごとのフレンドIDで待ち合わせる
  */
+
+import { friendPeerId } from './friends.js';
 
 const PEER_CDN = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
 const PEER_PREFIX = 'tanaka-';
@@ -246,6 +249,179 @@ export function createNet({ role, roomCode, onEvent, onStatus }) {
     sendToHost,
     broadcast,
     sendTo,
+    destroy,
+  };
+}
+
+function bindMatchConnection(conn, role, onEvent, onStatus) {
+  conn.__match = true;
+  const peerId = conn.peer;
+  const emit = (data) => onEvent?.({ from: role === 'guest' ? 'host' : peerId, data });
+  conn.on('data', emit);
+  conn.on('close', () => {
+    onStatus?.({ msg: '相手との接続が切れました', kind: 'warn' });
+    emit(role === 'guest' ? { type: 'host_left' } : { type: 'peer_left', peerId });
+  });
+  conn.on('error', (e) => {
+    onStatus?.({ msg: `接続エラー: ${e?.type || e?.message || e}`, kind: 'error' });
+  });
+  return peerId;
+}
+
+/**
+ * フレンド招待で開いた DataChannel を、部屋と同じホスト権威の通信にする。
+ * 招待した側がホスト、受けた側がゲスト。
+ */
+export function createNetFromConnection({ role, conn, onEvent, onStatus }) {
+  const peerId = bindMatchConnection(conn, role, onEvent, onStatus);
+  const status = (msg, kind = 'info') => onStatus?.({ msg, kind });
+  status(role === 'host' ? 'フレンドの招待を送りました' : 'フレンドの招待を受けました', 'ok');
+  return {
+    role,
+    friendMatch: true,
+    get roomCode() { return 'フレンド'; },
+    get peerId() { return peerId; },
+    get clientCount() { return role === 'host' && conn.open ? 1 : 0; },
+    get connected() { return Boolean(conn?.open); },
+    async start() {
+      return { roomCode: 'フレンド', peerId };
+    },
+    async reconnect() {
+      throw new Error('フレンドの招待は、もう一度送ってください');
+    },
+    sendToHost(data) {
+      if (role !== 'guest' || !conn.open) return false;
+      conn.send(data);
+      return true;
+    },
+    broadcast(data) {
+      if (role !== 'host' || !conn.open) return;
+      conn.send(data);
+    },
+    sendTo(_peerIdTarget, data) {
+      if (role !== 'host' || !conn.open) return;
+      conn.send(data);
+    },
+    destroy() {
+      try { conn.close(); } catch (_) { /* ignore */ }
+    },
+  };
+}
+
+/**
+ * ゲームを開いているあいだ、自分のフレンドIDで招待を待つ。
+ */
+export function createPresence({ code, onEvent, onStatus }) {
+  const peerId = friendPeerId(code);
+  let peer = null;
+  let ready = false;
+  let destroyed = false;
+  let myId = null;
+
+  const status = (msg, kind = 'info') => onStatus?.({ msg, kind });
+
+  function watchIncoming(conn) {
+    conn.on('data', (data) => {
+      if (conn.__match) return;
+      onEvent?.({ from: conn.peer, conn, data });
+    });
+    conn.on('close', () => {
+      if (conn.__match) return;
+      onEvent?.({ from: conn.peer, conn, data: { type: 'invite_closed' } });
+    });
+  }
+
+  async function start() {
+    destroyed = false;
+    await ensurePeerJS();
+    peer = new PeerCtor(peerId, { debug: 1 });
+    await new Promise((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error('フレンドの接続がタイムアウトしました')), 15000);
+      peer.on('open', (id) => {
+        clearTimeout(t);
+        myId = id;
+        ready = true;
+        status('フレンドの招待を受けられます', 'ok');
+        resolve(id);
+      });
+      peer.on('error', (err) => {
+        status(`Peerエラー: ${err.type || err.message}`, 'error');
+        if (!ready) {
+          clearTimeout(t);
+          reject(err);
+        }
+      });
+      peer.on('disconnected', () => {
+        if (destroyed) return;
+        try { peer.reconnect(); } catch (_) { /* ignore */ }
+      });
+    });
+    peer.on('connection', (conn) => {
+      watchIncoming(conn);
+    });
+    return { peerId: myId };
+  }
+
+  function sendInvite(targetCode, data, { connectMs = 12000, replyMs = 60000 } = {}) {
+    if (!peer || peer.destroyed || !ready) return Promise.reject(new Error('フレンドの準備ができていません'));
+    const targetId = friendPeerId(targetCode);
+    if (!targetId) return Promise.reject(new Error('フレンドコードを確認してください'));
+    const conn = peer.connect(targetId, { reliable: true });
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      let replyTimer = null;
+      const finish = (fn, value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(connectTimer);
+        clearTimeout(replyTimer);
+        fn(value);
+      };
+      const connectTimer = setTimeout(() => {
+        try { conn.close(); } catch (_) { /* ignore */ }
+        finish(reject, new Error('相手がゲームを開いていません'));
+      }, connectMs);
+      conn.on('open', () => {
+        clearTimeout(connectTimer);
+        conn.send(data);
+        replyTimer = setTimeout(() => {
+          try { conn.close(); } catch (_) { /* ignore */ }
+          finish(reject, new Error('相手が応答しませんでした'));
+        }, replyMs);
+      });
+      conn.on('data', (msg) => {
+        if (conn.__match || msg?.type !== 'invite_reply') return;
+        finish(resolve, { conn, msg });
+      });
+      conn.on('error', (err) => {
+        const type = err?.type || '';
+        finish(reject, new Error(type === 'peer-unavailable' ? '相手がゲームを開いていません' : (err?.message || '招待が届きませんでした')));
+      });
+      conn.on('close', () => {
+        finish(reject, new Error('招待の接続が切れました'));
+      });
+    });
+  }
+
+  function reply(conn, data) {
+    if (!conn?.open) return false;
+    conn.send(data);
+    return true;
+  }
+
+  function destroy() {
+    destroyed = true;
+    ready = false;
+    try { peer?.destroy(); } catch (_) { /* ignore */ }
+    peer = null;
+  }
+
+  return {
+    get peerId() { return myId; },
+    get connected() { return Boolean(ready && !destroyed && peer && !peer.destroyed); },
+    start,
+    sendInvite,
+    reply,
     destroy,
   };
 }
