@@ -1062,7 +1062,7 @@ export const CARDS = [
     rarity: 'rare',
     effects: [{
       name: '号令締め',
-      text: 'ターン終了時、攻撃した人数に応じて1ダメージ。最大2。',
+      text: 'ターン終了時、攻撃した人数に応じて1ダメージ。最大2回。',
       trigger: 'end_turn',
       op: 'damage_foe_leader_per_attack',
       value: 1,

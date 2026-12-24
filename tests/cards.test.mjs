@@ -232,7 +232,7 @@ test('耳栓は堅牢を持たず、締めの効果名は効果ごとに分か�
   assert.equal(getCard('ijou').effects[0].name, '一斉打ち');
   assert.equal(getCard('necktie').effects[0].name, '結び');
   assert.equal(getCard('shime-gorei').effects[0].name, '号令締め');
-  assert.equal(getCard('shime-gorei').effects[0].text, 'ターン終了時、攻撃した人数に応じて1ダメージ。最大2。');
+  assert.equal(getCard('shime-gorei').effects[0].text, 'ターン終了時、攻撃した人数に応じて1ダメージ。最大2回。');
   assert.deepEqual(getCard('honjitsu-shime').effects.map((effect) => effect.name), ['締めの一撃', '締めの引き']);
   const shime = [];
   for (const card of catalogCards()) {
