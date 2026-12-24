@@ -118,6 +118,7 @@ function makePlayer(name, deck, isCPU = false) {
     speechListenUsed: false,
     speechPingUsed: false,
     hecklerSpeechUsed: false,
+    allyDeathAtk: 0,
     firstSpeechUsed: false,
     nextSpeechCut: 0,
     nextSpeechHalfCut: 0,
@@ -432,6 +433,15 @@ function applyLeaderEffects(state, seat, trigger, ctx = {}) {
     if (ef.op === 'look_top') beginLook(state, seat, ef.value || 3);
     if (ef.op === 'damage_enemy_leader') {
       dealDamage(state, { unit: state.players[opponentOf(seat)].leader, kind: 'leader' }, ef.value || 0);
+    }
+    if (ef.op === 'buff_leader_atk_on_ally_death') {
+      const cap = ef.max ?? 5;
+      const current = p.allyDeathAtk || 0;
+      const gain = Math.min(ef.value || 1, Math.max(0, cap - current));
+      if (gain > 0) {
+        p.allyDeathAtk = current + gain;
+        log(state, `${getCard(p.leaderId).name}の攻撃力を+${gain}した`, [p.leaderId], seat);
+      }
     }
     if (ef.op === 'damage_enemy_unit') {
       const target = state.players[opponentOf(seat)].board[0];
@@ -964,7 +974,10 @@ export function computedAtk(state, seat, unit, kind) {
   let atk = (kind === 'leader' ? (card?.leaderAtk ?? card?.atk ?? 0) : (card?.atk || 0))
     + (unit.bonusAtk || 0)
     + tempBonus(unit, 'atk');
-  if (kind === 'leader') atk += leaderPassive(state, seat, 'leader_atk');
+  if (kind === 'leader') {
+    atk += leaderPassive(state, seat, 'leader_atk');
+    atk += state.players[seat].allyDeathAtk || 0;
+  }
   if (eq) {
     if (kind === 'leader' && eq.leaderAtk) atk += eq.leaderAtk;
     else atk += eq.atk || 0;
@@ -2440,6 +2453,7 @@ function endTurn(state, seat) {
   afterChange(state);
   if (state.phase !== 'over') {
     expireTempBuffs(state);
+    p.allyDeathAtk = 0;
     afterChange(state);
   }
   if (state.phase === 'over') return { ok: true };

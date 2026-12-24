@@ -282,6 +282,51 @@ test('盾の留め具はブロック持ちだけ体力と堅牢を与える', ()
   );
 });
 
+function killAlly(state, uid) {
+  state.players[0].cost = 10;
+  state.players[0].hand = [{ uid: `kill-${uid}`, cardId: 'honki' }];
+  const played = applyAction(state, 0, { type: 'play', uid: `kill-${uid}`, targetUid: uid });
+  assert.equal(played.ok, true, played.error);
+  return settle(played.state);
+}
+
+test('石川さんの奮起は味方の退場でリーダーの攻撃力を上げ、最大5で自分のターン終了時に戻る', () => {
+  let state = match('ishikawa');
+  assert.equal(getCard('ishikawa').leaderAtk, 1);
+  assert.equal(getCard('ishikawa').leaderHp, 26);
+  assert.equal(state.players[0].leader.atk, 1);
+  assert.equal(state.players[0].leader.hp, 26);
+  const foeHp = state.players[1].leader.hp;
+  state.players[0].board = [boardUnit('fallen', 'yamashita')];
+  state = killAlly(state, 'fallen');
+  assert.equal(state.players[0].leader.atk, 2);
+  assert.equal(state.players[1].leader.hp, foeHp);
+
+  state.players[0].board = Array.from({ length: 5 }, (_, index) => boardUnit(`more-${index}`, 'yamashita'));
+  for (let index = 0; index < 5; index++) state = killAlly(state, `more-${index}`);
+  assert.equal(state.players[0].leader.atk, 6);
+
+  state = settle(applyAction(state, 0, { type: 'end_turn' }).state);
+  assert.equal(state.players[0].leader.atk, 1);
+});
+
+test('石川さんの奮起は相手のターンに得た攻撃力を自分のターンまで残す', () => {
+  let state = match('ishikawa', 'tanaka');
+  state = settle(applyAction(state, 0, { type: 'end_turn' }).state);
+  state.players[0].board = [boardUnit('fallen', 'yamashita')];
+  state.players[1].cost = 10;
+  state.players[1].hand = [{ uid: 'foe-hit', cardId: 'honki' }];
+  const played = applyAction(state, 1, { type: 'play', uid: 'foe-hit', targetUid: 'fallen' });
+  assert.equal(played.ok, true, played.error);
+  state = settle(played.state);
+  assert.equal(state.players[0].leader.atk, 2);
+  state = settle(applyAction(state, 1, { type: 'end_turn' }).state);
+  assert.equal(state.active, 0);
+  assert.equal(state.players[0].leader.atk, 2);
+  state = settle(applyAction(state, 0, { type: 'end_turn' }).state);
+  assert.equal(state.players[0].leader.atk, 1);
+});
+
 test('CPUは根回しと声かけを自分で決める', () => {
   let look = match('yoshida');
   const lookAction = nextAiAction(look, 0);
