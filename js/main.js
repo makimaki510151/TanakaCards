@@ -33,6 +33,7 @@ import {
 import {
   PACKS,
   SHOP_PACKS,
+  cardMatchesPack,
   applyTrade,
   validateTradeOffer,
   validateTradeReceive,
@@ -98,6 +99,7 @@ const app = {
   pendingChoice: null,
   graveView: null,
   collectionFilter: 'all',
+  collectionPackFilter: 'all',
   collectionQuery: '',
   collectionSort: 'default',
   collectionOrder: 'asc',
@@ -106,10 +108,12 @@ const app = {
   shopPackFilter: 'all',
   shopOpenUid: '',
   deckFilter: 'all',
+  deckPackFilter: 'all',
   deckQuery: '',
   deckSort: 'default',
   deckOrder: 'asc',
   deckOwnedOnly: false,
+  tradePackFilter: 'all',
   lobbyTab: 'prep',
   leaderQuery: '',
   leaderSort: 'default',
@@ -615,16 +619,33 @@ function inspectableIds(filter = 'all') {
   return catalogCards().filter((card) => filter === 'all' || card.type === filter).map((card) => card.id);
 }
 
-function visibleCards(filter, query, sort, order) {
-  const list = catalogCards().filter((card) => (filter === 'all' || card.type === filter) && cardMatchesQuery(card, query));
+function visibleCards(filter, query, sort, order, packFilter = 'all') {
+  const list = catalogCards().filter((card) => (
+    (filter === 'all' || card.type === filter)
+    && cardMatchesPack(card, packFilter)
+    && cardMatchesQuery(card, query)
+  ));
   return sortCards(list, sort, order);
 }
 
-function ownedVisibleCards(filter, query, sort, order, ownedOnly) {
-  const cards = visibleCards(filter, query, sort, order);
+function ownedVisibleCards(filter, query, sort, order, ownedOnly, packFilter = 'all') {
+  const cards = visibleCards(filter, query, sort, order, packFilter);
   if (!ownedOnly) return cards;
   const collection = loadCollection();
   return cards.filter((card) => ownedCount(collection, card.id) > 0);
+}
+
+function renderPackFilters(root, current, onPick) {
+  if (!root) return;
+  root.replaceChildren();
+  for (const [id, label] of [['all', 'すべて'], ...SHOP_PACKS.map((pack) => [pack.id, pack.shortName || pack.name])]) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    button.classList.toggle('active', current === id);
+    button.onclick = () => onPick(id);
+    root.append(button);
+  }
 }
 
 function openCardInspect(cardId, extra = {}) {
@@ -1799,8 +1820,12 @@ function renderCollection() {
     b.onclick = () => { app.collectionFilter = id; renderCollection(); };
     filters.append(b);
   }
+  renderPackFilters($('#collection-pack-filters'), app.collectionPackFilter, (id) => {
+    app.collectionPackFilter = id;
+    renderCollection();
+  });
   $('#collection-owned-only').checked = app.collectionOwnedOnly;
-  const cards = ownedVisibleCards(app.collectionFilter, app.collectionQuery, app.collectionSort, app.collectionOrder, app.collectionOwnedOnly);
+  const cards = ownedVisibleCards(app.collectionFilter, app.collectionQuery, app.collectionSort, app.collectionOrder, app.collectionOwnedOnly, app.collectionPackFilter);
   const ids = cards.map((card) => card.id);
   $('#collection-empty').hidden = cards.length > 0;
   const grid = $('#collection-grid');
@@ -1893,12 +1918,16 @@ function renderDeckEditor() {
     b.onclick = () => { app.deckFilter = id; renderDeckEditor(); };
     filters.append(b);
   }
+  renderPackFilters($('#deck-pack-filters'), app.deckPackFilter, (id) => {
+    app.deckPackFilter = id;
+    renderDeckEditor();
+  });
 
   $('#deck-owned-only').checked = app.deckOwnedOnly;
   const catalog = $('#deck-catalog');
   catalog.replaceChildren();
   const collection = loadCollection();
-  const deckCatalog = ownedVisibleCards(app.deckFilter, app.deckQuery, app.deckSort, app.deckOrder, app.deckOwnedOnly);
+  const deckCatalog = ownedVisibleCards(app.deckFilter, app.deckQuery, app.deckSort, app.deckOrder, app.deckOwnedOnly, app.deckPackFilter);
   const catalogIds = deckCatalog.map((card) => card.id);
   const inDeck = {};
   for (const id of app.editingDeck.cards) inDeck[id] = (inDeck[id] || 0) + 1;
@@ -2276,12 +2305,20 @@ function renderTrade() {
     if (spare <= 0) delete app.tradeDraft.cards[id];
     else if (app.tradeDraft.cards[id] > spare) app.tradeDraft.cards[id] = spare;
   }
-  const ownedIds = Object.keys(collection.owned || {}).filter((id) => tradeableCount(collection, id, decks) > 0 && getCard(id));
+  renderPackFilters($('#trade-pack-filters'), app.tradePackFilter, (id) => {
+    app.tradePackFilter = id;
+    renderTrade();
+  });
+  const ownedIds = Object.keys(collection.owned || {}).filter((id) => (
+    tradeableCount(collection, id, decks) > 0
+    && getCard(id)
+    && cardMatchesPack(id, app.tradePackFilter)
+  ));
   ownedIds.sort((a, b) => getCard(a).name.localeCompare(getCard(b).name, 'ja'));
   if (!ownedIds.length) {
     const empty = document.createElement('p');
     empty.className = 'hint';
-    empty.textContent = '出せるカードはありません。';
+    empty.textContent = app.tradePackFilter === 'all' ? '出せるカードはありません。' : 'このパックで出せるカードはありません。';
     list.append(empty);
   }
   for (const id of ownedIds) {

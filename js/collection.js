@@ -36,6 +36,7 @@ export const PACKS = [
   {
     id: SERIES0_PACK_ID,
     name: '第0弾パック',
+    shortName: '第0弾',
     size: PACK_SIZE,
     cost: PACK_COST,
     pool: 'series0',
@@ -44,6 +45,7 @@ export const PACKS = [
   {
     id: SERIES1_PACK_ID,
     name: '第1弾パック　召喚',
+    shortName: '第1弾　召喚',
     size: PACK_SIZE,
     cost: PACK_COST,
     pool: 'series1',
@@ -52,6 +54,7 @@ export const PACKS = [
   {
     id: SERIES2_PACK_ID,
     name: '第2弾パック　喧噪',
+    shortName: '第2弾　喧噪',
     size: PACK_SIZE,
     cost: PACK_COST,
     pool: 'series2',
@@ -238,6 +241,20 @@ export function packCards(packId) {
   const pack = PACKS.find((item) => item.id === packId);
   if (!pack) return [];
   return packPool(pack).filter((card) => !card.token);
+}
+
+export function cardPackId(cardOrId) {
+  const card = typeof cardOrId === 'string' ? getCard(cardOrId) : cardOrId;
+  if (!card || card.token) return '';
+  if (card.pack === 'series1') return SERIES1_PACK_ID;
+  if (card.pack === 'series2') return SERIES2_PACK_ID;
+  if (card.pack === 'starter' || card.pack === 'series0') return SERIES0_PACK_ID;
+  return '';
+}
+
+export function cardMatchesPack(cardOrId, packFilter = 'all') {
+  if (!packFilter || packFilter === 'all') return true;
+  return cardPackId(cardOrId) === packFilter;
 }
 
 function pickRarity(weights, rng) {
