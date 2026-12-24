@@ -709,7 +709,7 @@ export function computedAtk(state, seat, unit, kind) {
     else atk += eq.atk || 0;
     atk += namedEquipBonus(eq, card, 'atk');
     atk += keywordEquipBonus(eq, unit, kind, 'atk');
-    if (kind === 'unit' && eq.helperAtk) {
+    if (eq.helperAtk) {
       atk += Math.min(eq.helperAtkMax || eq.helperAtk, helperCount(state, seat) * eq.helperAtk);
     }
   }
