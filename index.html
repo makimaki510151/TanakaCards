@@ -789,6 +789,17 @@
     </div>
     <button class="inspect-arrow" id="btn-inspect-next" type="button" aria-label="次のカード">›</button>
   </div>
+  <div class="overlay" id="deck-unsaved-overlay" hidden>
+    <div class="panel">
+      <h2>保存していない変更</h2>
+      <p>デッキの変更がまだ保存されていません。</p>
+      <div class="row-actions">
+        <button class="btn primary" id="btn-deck-unsaved-save" type="button">保存して続ける</button>
+        <button class="btn" id="btn-deck-unsaved-discard" type="button">保存せずに続ける</button>
+        <button class="btn ghost" id="btn-deck-unsaved-cancel" type="button">編集に戻る</button>
+      </div>
+    </div>
+  </div>
   <div class="toast" id="toast" hidden></div>
   <script type="module" src="./js/main.js"></script>
 </body>
