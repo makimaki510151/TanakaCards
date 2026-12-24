@@ -17,9 +17,12 @@ import {
   addFriend,
   formatFriendCode,
   hasFriend,
+  normalizeFriendCode,
   listFriends,
   myFriendCode,
+  rememberRemoteName,
   removeFriend,
+  renameFriend,
 } from './friends.js';
 import {
   catalogCards,
@@ -101,6 +104,8 @@ const app = {
   pendingInvite: null,
   inviting: false,
   friendMatch: false,
+  friendCode: '',
+  editingFriendCode: '',
   game: null,
   localSeat: 0,
   viewingSeat: 0,
@@ -2697,6 +2702,7 @@ function handleNetEvent({ from, data }) {
       broadcastLobby();
       if (app.friendMatch && app.lobbyPlayers.length >= 2) {
         setLobbyStatus('フレンドが参加しました。対戦を開始できます');
+        noteFriendName(app.friendCode, data.name);
       }
       return;
     }
@@ -2760,6 +2766,10 @@ function handleNetEvent({ from, data }) {
     app.lobbyPlayers = data.players || [];
     renderLobby();
     setLobbyStatus('ロビーに入りました。ホストの開始を待ちます');
+    if (app.friendMatch) {
+      const host = app.lobbyPlayers.find((player) => player.isHost);
+      noteFriendName(app.friendCode, host?.name);
+    }
     return;
   }
   if (data.type === 'trade_offer') {
@@ -2910,11 +2920,51 @@ function renderFriends() {
   const friends = listFriends();
   $('#friend-empty').hidden = friends.length > 0;
   const list = $('#friend-list');
+  const draftName = list.querySelector('.friend-rename input')?.value;
   list.replaceChildren();
   for (const friend of friends) {
     const item = document.createElement('article');
     item.className = 'pack-item';
     item.innerHTML = `<strong>${escapeHtml(friend.name)}</strong><span class="hint">${escapeHtml(friend.displayCode)}</span>`;
+    if (app.editingFriendCode === friend.code) {
+      const editor = document.createElement('div');
+      editor.className = 'friend-rename';
+      const input = document.createElement('input');
+      input.maxLength = 12;
+      input.value = draftName ?? (friend.custom ? friend.name : '');
+      input.placeholder = friend.remoteName || '相手の名前';
+      input.setAttribute('aria-label', '識別名');
+      const editorActions = document.createElement('div');
+      editorActions.className = 'row-actions';
+      const save = document.createElement('button');
+      save.className = 'btn primary';
+      save.type = 'button';
+      save.textContent = '保存';
+      save.onclick = () => {
+        const result = renameFriend(friend.code, input.value);
+        if (!result.ok) {
+          toast(result.error);
+          return;
+        }
+        app.editingFriendCode = '';
+        renderFriends();
+        toast(input.value.trim() ? '識別名を変えました' : '相手の名前に戻しました');
+      };
+      const cancel = document.createElement('button');
+      cancel.className = 'btn';
+      cancel.type = 'button';
+      cancel.textContent = 'やめる';
+      cancel.onclick = () => {
+        app.editingFriendCode = '';
+        renderFriends();
+      };
+      editorActions.append(save, cancel);
+      editor.append(input, editorActions);
+      item.append(editor);
+      list.append(item);
+      input.focus();
+      continue;
+    }
     const actions = document.createElement('div');
     actions.className = 'row-actions';
     const invite = document.createElement('button');
@@ -2922,6 +2972,14 @@ function renderFriends() {
     invite.type = 'button';
     invite.textContent = '招待';
     invite.onclick = () => inviteFriend(friend.code);
+    const rename = document.createElement('button');
+    rename.className = 'btn';
+    rename.type = 'button';
+    rename.textContent = '名前';
+    rename.onclick = () => {
+      app.editingFriendCode = friend.code;
+      renderFriends();
+    };
     const remove = document.createElement('button');
     remove.className = 'btn';
     remove.type = 'button';
@@ -2929,12 +2987,19 @@ function renderFriends() {
     remove.onclick = () => {
       const result = removeFriend(friend.code);
       if (!result.ok) toast(result.error);
+      if (app.editingFriendCode === friend.code) app.editingFriendCode = '';
       renderFriends();
     };
-    actions.append(invite, remove);
+    actions.append(invite, rename, remove);
     item.append(actions);
     list.append(item);
   }
+}
+
+function noteFriendName(code, remoteName) {
+  if (!code || !remoteName) return;
+  rememberRemoteName(code, remoteName);
+  if ($('#screen-friends')?.classList.contains('active')) renderFriends();
 }
 
 function openFriends() {
@@ -3059,6 +3124,8 @@ async function inviteFriend(code) {
       try { result.conn.close(); } catch (_) { /* ignore */ }
       return;
     }
+    noteFriendName(code, result.msg.name);
+    app.friendCode = code;
     openFriendMatch('host', result.conn);
   } catch (error) {
     toast(error?.message || '招待が届きませんでした');
@@ -3103,10 +3170,15 @@ function handlePresenceEvent({ conn, data }) {
     app.presence?.reply(conn, { type: 'invite_reply', ok: false, reason: 'busy' });
     return;
   }
+  noteFriendName(data.fromCode, data.fromName);
+  const shownName = listFriends().find((friend) => friend.code === normalizeFriendCode(data.fromCode))?.name
+    || data.fromName
+    || '相手';
   app.pendingInvite = {
     conn,
     fromCode: data.fromCode,
-    fromName: data.fromName || '相手',
+    fromName: shownName,
+    remoteName: data.fromName || '',
     waitingReady: false,
   };
   $('#friend-invite-text').textContent = `${app.pendingInvite.fromName}から対戦の招待が届きました。受けると、部屋コードなしで対戦と交換ができます。`;
@@ -3117,10 +3189,12 @@ function acceptFriendInvite() {
   const pending = app.pendingInvite;
   if (!pending) return;
   if (!requireDeck()) return;
-  if (!hasFriend(pending.fromCode)) addFriend(pending.fromCode, pending.fromName);
+  if (!hasFriend(pending.fromCode)) addFriend(pending.fromCode);
+  noteFriendName(pending.fromCode, pending.remoteName);
+  app.friendCode = pending.fromCode;
   pending.waitingReady = true;
   $('#friend-invite-overlay').hidden = true;
-  app.presence?.reply(pending.conn, { type: 'invite_reply', ok: true });
+  app.presence?.reply(pending.conn, { type: 'invite_reply', ok: true, name: playerName() });
   toast('招待を受けました。接続しています');
 }
 

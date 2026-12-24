@@ -41,6 +41,25 @@ function randomCode() {
   return out;
 }
 
+function cleanName(value) {
+  return String(value || '').trim().slice(0, 12);
+}
+
+function friendLabel(friend) {
+  if (friend.custom && friend.name) return friend.name;
+  return friend.remoteName || (friend.custom ? friend.name : '') || formatFriendCode(friend.code);
+}
+
+function readFriend(friend) {
+  const code = normalizeFriendCode(friend?.code);
+  const name = cleanName(friend?.name);
+  const remoteName = cleanName(friend?.remoteName);
+  const custom = friend?.custom == null
+    ? Boolean(name) && name !== code && name !== formatFriendCode(code)
+    : Boolean(friend.custom);
+  return { code, name, remoteName, custom };
+}
+
 function loadState() {
   const raw = store().getItem(FRIEND_KEY);
   if (!raw) return emptyFriends();
@@ -49,12 +68,7 @@ function loadState() {
     const friends = Array.isArray(data?.friends) ? data.friends : [];
     return {
       myCode: normalizeFriendCode(data?.myCode) || '',
-      friends: friends
-        .map((friend) => ({
-          code: normalizeFriendCode(friend?.code),
-          name: String(friend?.name || '').trim().slice(0, 12),
-        }))
-        .filter((friend) => friend.code),
+      friends: friends.map(readFriend).filter((friend) => friend.code),
     };
   } catch (_) {
     return emptyFriends();
@@ -95,7 +109,7 @@ export function listFriends() {
   return loadState().friends
     .map((friend) => ({
       ...friend,
-      name: friend.name || formatFriendCode(friend.code),
+      name: friendLabel(friend),
       displayCode: formatFriendCode(friend.code),
     }))
     .sort((a, b) => a.name.localeCompare(b.name, 'ja') || a.code.localeCompare(b.code));
@@ -114,10 +128,41 @@ export function addFriend(value, name = '') {
   if (state.friends.some((friend) => friend.code === code)) {
     return { ok: false, error: 'すでに追加しています。' };
   }
-  const label = String(name || '').trim().slice(0, 12) || formatFriendCode(code);
-  state.friends.push({ code, name: label });
+  const customName = cleanName(name);
+  const friend = {
+    code,
+    name: customName,
+    remoteName: '',
+    custom: Boolean(customName),
+  };
+  state.friends.push(friend);
   saveState(state);
-  return { ok: true, friend: { code, name: label, displayCode: formatFriendCode(code) } };
+  return { ok: true, friend: { ...friend, name: friendLabel(friend), displayCode: formatFriendCode(code) } };
+}
+
+export function rememberRemoteName(value, remoteName) {
+  const code = normalizeFriendCode(value);
+  const remote = cleanName(remoteName);
+  if (!code || !remote) return { ok: false };
+  const state = loadState();
+  const friend = state.friends.find((item) => item.code === code);
+  if (!friend) return { ok: false };
+  friend.remoteName = remote;
+  if (!friend.custom) friend.name = remote;
+  saveState(state);
+  return { ok: true, friend: { ...friend, name: friendLabel(friend), displayCode: formatFriendCode(code) } };
+}
+
+export function renameFriend(value, name) {
+  const code = normalizeFriendCode(value);
+  const state = loadState();
+  const friend = state.friends.find((item) => item.code === code);
+  if (!friend) return { ok: false, error: 'そのフレンドはいません。' };
+  const customName = cleanName(name);
+  friend.custom = Boolean(customName);
+  friend.name = customName;
+  saveState(state);
+  return { ok: true, friend: { ...friend, name: friendLabel(friend), displayCode: formatFriendCode(code) } };
 }
 
 export function removeFriend(value) {

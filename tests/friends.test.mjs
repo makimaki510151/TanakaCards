@@ -8,7 +8,9 @@ import {
   listFriends,
   myFriendCode,
   normalizeFriendCode,
+  rememberRemoteName,
   removeFriend,
+  renameFriend,
 } from '../js/friends.js';
 
 test('フレンドコードは一度作ると同じ値を返す', () => {
@@ -30,4 +32,23 @@ test('フレンドは追加と削除ができ、自分のコードは追加で�
   assert.equal(addFriend('ABCDEFGHJKLM', '田中').ok, false);
   assert.equal(removeFriend('ABCDEFGHJKLM').ok, true);
   assert.equal(listFriends().length, 0);
+});
+
+test('識別名の初期値は相手の名前で、自分で変えた名前は上書きしない', () => {
+  const added = addFriend('HJKLMNPQRSTU');
+  assert.equal(added.ok, true);
+  assert.equal(listFriends().find((friend) => friend.code === 'HJKLMNPQRSTU').name, 'HJKL-MNPQ-RSTU');
+  rememberRemoteName('HJKLMNPQRSTU', '相手の名前');
+  assert.equal(listFriends().find((friend) => friend.code === 'HJKLMNPQRSTU').name, '相手の名前');
+  renameFriend('HJKLMNPQRSTU', '自分用');
+  rememberRemoteName('HJKLMNPQRSTU', '新しい相手名');
+  const renamed = listFriends().find((friend) => friend.code === 'HJKLMNPQRSTU');
+  assert.equal(renamed.name, '自分用');
+  assert.equal(renamed.remoteName, '新しい相手名');
+  renameFriend('HJKLMNPQRSTU', '');
+  assert.equal(listFriends().find((friend) => friend.code === 'HJKLMNPQRSTU').name, '新しい相手名');
+  const unnamed = addFriend('JKLMNPQRSTUV');
+  assert.equal(unnamed.friend.name, 'JKLM-NPQR-STUV');
+  removeFriend('JKLMNPQRSTUV');
+  removeFriend('HJKLMNPQRSTU');
 });
