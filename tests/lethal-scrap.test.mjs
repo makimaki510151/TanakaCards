@@ -147,6 +147,7 @@ test('第2.5弾は20枚、第3弾は54枚', () => {
   assert.equal(catalogCards().filter((card) => card.pack === 'series3').length, 54);
   assert.equal(getCard('sugawara').keywords.some((keyword) => keyword.id === 'lethal'), true);
   assert.equal(getCard('tanaka').keywords.some((keyword) => keyword.id === 'lethal'), false);
+  assert.equal(getCard('zumen-case').cost, 2);
 });
 
 test('必殺はダメージ計算のあと人物を破壊し、傘では破壊しない', () => {
