@@ -288,7 +288,7 @@ export const SERIES3_CARDS = [
     leaderHp: 26,
     rarity: 'uncommon',
     effects: [{ name: '付け替え', text: '自分が装備を上書きしたとき、相手リーダーに1ダメージ。', trigger: 'overwrite', op: 'damage_enemy_leader', value: 1 }],
-    leaderEffects: [{ name: '付け替え打ち', text: '自分が装備を上書きしたとき、1ターンに1度、相手リーダーに1ダメージ。', trigger: 'overwrite', op: 'damage_enemy_leader_once', value: 1 }],
+    leaderEffects: [{ name: '付け替え打ち', text: '自分が装備を上書きしたとき、1ターンに1度、相手リーダーに3ダメージ。', trigger: 'overwrite', op: 'damage_enemy_leader_once', value: 3 }],
   }),
   character({
     id: 'onishi',
@@ -300,7 +300,7 @@ export const SERIES3_CARDS = [
     rarity: 'uncommon',
     needsTarget: 'enemy_unit',
     effects: [{ name: '没収', text: '登場したとき、相手の人物1体の装備をはがして墓地へ送る。', trigger: 'on_play', op: 'strip_target_equip' }],
-    leaderEffects: [{ name: '横やり', text: '相手が装備したとき、1ターンに1度、その装備者に1ダメージ。', trigger: 'foe_equip', op: 'damage_played_unit', value: 1 }],
+    leaderEffects: [{ name: '横やり', text: '相手が装備したとき、1ターンに1度、その装備者に2ダメージ。', trigger: 'foe_equip', op: 'damage_played_unit', value: 2 }],
   }),
   character({
     id: 'araki',
@@ -367,7 +367,7 @@ export const SERIES3_CARDS = [
     leaderHp: 24,
     rarity: 'rare',
     effects: [{ name: '消費打ち', text: 'スクラップを消費するたび、相手リーダーに1ダメージ。1ターンに2度まで。', trigger: 'spend_scrap', op: 'damage_enemy_leader', value: 1, limit: 2 }],
-    leaderEffects: [{ name: '消費一打', text: 'スクラップを消費したとき、1ターンに1度、相手リーダーに1ダメージ。', trigger: 'spend_scrap', op: 'damage_enemy_leader', value: 1, limit: 1 }],
+    leaderEffects: [{ name: '消費一打', text: 'スクラップを消費したとき、1ターンに5度まで、相手リーダーに1ダメージ。', trigger: 'spend_scrap', op: 'damage_enemy_leader', value: 1, limit: 5 }],
   }),
   character({
     id: 'kawaguchi',

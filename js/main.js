@@ -40,6 +40,7 @@ import {
   keywordSummary,
   keywordText,
   cardKeywordEntries,
+  hasCardKeyword,
   cardTextParts,
 } from './cards.js';
 import {
@@ -554,7 +555,7 @@ function cardEl(card, extra = {}) {
   }
   const asLeader = faceRole(extra, card.id) === 'leader';
   const effects = asLeader ? (card.leaderEffects || []) : (card.effects || []);
-  const keywords = asLeader ? '' : keywordSummary(card);
+  const keywords = asLeader ? '' : unitKeywordSummary(card, extra.grantedKeywords);
   const names = asLeader ? leaderEffectNames(card) : effectNames(card);
   const face = cardFaceText(card, extra);
   const atkDelta = extra.atkDelta ?? 0;
@@ -578,6 +579,15 @@ function cardEl(card, extra = {}) {
   if (!extra.inspect) bindCardInspect(btn, card.id, extra);
   bindTokenLinks(btn);
   return btn;
+}
+
+function unitKeywordSummary(card, granted = []) {
+  const extra = [];
+  for (const id of granted || []) {
+    if (!id || hasCardKeyword(card, id)) continue;
+    extra.push(keywordLabel({ id }));
+  }
+  return [keywordSummary(card), ...extra].filter(Boolean).join('・');
 }
 
 function cardTextHtml(text) {
@@ -744,6 +754,15 @@ function renderInspect() {
       note: unitInactive ? 'リーダーのときは適用されません。' : '',
     });
   }
+  for (const id of extra.grantedKeywords || []) {
+    if (!id || cardKeywordEntries(card).some((kw) => kw.id === id)) continue;
+    rows.push({
+      name: keywordLabel({ id }),
+      text: keywordText({ id }),
+      inactive: unitInactive,
+      note: unitInactive ? 'リーダーのときは適用されません。' : '',
+    });
+  }
   for (const effect of card.effects || []) {
     rows.push({
       name: effect.name,
@@ -843,8 +862,41 @@ function renderInspect() {
   $('#btn-inspect-prev').classList.toggle('is-idle', !many);
   $('#btn-inspect-next').classList.toggle('is-idle', !many);
   $('#btn-inspect-close').textContent = app.inspectReturn ? '戻る' : '閉じる';
+  renderInspectLeaderButton(card);
   overlay.hidden = false;
   scheduleAutoConfirm(currentView());
+}
+
+function deckEditorActive() {
+  return !!app.editingDeck && !!document.querySelector('#screen-deck')?.classList.contains('active');
+}
+
+function canSetInspectLeader(card) {
+  if (!deckEditorActive() || !card || card.type !== 'character' || card.token) return false;
+  return card.id === app.editingDeck.leaderId || ownedCount(loadCollection(), card.id) > 0;
+}
+
+function renderInspectLeaderButton(card) {
+  const button = $('#btn-inspect-leader');
+  if (!button) return;
+  const allowed = canSetInspectLeader(card);
+  button.hidden = !allowed;
+  if (!allowed) return;
+  const already = card.id === app.editingDeck.leaderId;
+  button.textContent = already ? 'リーダーです' : 'リーダーにする';
+  button.disabled = already;
+}
+
+function setInspectLeader() {
+  const cardId = app.inspectIds[app.inspectIndex];
+  const card = getCard(cardId);
+  if (!canSetInspectLeader(card)) return;
+  if (cardId === app.editingDeck.leaderId) return;
+  app.editingDeck.leaderId = cardId;
+  app.editingDeck.cards = app.editingDeck.cards.filter((id) => id !== cardId);
+  renderDeckEditor();
+  renderInspect();
+  toast(`${card.name}をリーダーにしました`);
 }
 
 function closeCardInspect() {
@@ -914,6 +966,7 @@ function unitButton(state, seat, unit, kind) {
     role: kind,
     equipName: unit.equip ? getCard(unit.equip.cardId)?.name : '',
     equipId: unit.equip?.cardId || '',
+    grantedKeywords: unit.grantedKeywords || [],
     className: `${kind === 'leader' ? 'leader-card' : ''} ${seat === app.viewingSeat ? 'side-ally' : 'side-enemy'}`.trim(),
   });
   el.dataset.uid = unit.uid;
@@ -4578,6 +4631,7 @@ function bind() {
     if (event.target.closest('button')) playSfx('click');
   });
   $('#btn-inspect-close').onclick = closeCardInspect;
+  $('#btn-inspect-leader').onclick = setInspectLeader;
   $('#btn-term-close').onclick = closeTermInspect;
   $('#term-overlay').addEventListener('click', (event) => {
     if (event.target === $('#term-overlay')) closeTermInspect();
