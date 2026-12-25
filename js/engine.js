@@ -1462,8 +1462,10 @@ function hecklerAura(state, seat, unit, key) {
   const p = state.players[seat];
   for (const src of [p.leader, ...p.board]) {
     if (src.uid === unit.uid) continue;
-    for (const ef of getCard(src.cardId)?.effects || []) {
-      if (ef.op === (key === 'atk' ? 'aura_heckler_atk' : 'aura_heckler_hp')) bonus += ef.value || 0;
+    if (src !== p.leader) {
+      for (const ef of getCard(src.cardId)?.effects || []) {
+        if (ef.op === (key === 'atk' ? 'aura_heckler_atk' : 'aura_heckler_hp')) bonus += ef.value || 0;
+      }
     }
     for (const ef of equipCard(src)?.effects || []) {
       if (ef.op === (key === 'atk' ? 'aura_heckler_atk' : 'aura_heckler_hp')) bonus += ef.value || 0;
@@ -1570,11 +1572,9 @@ function expireTempBuffs(state) {
 
 function auraAtkBonus(state, seat, unitUid) {
   let bonus = 0;
-  const p = state.players[seat];
-  for (const src of [p.leader, ...p.board]) {
+  for (const src of state.players[seat].board) {
     if (src.uid === unitUid) continue;
-    const card = getCard(src.cardId);
-    for (const ef of card.effects || []) {
+    for (const ef of getCard(src.cardId)?.effects || []) {
       if (ef.op === 'aura_ally_atk') bonus += ef.value || 0;
     }
   }

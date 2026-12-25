@@ -8,6 +8,7 @@ import {
   viewForSeat,
   canUnitAttack,
   legalAttackTargets,
+  computedAtk,
   shouldHoldEndTurn,
   unusedAttackers,
 } from '../js/engine.js';
@@ -787,6 +788,55 @@ test('複数選択肢の発言は選んだ効果だけを使う', () => {
 
 test('安全靴のコストは3', () => {
   assert.equal(getCard('anzengutsu').cost, 3);
+});
+
+test('阿部さんのリーダー号令は人物効果と重ならない', () => {
+  const deck = { ...STARTER_DECKS[0], leaderId: 'abe' };
+  let state = finishOpening(createMatch({
+    players: [
+      { name: '先手', deck },
+      { name: '後手', deck: STARTER_DECKS[1] },
+    ],
+    rng: seqRng(3),
+    firstSeat: 0,
+  }));
+  state.players[0].board = [boardUnit('ally', 'suzuki')];
+  assert.equal(computedAtk(state, 0, state.players[0].board[0], 'unit'), getCard('suzuki').atk + 1);
+
+  state.players[0].board = [boardUnit('ally', 'suzuki'), boardUnit('abe-unit', 'abe')];
+  assert.equal(computedAtk(state, 0, state.players[0].board[0], 'unit'), getCard('suzuki').atk + 2);
+  assert.equal(computedAtk(state, 0, state.players[0].board[1], 'unit'), getCard('abe').atk + 1);
+});
+
+test('場の阿部さんは他の味方だけ攻撃力を上げる', () => {
+  let state = match();
+  state.players[0].board = [boardUnit('ally', 'suzuki'), boardUnit('abe-unit', 'abe')];
+  assert.equal(computedAtk(state, 0, state.players[0].board[0], 'unit'), getCard('suzuki').atk + 1);
+  assert.equal(computedAtk(state, 0, state.players[0].board[1], 'unit'), getCard('abe').atk);
+});
+
+test('フィールドを上書きすると前の攻撃力と体力は残らない', () => {
+  let state = match();
+  state.players[0].cost = 10;
+  state.players[0].board = [boardUnit('ally', 'suzuki')];
+  state.players[1].board = [boardUnit('foe', 'ikeda')];
+  state.players[0].hand = [
+    { uid: 'field-hp', cardId: 'kaigi' },
+    { uid: 'field-atk', cardId: 'hanbo' },
+    { uid: 'field-plain', cardId: 'kyukei' },
+  ];
+  state = settle(applyAction(state, 0, { type: 'play', uid: 'field-hp' }).state);
+  assert.equal(state.players[0].board[0].maxHp, getCard('suzuki').hp + 1);
+  assert.equal(state.players[1].board[0].maxHp, getCard('ikeda').hp + 1);
+  state = settle(applyAction(state, 0, { type: 'play', uid: 'field-atk' }).state);
+  assert.equal(state.field.cardId, 'hanbo');
+  assert.equal(state.players[0].board[0].atk, getCard('suzuki').atk + 1);
+  assert.equal(state.players[0].board[0].maxHp, getCard('suzuki').hp);
+  assert.equal(state.players[0].board[0].hp, getCard('suzuki').hp);
+  state = settle(applyAction(state, 0, { type: 'play', uid: 'field-plain' }).state);
+  assert.equal(state.field.cardId, 'kyukei');
+  assert.equal(state.players[0].board[0].atk, getCard('suzuki').atk);
+  assert.equal(state.players[1].board[0].atk, getCard('ikeda').atk);
 });
 
 test('傘がダメージを防いだら記録に残る', () => {
