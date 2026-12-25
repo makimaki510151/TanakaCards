@@ -1,6 +1,7 @@
 /** 画面操作と、MkMk Street と同じホスト権威の通信。 */
 
 import { APP_VERSION } from './version.js';
+import { AUTO_CONFIRM_MS, autoConfirmDefault } from './auto-confirm.js';
 import { layoutMobileBattle, visibleBattleFrame } from './battle-layout.js';
 import { logTextParts } from './log-text.js';
 import { PATCH_NOTES } from './patch-notes.js';
@@ -141,6 +142,9 @@ const app = {
   editingDeck: null,
   deckLeave: null,
   aiTimer: null,
+  autoConfirm: false,
+  autoConfirmTimer: null,
+  autoConfirmKey: '',
   endTurnHeld: false,
   endTurnKey: '',
   hotseatReady: true,
@@ -840,6 +844,7 @@ function renderInspect() {
   $('#btn-inspect-next').classList.toggle('is-idle', !many);
   $('#btn-inspect-close').textContent = app.inspectReturn ? '戻る' : '閉じる';
   overlay.hidden = false;
+  scheduleAutoConfirm(currentView());
 }
 
 function closeCardInspect() {
@@ -850,6 +855,7 @@ function closeCardInspect() {
     return;
   }
   $('#inspect-overlay').hidden = true;
+  scheduleAutoConfirm(currentView());
 }
 
 function renderLog(entries) {
@@ -1071,6 +1077,8 @@ function renderBattle() {
   renderCounter(state);
   renderMulligan(state);
   renderLook(state);
+  renderAutoConfirmButton();
+  scheduleAutoConfirm(state);
   scheduleBattleViewport();
 }
 
@@ -1178,6 +1186,67 @@ function fillUnits(root, state, seat, board) {
   }
 }
 
+function confirmKey(state) {
+  if (state?.phase !== 'confirm' || !state.pending) return '';
+  const cards = (state.pending.cards || []).map((item) => (typeof item === 'string' ? item : item?.id)).join(',');
+  const stack = (state.pending.stack || []).map((item) => item?.cardId || '').join(',');
+  return `${state.turn}:${state.pending.actor}:${state.pending.responder}:${state.pending.notice || ''}:${cards}:${stack}`;
+}
+
+function clearAutoConfirmTimer() {
+  clearTimeout(app.autoConfirmTimer);
+  app.autoConfirmTimer = null;
+}
+
+function renderAutoConfirmButton() {
+  const button = $('#btn-auto-confirm');
+  if (!button) return;
+  button.setAttribute('aria-pressed', app.autoConfirm ? 'true' : 'false');
+  button.classList.toggle('primary', app.autoConfirm);
+  button.textContent = app.autoConfirm ? '自動確認オン' : '自動確認';
+  const hint = $('#counter-hint');
+  if (!hint) return;
+  hint.textContent = app.autoConfirm
+    ? '自動確認がオンです。1秒後に閉じます。カード名をクリックすると詳細を見られます。'
+    : '確認を押すまで、この画面は閉じません。カード名をクリックすると詳細を見られます。';
+}
+
+function scheduleAutoConfirm(state) {
+  const overlay = $('#counter-overlay');
+  const inspectOpen = !$('#inspect-overlay')?.hidden;
+  const graveOpen = !$('#grave-overlay')?.hidden;
+  const ready = !!(
+    app.autoConfirm
+    && overlay
+    && !overlay.hidden
+    && state?.phase === 'confirm'
+    && state.pending?.responder === app.viewingSeat
+    && canControl()
+    && !app.pendingPlay
+    && !app.pendingChoice
+    && !inspectOpen
+    && !graveOpen
+  );
+  if (!ready) {
+    clearAutoConfirmTimer();
+    return;
+  }
+  const key = confirmKey(state);
+  if (app.autoConfirmKey === key && app.autoConfirmTimer) return;
+  clearAutoConfirmTimer();
+  app.autoConfirmKey = key;
+  app.autoConfirmTimer = setTimeout(() => {
+    app.autoConfirmTimer = null;
+    if (!app.autoConfirm || !app.game) return;
+    const view = currentView();
+    if (view?.phase !== 'confirm' || view.pending?.responder !== app.viewingSeat) return;
+    if (app.pendingPlay || app.pendingChoice) return;
+    if (!$('#counter-overlay') || $('#counter-overlay').hidden) return;
+    if (!$('#inspect-overlay')?.hidden || !$('#grave-overlay')?.hidden) return;
+    sendAction({ type: 'pass_confirm' });
+  }, AUTO_CONFIRM_MS);
+}
+
 function renderWaitConfirm(state) {
   const overlay = $('#wait-confirm-overlay');
   if (!overlay) return;
@@ -1264,6 +1333,7 @@ function openGrave(seat, pick = null) {
   if (app.graveView?.pick && !pick) return;
   app.graveView = { seat, pick };
   renderGrave();
+  scheduleAutoConfirm(currentView());
 }
 
 function closeGrave() {
@@ -1272,6 +1342,7 @@ function closeGrave() {
   const overlay = $('#grave-overlay');
   if (overlay) overlay.hidden = true;
   if (picking) clearSelection();
+  else scheduleAutoConfirm(currentView());
 }
 
 function renderGrave() {
@@ -1786,6 +1857,9 @@ function startMatch({ mode, players, firstSeat = 0 }) {
   app.localSeat = mode === 'guest' ? 1 : 0;
   app.viewingSeat = app.localSeat;
   app.hotseatReady = mode !== 'local';
+  app.autoConfirm = autoConfirmDefault(mode);
+  app.autoConfirmKey = '';
+  clearAutoConfirmTimer();
   app.game = createMatch({ players, firstSeat });
   app.endTurnHeld = false;
   app.endTurnKey = '';
@@ -1959,6 +2033,7 @@ function matchInProgress() {
 function returnToLobby() {
   if (app.mode !== 'host' && app.mode !== 'guest') return;
   clearTimeout(app.aiTimer);
+  clearAutoConfirmTimer();
   app.game = null;
   app.outcomeShown = false;
   app.rewardGranted = false;
@@ -4398,6 +4473,11 @@ function bind() {
     $('#btn-mute').textContent = isMuted() ? '音オフ' : '音';
     if (!isMuted()) playSfx('click');
   };
+  $('#btn-auto-confirm').onclick = () => {
+    app.autoConfirm = !app.autoConfirm;
+    renderAutoConfirmButton();
+    scheduleAutoConfirm(currentView());
+  };
   $('#btn-concede').onclick = () => {
     if (!window.confirm('投了しますか？')) return;
     sendAction({ type: 'concede' });
@@ -4420,6 +4500,7 @@ function bind() {
   $('#btn-result-lobby').onclick = () => returnToLobby();
   $('#btn-result-title').onclick = () => {
     clearTimeout(app.aiTimer);
+    clearAutoConfirmTimer();
     app.game = null;
     app.net?.destroy();
     app.net = null;
