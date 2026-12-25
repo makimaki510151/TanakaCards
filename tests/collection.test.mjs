@@ -34,6 +34,7 @@ import {
   grantApologyStonesOnce,
   APOLOGY_STONES,
   ownedCount,
+  unownedCardIdsFromDeck,
   PACK_SIZE,
   DAILY_PACK_SIZE,
   SERIES0_PACK_ID,
@@ -425,6 +426,18 @@ test('パックの収録カードは同じ確率で出る', () => {
 function deckCardIds(deck) {
   return [...new Set([deck.leaderId, ...deck.cards])];
 }
+
+test('オフラインの未入手枚数は、相手デッキのまだ持っていない種類を数える', () => {
+  const deck = STARTER_DECKS[1];
+  const collection = loadCollection();
+  const missing = unownedCardIdsFromDeck(collection, deck);
+  assert.deepEqual(missing, deckCardIds(deck).filter((id) => ownedCount(collection, id) === 0));
+  assert.ok(missing.length > 0);
+  collection.owned[missing[0]] = 1;
+  assert.equal(unownedCardIdsFromDeck(collection, deck).length, missing.length - 1);
+  for (const id of deckCardIds(deck)) collection.owned[id] = 1;
+  assert.equal(unownedCardIdsFromDeck(collection, deck).length, 0);
+});
 
 test('オフライン勝利は未所持カードを1枚と田中石を5個渡す', () => {
   const deck = STARTER_DECKS[1];

@@ -71,6 +71,7 @@ import {
   OFFLINE_WIN_STONES,
   rewardMultiplayer,
   rewardOfflineWin,
+  unownedCardIdsFromDeck,
   saveActiveDeckId,
   saveDecks,
   saveFoeDeckId,
@@ -4002,11 +4003,16 @@ function renderPacks() {
 function renderOffline() {
   const list = $('#offline-list');
   list.replaceChildren();
+  const collection = loadCollection();
   for (const deck of offlineDecks()) {
     const battleId = `offline-${deck.id}`;
+    const missing = unownedCardIdsFromDeck(collection, deck).length;
     const item = document.createElement('article');
     item.className = 'pack-item';
-    item.innerHTML = `<strong>${deck.name}</strong><span class="hint">勝利で田中石${OFFLINE_WIN_STONES}個と、相手デッキの未所持カード1枚。全部持っていれば田中石+1</span>`;
+    item.dataset.deckId = deck.id;
+    const reward = `勝利で田中石${OFFLINE_WIN_STONES}個と、相手デッキの未所持カード1枚。全部持っていれば田中石+1`;
+    const remain = missing > 0 ? `<span class="hint offline-missing">未入手のカードがあと${missing}枚</span>` : '';
+    item.innerHTML = `<strong>${deck.name}</strong><span class="hint">${reward}</span>${remain}`;
     const button = document.createElement('button');
     button.className = 'btn primary';
     button.type = 'button';
