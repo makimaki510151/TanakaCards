@@ -174,6 +174,24 @@ test('木村さんの引き継ぎは1ターンに2度まで', () => {
   assert.equal(state.players[0].hand.length, handBefore + 1);
 });
 
+test('堀さんの丸腰は相手に装備がなければ相手リーダーへ2ダメージ', () => {
+  assert.equal(getCard('hori').leaderEffects[0].text, '自分のターン終了時、相手の装備が1つもなければ、相手リーダーに2ダメージ。');
+  let state = match('hori', 'tanaka');
+  state.players[1].board = [boardUnit('foe', 'ito')];
+  const leaderHp = state.players[1].leader.hp;
+  const unitHp = state.players[1].board[0].hp;
+  state = settle(applyAction(state, 0, { type: 'end_turn' }).state);
+  assert.equal(state.players[1].leader.hp, leaderHp - 2);
+  assert.equal(state.players[1].board[0].hp, unitHp);
+  assert.equal(state.phase, 'main');
+
+  state = match('hori', 'tanaka');
+  state.players[1].board = [boardUnit('foe', 'ito', { equip: { uid: 'eq', cardId: 'kessoku-band' } })];
+  const guarded = state.players[1].leader.hp;
+  state = settle(applyAction(state, 0, { type: 'end_turn' }).state);
+  assert.equal(state.players[1].leader.hp, guarded);
+});
+
 test('原田さんの指摘はターン終了時に相手の人物へ3ダメージ', () => {
   let state = match('harada');
   state.players[1].board = [boardUnit('foe', 'ito')];

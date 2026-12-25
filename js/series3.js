@@ -332,7 +332,7 @@ export const SERIES3_CARDS = [
     leaderHp: 25,
     rarity: 'rare',
     effects: [{ name: '総外し', text: '登場したとき、スクラップが3以上なら、3消費して相手の装備をすべて墓地へ送る。', trigger: 'on_play', op: 'spend_strip_foe_all', need: 3 }],
-    leaderEffects: [{ name: '丸腰', text: '自分のターン終了時、相手の装備が1つもなければ、相手の人物1体に2ダメージ。', trigger: 'end_turn', op: 'damage_enemy_unit_if_foe_unequipped', value: 2 }],
+    leaderEffects: [{ name: '丸腰', text: '自分のターン終了時、相手の装備が1つもなければ、相手リーダーに2ダメージ。', trigger: 'end_turn', op: 'damage_enemy_leader_if_foe_unequipped', value: 2 }],
   }),
   character({
     id: 'sekiguchi',
