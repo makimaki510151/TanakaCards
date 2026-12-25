@@ -1151,7 +1151,29 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
 .daily-banner .row-actions { margin-top: 0.5rem; }
 .pack-open-count { margin: 0.35rem 0 0; max-width: 12rem; }
 .pack-item .pack-open-count { margin-top: 0.15rem; }
-.pack-list, .starter-list { display: grid; gap: 0.7rem; margin-top: 0.8rem; }
+.pack-list, .starter-list, .record-list { display: grid; gap: 0.7rem; margin-top: 0.8rem; }
+.record-card {
+  border: 1px solid var(--line-strong);
+  background: #fff;
+  padding: 0.8rem;
+  display: grid;
+  gap: 0.45rem;
+}
+.record-card h3 { margin: 0; font-size: 1.05rem; }
+.record-stats {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+.record-stat {
+  display: grid;
+  gap: 0.1rem;
+}
+.record-stat span { color: var(--muted); font-size: 0.78rem; }
+.record-stat strong { font-size: 1.15rem; }
+@media (max-width: 520px) {
+  .record-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .pack-item, .starter-card {
   border: 1px solid var(--line-strong);
   background: #fff;

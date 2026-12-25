@@ -28,6 +28,7 @@
         './js/series4.js',
         './js/equip-effects.js',
         './js/collection.js',
+        './js/records.js',
         './js/mailbox.js',
         './js/engine.js',
         './js/ai.js',
@@ -141,6 +142,7 @@
       </div>
 
       <nav class="title-links" aria-label="案内">
+        <button class="btn ghost" id="btn-records" type="button">対戦履歴</button>
         <button class="btn ghost" id="btn-howto" type="button">遊び方</button>
         <button class="btn ghost" id="btn-patch-notes" type="button">パッチノート</button>
         <button class="btn" id="btn-update" type="button">更新</button>
@@ -365,6 +367,17 @@
       <h2>最初のデッキ</h2>
       <p>3つのデッキから1つ選んでください。選んだデッキのカードだけを持って始めます。</p>
       <div id="starter-list" class="starter-list"></div>
+    </div>
+  </section>
+
+  <section id="screen-records" class="screen">
+    <div class="panel">
+      <h2>対戦履歴</h2>
+      <div class="row-actions screen-actions">
+        <button class="btn primary" id="btn-records-back" type="button">戻る</button>
+      </div>
+      <p class="hint">オフライン戦とオンライン戦の試合数、勝敗、勝率です。</p>
+      <div id="records-list" class="record-list"></div>
     </div>
   </section>
 

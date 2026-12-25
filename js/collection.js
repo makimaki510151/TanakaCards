@@ -116,6 +116,7 @@ const PLAYER_KEYS = [
   FOE_DECK_KEY,
   NAME_KEY,
   'tanaka.rejoin',
+  'tanaka.matchRecords.v1',
 ];
 
 function memoryStore() {
