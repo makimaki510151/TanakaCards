@@ -188,6 +188,18 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
   padding: 0.5rem 0.8rem;
 }
 .btn.primary { background: var(--ink); color: #f7f3eb; border-color: var(--ink); }
+#btn-auto-confirm.is-on {
+  background: var(--ok);
+  color: #f7f3eb;
+  border-color: var(--ok);
+  font-weight: 700;
+}
+#btn-auto-confirm.is-off {
+  background: #fff;
+  color: var(--muted);
+  border-color: var(--line-strong);
+  border-style: dashed;
+}
 .btn.ghost { background: transparent; }
 .btn.small { padding: 0.25rem 0.5rem; font-size: 0.85rem; }
 .btn:disabled { opacity: 0.45; cursor: default; }
@@ -1370,7 +1382,9 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
   }
   .battle-bottom { gap: 0.28rem; }
   .battle-tools { gap: 0.24rem; flex-wrap: nowrap; justify-content: flex-end; }
+  .battle-top { padding-right: 0.2rem; }
   .battle-top .battle-tools { flex-wrap: wrap; }
+  #btn-auto-confirm { flex: 0 0 auto; max-width: 100%; }
   #turn-label, #btn-end-turn, #btn-battle-log, #btn-mute, #btn-auto-confirm, #btn-concede, #btn-cancel { white-space: nowrap; }
   #btn-cancel { font-size: 0.78rem; padding: 0.35rem 0.45rem; }
   .side-status { gap: 0.2rem; font-size: 0.78rem; }

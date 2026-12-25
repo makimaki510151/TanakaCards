@@ -3,4 +3,8 @@ export function autoConfirmDefault(mode) {
   return mode !== 'host' && mode !== 'guest';
 }
 
+export function autoConfirmButtonLabel(on) {
+  return on ? '自動確認：オン' : '自動確認：オフ';
+}
+
 export const AUTO_CONFIRM_MS = 1000;
