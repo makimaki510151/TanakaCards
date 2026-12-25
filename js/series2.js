@@ -91,8 +91,8 @@ export const SERIES2_CARDS = [
     hp: 3,
     leaderHp: 27,
     leaderAtk: 2,
-    effects: [{ name: '聞き役', text: '自分が発言を使ったとき、1ターンに1度、カードを1枚引く。', trigger: 'speech', op: 'draw', value: 1 }],
-    leaderEffects: [{ name: '聞き役', text: '相手が発言を使ったとき、1ターンに1度、自分の喧噪が相手以下なら、カードを1枚引く。', trigger: 'foe_speech', op: 'draw_if_clamor_at_most_foe', value: 1, limit: 1 }],
+    effects: [{ name: '聞き役', text: '1ターンに1度、自分が発言を使ったとき、カードを1枚引く。', trigger: 'speech', op: 'draw', value: 1 }],
+    leaderEffects: [{ name: '聞き役', text: '1ターンに1度、相手が発言を使ったとき、自分の喧噪が相手以下なら、カードを1枚引く。', trigger: 'foe_speech', op: 'draw_if_clamor_at_most_foe', value: 1, limit: 1 }],
   }),
   character({
     id: 'ono',
@@ -115,8 +115,8 @@ export const SERIES2_CARDS = [
     leaderHp: 24,
     leaderAtk: 2,
     keywords: [{ id: 'stealth' }],
-    effects: [{ name: '便乗', text: '自分が発言を使ったとき、この人物の攻撃力をこのターンの間+1する。', trigger: 'speech', op: 'buff_self_atk', value: 1 }],
-    leaderEffects: [{ name: '便乗', text: '自分が発言を使ったとき、1ターンに1度、自分のリーダーの攻撃力をこのターンの間+1する。喧噪が4以上なら、代わりに+2する。', trigger: 'speech', op: 'buff_leader_atk_speech', value: 1, need: 4, high: 2, limit: 1 }],
+    effects: [{ name: '便乗', text: '自分が発言を使ったとき、この人物の攻撃力を自分のターン終了時まで+1する。', trigger: 'speech', op: 'buff_self_atk', value: 1 }],
+    leaderEffects: [{ name: '便乗', text: '1ターンに1度、自分が発言を使ったとき、自身の攻撃力をターン終了時まで+1する。喧噪が4以上なら、代わりに+2する。', trigger: 'speech', op: 'buff_leader_atk_speech', value: 1, need: 4, high: 2, limit: 1 }],
   }),
   character({
     id: 'hirano',
@@ -140,8 +140,8 @@ export const SERIES2_CARDS = [
     leaderHp: 26,
     leaderAtk: 2,
     needsHandSpeech: true,
-    effects: [{ name: '根回し', text: '登場したとき、手札の発言1枚のコストをこのターンの間2下げる。', trigger: 'on_play', op: 'cut_hand_speech', value: 2 }],
-    leaderEffects: [{ name: '根回し', text: '自分のターン開始時、手札の発言1枚のコストを、このターンの間1下げる。', trigger: 'start_turn', op: 'cut_hand_speech', value: 1 }],
+    effects: [{ name: '根回し', text: '登場したとき、手札の発言1枚のコストを自分のターン終了時まで2下げる。', trigger: 'on_play', op: 'cut_hand_speech', value: 2 }],
+    leaderEffects: [{ name: '根回し', text: '自分のターン開始時、手札の発言1枚のコストを、自分のターン終了時まで1下げる。', trigger: 'start_turn', op: 'cut_hand_speech', value: 1 }],
   }),
   character({
     id: 'shibata',
@@ -164,8 +164,8 @@ export const SERIES2_CARDS = [
     leaderAtk: 2,
     rarity: 'uncommon',
     usesClamor: true,
-    effects: [{ name: '便乗', text: '自分が発言を使ったとき、1ターンに1度、相手リーダーに1ダメージ。喧噪が5以上なら2ダメージ。', trigger: 'speech', op: 'damage_leader_clamor', need: 5, value: 1, high: 2 }],
-    leaderEffects: [{ name: '便乗', text: '自分が発言を使ったとき、1ターンに1度、相手の人物1体に1ダメージ。喧噪が5以上なら、代わりに2ダメージ。', trigger: 'speech', op: 'damage_enemy_unit_speech', value: 1, need: 5, high: 2, limit: 1 }],
+    effects: [{ name: '便乗', text: '1ターンに1度、自分が発言を使ったとき、相手リーダーに1ダメージ。喧噪が5以上なら2ダメージ。', trigger: 'speech', op: 'damage_leader_clamor', need: 5, value: 1, high: 2 }],
+    leaderEffects: [{ name: '便乗', text: '1ターンに1度、自分が発言を使ったとき、相手の人物1体に1ダメージ。喧噪が5以上なら、代わりに2ダメージ。', trigger: 'speech', op: 'damage_enemy_unit_speech', value: 1, need: 5, high: 2, limit: 1 }],
   }),
   character({
     id: 'murata',
@@ -178,7 +178,7 @@ export const SERIES2_CARDS = [
     rarity: 'rare',
     usesClamor: true,
     effects: [{ name: '音頭', text: 'この人物が場にいる間、自分の発言のダメージと召喚数を+1する。喧噪が5以上なら、さらにダメージと召喚数を+1する。', trigger: 'aura', op: 'speech_power', need: 5, value: 1 }],
-    leaderEffects: [{ name: '音頭', text: '味方の野次が退場したとき、1ターンに1度、自分の喧噪を1増やす。', trigger: 'heckler_death', op: 'gain_clamor', value: 1, limit: 1 }],
+    leaderEffects: [{ name: '音頭', text: '1ターンに1度、味方の野次が退場したとき、自分の喧噪を1増やす。', trigger: 'heckler_death', op: 'gain_clamor', value: 1, limit: 1 }],
   }),
 
   speech({
@@ -186,7 +186,7 @@ export const SERIES2_CARDS = [
     name: 'ちょっと聞いて',
     cost: 1,
     usesClamor: true,
-    effects: [{ name: '聞き込み', text: 'カードを1枚引く。喧噪が3以上なら、さらにカードを1枚引く。', op: 'draw_clamor', need: 3, value: 1, extra: 1 }],
+    effects: [{ name: '聞き込み', text: 'カードを1枚引く。喧噪が3以上なら、さらに1枚引く。', op: 'draw_clamor', need: 3, value: 1, extra: 1 }],
   }),
   speech({
     id: 'docchi',
@@ -202,7 +202,7 @@ export const SERIES2_CARDS = [
     id: 'zawatsuiteru',
     name: 'ざわついてる',
     cost: 1,
-    effects: [{ name: 'ざわめき', text: 'カードを1枚引く。このターンの間、次に使う発言のコストを1下げる。', op: 'draw_and_cut_next', value: 1, cut: 1 }],
+    effects: [{ name: 'ざわめき', text: 'カードを1枚引く。ターン終了時まで、次に使う発言のコストを1下げる。', op: 'draw_and_cut_next', value: 1, cut: 1 }],
   }),
   speech({
     id: 'kogoe',
@@ -233,9 +233,9 @@ export const SERIES2_CARDS = [
     cost: 2,
     choices: [
       { id: 'draw', label: 'カードを2枚引く', effects: [{ name: '選択', text: 'カードを2枚引く。', op: 'draw', value: 2 }] },
-      { id: 'buff', label: '味方の人物1体の攻撃力をこのターンの間+2する', needsTarget: 'ally_unit', effects: [{ name: '選択', text: '味方の人物1体の攻撃力をこのターンの間+2する。', op: 'buff_target', atk: 2, hp: 0, duration: 'turn' }] },
+      { id: 'buff', label: '味方の人物1体の攻撃力をターン終了時まで+2する', needsTarget: 'ally_unit', effects: [{ name: '選択', text: '味方の人物1体の攻撃力をターン終了時まで+2する。', op: 'buff_target', atk: 2, hp: 0, duration: 'turn' }] },
     ],
-    effects: [{ name: '選択', text: '次のどちらかを選ぶ。カードを2枚引く。味方の人物1体の攻撃力をこのターンの間+2する。', op: 'choose' }],
+    effects: [{ name: '選択', text: '次のどちらかを選ぶ。カードを2枚引く。味方の人物1体の攻撃力をターン終了時まで+2する。', op: 'choose' }],
   }),
   speech({
     id: 'yaji-tobasu',
@@ -250,7 +250,7 @@ export const SERIES2_CARDS = [
     name: '声を揃えて',
     cost: 2,
     usesClamor: true,
-    effects: [{ name: '斉唱', text: '味方の野次すべての攻撃力をこのターンの間+1する。喧噪が4以上なら、代わりに攻撃力を永続で+1する。', op: 'buff_hecklers_clamor', need: 4, value: 1 }],
+    effects: [{ name: '斉唱', text: '味方の野次すべての攻撃力をターン終了時まで+1する。喧噪が4以上なら、代わりに攻撃力を永続で+1する。', op: 'buff_hecklers_clamor', need: 4, value: 1 }],
   }),
   speech({
     id: 'naisho-mawasu',
@@ -273,7 +273,7 @@ export const SERIES2_CARDS = [
     id: 'tatamikakeru',
     name: '畳みかける',
     cost: 3,
-    effects: [{ name: '畳みかけ', text: '相手リーダーに1ダメージ。このターンの間、これより前に発言を2回以上使っていれば、代わりに3ダメージ。', op: 'damage_if_speeches', need: 2, value: 1, high: 3 }],
+    effects: [{ name: '畳みかけ', text: '相手リーダーに1ダメージ。ターン終了時まで、これより前に発言を2回以上使っていれば、代わりに3ダメージ。', op: 'damage_if_speeches', need: 2, value: 1, high: 3 }],
   }),
   speech({
     id: 'zawameki',
@@ -289,7 +289,7 @@ export const SERIES2_CARDS = [
     cost: 2,
     rarity: 'uncommon',
     usesClamor: true,
-    effects: [{ name: '続行', text: 'このターンの間、次に使う発言のコストを喧噪の半分だけ下げる。最大3。', op: 'cut_next_half_clamor', max: 3 }],
+    effects: [{ name: '続行', text: 'ターン終了時まで、次に使う発言のコストを喧噪の半分だけ下げる。半分は切り下げ。最大3。', op: 'cut_next_half_clamor', max: 3 }],
   }),
   speech({
     id: 'iinaoshi',
@@ -297,7 +297,7 @@ export const SERIES2_CARDS = [
     cost: 2,
     rarity: 'uncommon',
     needsGraveSpeech: true,
-    effects: [{ name: '言い直し', text: '自分の墓地から発言1枚を手札に戻す。喧噪は減らない。', op: 'return_grave_speech' }],
+    effects: [{ name: '言い直し', text: '自分の墓地から発言1枚を手札に戻す。', op: 'return_grave_speech' }],
   }),
   speech({
     id: 'hakushu',
@@ -305,7 +305,7 @@ export const SERIES2_CARDS = [
     cost: 3,
     rarity: 'uncommon',
     usesClamor: true,
-    effects: [{ name: '喝采', text: 'カードを1枚引く。味方の人物すべての攻撃力をこのターンの間+1する。喧噪が4以上なら攻撃力を+2する。', op: 'draw_buff_clamor', need: 4, value: 1, high: 2 }],
+    effects: [{ name: '喝采', text: 'カードを1枚引く。味方の人物すべての攻撃力をターン終了時まで+1する。喧噪が4以上なら、攻撃力をさらに+1する。', op: 'draw_buff_clamor', need: 4, value: 1, high: 2 }],
   }),
   speech({
     id: 'doyomeki',
@@ -331,9 +331,9 @@ export const SERIES2_CARDS = [
     usesClamor: true,
     choices: [
       { id: 'damage', label: '相手リーダーに喧噪と同じだけダメージ。最大4', effects: [{ name: '選択', text: '相手リーダーに、喧噪と同じだけダメージ。最大4。', op: 'damage_leader_clamor_count', max: 4 }] },
-      { id: 'summon', label: '野次さんを喧噪の半分だけ召喚する。最大3', effects: [{ name: '選択', text: '野次さんを、喧噪の半分だけ召喚する。最大3。', op: 'summon_half_clamor', tokenId: 'yaji', max: 3 }] },
+      { id: 'summon', label: '野次さんを喧噪の半分だけ召喚する。半分は切り下げ。最大3', effects: [{ name: '選択', text: '野次さんを、喧噪の半分だけ召喚する。半分は切り下げ。最大3。', op: 'summon_half_clamor', tokenId: 'yaji', max: 3 }] },
     ],
-    effects: [{ name: '選択', text: '次のどちらかを選ぶ。相手リーダーに喧噪と同じだけダメージ、最大4。野次さんを喧噪の半分だけ召喚する、最大3。', op: 'choose' }],
+    effects: [{ name: '選択', text: '次のどちらかを選ぶ。相手リーダーに喧噪と同じだけダメージ、最大4。野次さんを喧噪の半分だけ召喚する、半分は切り下げ、最大3。', op: 'choose' }],
   }),
   speech({
     id: 'kimezerifu',
@@ -370,7 +370,7 @@ export const SERIES2_CARDS = [
     cost: 1,
     timing: 'counter',
     rarity: 'uncommon',
-    effects: [{ name: '言い返し', text: '相手の発言を無効にする。このターンの間、自分が発言を使っていれば、相手リーダーに2ダメージ。', op: 'counter_cancel_damage_if_speech', value: 2 }],
+    effects: [{ name: '言い返し', text: '相手の発言を無効にする。ターン終了時まで、自分が発言を使っていれば、相手リーダーに2ダメージ。', op: 'counter_cancel_damage_if_speech', value: 2 }],
   }),
   speech({
     id: 'warikomi',
@@ -387,20 +387,20 @@ export const SERIES2_CARDS = [
     name: '取材メモ',
     cost: 1,
     hp: 1,
-    effects: [{ name: '取材', text: '装備している間、自分が発言を使ったとき、1ターンに1度、カードを1枚引く。', trigger: 'speech', op: 'draw', value: 1 }],
+    effects: [{ name: '取材', text: '1ターンに1度、装備している間、自分が発言を使ったとき、カードを1枚引く。', trigger: 'speech', op: 'draw', value: 1 }],
   }),
   equipment({
     id: 'kogata-speaker',
     name: '小型スピーカー',
     cost: 2,
     atk: 1,
-    effects: [{ name: '拡声', text: '装備している間、自分が発言を使ったとき、1ターンに1度、相手リーダーに1ダメージ。', trigger: 'speech', op: 'damage_enemy_leader', value: 1 }],
+    effects: [{ name: '拡声', text: '1ターンに1度、装備している間、自分が発言を使ったとき、相手リーダーに1ダメージ。', trigger: 'speech', op: 'damage_enemy_leader', value: 1 }],
   }),
   equipment({
     id: 'mimisen',
     name: '耳栓',
     cost: 2,
-    effects: [{ name: '遮断', text: '装備している間、相手が発言を使ったとき、1ターンに2度まで、装備者の体力を1回復する。', trigger: 'foe_speech', op: 'heal_self', value: 1, limit: 2 }],
+    effects: [{ name: '遮断', text: '装備しているとき、相手が発言を使ったとき、装備者の体力を1回復する。1ターンに2回まで。', trigger: 'foe_speech', op: 'heal_self', value: 1, limit: 2 }],
   }),
   equipment({
     id: 'gogai',
@@ -424,7 +424,7 @@ export const SERIES2_CARDS = [
     rarity: 'rare',
     atk: 1,
     hp: 1,
-    effects: [{ name: '記者', text: '装備している間、自分が発言を使ったとき、装備者の攻撃力をこのターンの間+1する。', trigger: 'speech', op: 'buff_self_atk', value: 1 }],
+    effects: [{ name: '記者', text: '装備している間、自分が発言を使ったとき、装備者の攻撃力をターン終了時まで+1する。', trigger: 'speech', op: 'buff_self_atk', value: 1 }],
   }),
 
   field({
@@ -432,7 +432,7 @@ export const SERIES2_CARDS = [
     name: '雑踏',
     cost: 2,
     rarity: 'common',
-    effects: [{ name: '雑踏', text: 'このフィールドがある間、自分が発言を使ったとき、1ターンに1度、野次さんを1体召喚する。', trigger: 'speech', op: 'summon', tokenId: 'yaji', value: 1 }],
+    effects: [{ name: '雑踏', text: '1ターンに1度、このフィールドがある間、自分が発言を使ったとき、野次さんを1体召喚する。', trigger: 'speech', op: 'summon', tokenId: 'yaji', value: 1 }],
   }),
   field({
     id: 'kanranseki',
@@ -446,7 +446,7 @@ export const SERIES2_CARDS = [
     name: '演説台',
     cost: 2,
     rarity: 'uncommon',
-    effects: [{ name: '演説', text: 'このフィールドがある間、自分のターンに、最初に使う発言のコストを1下げる。', trigger: 'aura', op: 'first_speech_cut', value: 1 }],
+    effects: [{ name: '演説', text: 'このフィールドがある間、ターンプレイヤーが最初に使う発言のコストを1下げる。', trigger: 'aura', op: 'first_speech_cut', value: 1 }],
   }),
   field({
     id: 'kisha-kaiken',

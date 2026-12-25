@@ -854,3 +854,81 @@ test('傘がダメージを防いだら記録に残る', () => {
   assert.equal(state.players[0].board[0].firstBlock, false);
   assert.equal(state.log.some((entry) => entry.text.includes('傘でダメージを防いだ')), true);
 });
+
+test('追加の資料は使ったあとの手札枚数で引く枚数を決める', () => {
+  let state = match();
+  state.players[0].cost = 10;
+  state.players[0].hand = [
+    { uid: 'doc', cardId: 'tsuika-shiryo' },
+    { uid: 'a', cardId: 'aisatsu' },
+    { uid: 'b', cardId: 'aisatsu' },
+    { uid: 'c', cardId: 'aisatsu' },
+    { uid: 'd', cardId: 'aisatsu' },
+  ];
+  const deckBefore = state.players[0].deck.length;
+  state = settle(applyAction(state, 0, { type: 'play', uid: 'doc' }).state);
+  assert.equal(state.players[0].deck.length, deckBefore - 2);
+  assert.equal(state.players[0].hand.length, 6);
+});
+
+test('名前確認はコスト2で田の味方がいれば3枚引く', () => {
+  assert.equal(getCard('namae-kakunin').cost, 2);
+  let state = match();
+  state.players[0].cost = 10;
+  state.players[0].board = [boardUnit('named', 'tanaka')];
+  state.players[0].hand = [{ uid: 'check', cardId: 'namae-kakunin' }];
+  const deckBefore = state.players[0].deck.length;
+  state = settle(applyAction(state, 0, { type: 'play', uid: 'check' }).state);
+  assert.equal(state.players[0].deck.length, deckBefore - 3);
+});
+
+test('ここは任せろは最大体力を1にし、ターン終了後も体力は戻らない', () => {
+  let state = match();
+  state.players[0].cost = 10;
+  state.players[0].board = [boardUnit('ally', 'suzuki')];
+  state.players[0].hand = [{ uid: 'leave', cardId: 'koko-makasero' }];
+  state = settle(applyAction(state, 0, { type: 'play', uid: 'leave', targetUid: 'ally' }).state);
+  const unit = state.players[0].board[0];
+  assert.equal(unit.maxHp, 1);
+  assert.equal(unit.hp, 1);
+  state = settle(applyAction(state, 0, { type: 'end_turn' }).state);
+  const after = state.players[0].board[0];
+  assert.equal(after.maxHp, getCard('suzuki').hp);
+  assert.equal(after.hp, 1);
+});
+
+test('薄暗い通路の潜伏は相手のターン終了時まで残る', () => {
+  let state = match();
+  state.players[0].cost = 10;
+  state.players[0].hand = [
+    { uid: 'field', cardId: 'usugurai' },
+    { uid: 'unit', cardId: 'suzuki' },
+  ];
+  state = settle(applyAction(state, 0, { type: 'play', uid: 'field' }).state);
+  state = settle(applyAction(state, 0, { type: 'play', uid: 'unit' }).state);
+  assert.equal(state.players[0].board[0].enterStealthTurns > 0, true);
+  state = settle(applyAction(state, 0, { type: 'end_turn' }).state);
+  assert.equal(state.players[0].board[0].enterStealthTurns > 0, true);
+  state = settle(applyAction(state, 1, { type: 'end_turn' }).state);
+  assert.equal(state.players[0].board[0].enterStealthTurns || 0, 0);
+});
+
+test('待機列と観覧席の味方効果はフィールドを出した側だけに効く', () => {
+  let state = match();
+  state.players[0].cost = 10;
+  state.players[0].board = [boardUnit('h1', 'helper'), boardUnit('h2', 'helper'), boardUnit('ally', 'suzuki')];
+  state.players[1].board = [boardUnit('foe', 'suzuki')];
+  state.players[0].hand = [{ uid: 'line', cardId: 'taiki-retsu' }];
+  state = settle(applyAction(state, 0, { type: 'play', uid: 'line' }).state);
+  assert.equal(state.players[0].board.find((unit) => unit.uid === 'ally').maxHp, getCard('suzuki').hp + 1);
+  assert.equal(state.players[1].board[0].maxHp, getCard('suzuki').hp);
+
+  state = match();
+  state.players[0].cost = 10;
+  state.players[0].board = [boardUnit('mine', 'yaji')];
+  state.players[1].board = [boardUnit('theirs', 'yaji')];
+  state.players[0].hand = [{ uid: 'seat', cardId: 'kanranseki' }];
+  state = settle(applyAction(state, 0, { type: 'play', uid: 'seat' }).state);
+  assert.equal(state.players[0].board[0].maxHp, getCard('yaji').hp + 1);
+  assert.equal(state.players[1].board[0].maxHp, getCard('yaji').hp);
+});

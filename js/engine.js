@@ -191,6 +191,7 @@ function fireScrapSpend(state, seat) {
   const field = fieldCard(state);
   for (const ef of field?.effects || []) {
     if (ef.trigger !== 'spend_scrap' || ef.op !== 'buff_ally_atk') continue;
+    if (state.field?.owner !== seat) continue;
     if (p.scrapBuffUsed) continue;
     p.scrapBuffUsed = true;
     for (const unit of allyCharacters(p)) addBuff(unit, { atk: ef.value || 1, hp: 0, duration: 'turn' });
@@ -240,7 +241,6 @@ export function effectiveCost(state, seat, card, heldUid = null) {
   if (
     state.active === seat
     && !player.firstSpeechUsed
-    && state.field?.owner === seat
     && (field?.effects || []).some((ef) => ef.op === 'first_speech_cut')
   ) {
     cost -= 1;
@@ -332,7 +332,7 @@ function applyAllyBuff(state, pending, targetUid) {
   addBuff(unit, { atk: pending.value || 1, hp: 0, duration: 'turn' });
   log(
     state,
-    `${getCard(unit.cardId).name}の攻撃力をこのターンの間+${pending.value || 1}した`,
+    `${getCard(unit.cardId).name}の攻撃力をターン終了時まで+${pending.value || 1}した`,
     [unit.cardId],
     pending.seat,
   );
@@ -801,7 +801,7 @@ function applyLeaderEffects(state, seat, trigger, ctx = {}) {
       const info = findUnit(state, ctx.targetUid);
       if (info?.kind === 'unit' && info.unit.hp > 0) {
         info.unit.attacksUsed = Math.max(info.unit.attacksUsed || 0, maxAttacks(info.unit, 'unit'));
-        log(state, `${getCard(info.unit.cardId).name}はこのターンの間攻撃できない`, [info.unit.cardId], info.seat);
+        log(state, `${getCard(info.unit.cardId).name}はターン終了時まで攻撃できない`, [info.unit.cardId], info.seat);
       }
     }
     if (ef.op === 'first_face_bonus' && !p.faceBonusUsed) {
@@ -1002,7 +1002,7 @@ function applyLeaderEffects(state, seat, trigger, ctx = {}) {
       p.firstRushAttackBuffUsed = true;
       addBuff(p.leader, { atk: ef.value || 2, hp: 0, duration: 'turn' });
       syncHpCaps(state);
-      log(state, `${getCard(p.leaderId).name}の攻撃力をこのターンの間+${ef.value || 2}した`, [p.leaderId], seat);
+      log(state, `${getCard(p.leaderId).name}の攻撃力をターン終了時まで+${ef.value || 2}した`, [p.leaderId], seat);
     }
     if (ef.op === 'optional_spend_attack' && scrapOf(state, seat) >= (ef.need || 2) && !leaderUsed(p, 'scrapAttack')) {
       markLeaderUsed(p, 'scrapAttack');
@@ -1416,6 +1416,7 @@ function summonHelpers(state, seat, tokenId, count = 1) {
     };
     p.board.push(unit);
     unit.enteredTurn = state.turn;
+    grantEnterStealth(state, unit);
     noteAllyEntered(state, seat, unit);
     summoned += 1;
     log(state, `${p.name}が${card.name}を召喚した`, [card.id], seat);
@@ -1477,8 +1478,10 @@ function hecklerAura(state, seat, unit, key) {
       .reduce((sum, ef) => sum + (ef.value || 0), 0);
   }
   const field = fieldCard(state);
-  for (const ef of field?.effects || []) {
-    if (ef.op === (key === 'atk' ? 'aura_heckler_atk' : 'aura_heckler_hp')) bonus += ef.value || 0;
+  if (state.field?.owner === seat) {
+    for (const ef of field?.effects || []) {
+      if (ef.op === (key === 'atk' ? 'aura_heckler_atk' : 'aura_heckler_hp')) bonus += ef.value || 0;
+    }
   }
   return bonus;
 }
@@ -1563,9 +1566,13 @@ function expireTempBuffs(state) {
         .map((buff) => ({ ...buff, turns: buff.turns - 1 }))
         .filter((buff) => buff.turns > 0);
       unit.lethalTurn = false;
-      unit.lethalImmuneTurn = false;
+      unit.lethalImmuneTurns = Math.max(0, (unit.lethalImmuneTurns || 0) - 1);
+      unit.lethalImmuneTurn = (unit.lethalImmuneTurns || 0) > 0;
       unit.extraAttacks = 0;
       unit.rushTurn = false;
+      unit.enterStealthTurns = Math.max(0, (unit.enterStealthTurns || 0) - 1);
+      if (unit.maxHpCap) unit.hpCapLifted = true;
+      unit.maxHpCap = 0;
     }
   }
 }
@@ -1704,6 +1711,7 @@ function seriesHpBonus(state, seat, unit, kind) {
 }
 
 export function computedMaxHp(state, unit, kind) {
+  if (unit?.maxHpCap) return Math.max(1, unit.maxHpCap);
   const card = getCard(unit.cardId);
   const eq = equipCard(unit);
   let hp = kind === 'leader'
@@ -1730,7 +1738,7 @@ export function computedMaxHp(state, unit, kind) {
       hp += seriesHpBonus(state, owner, unit, 'unit');
       const field = fieldCard(state);
       for (const ef of field?.effects || []) {
-        if (ef.op === 'ally_hp_if_helpers' && helperCount(state, owner) >= (ef.need || 2)) {
+        if (ef.op === 'ally_hp_if_helpers' && owner === state.field?.owner && helperCount(state, owner) >= (ef.need || 2)) {
           hp += ef.value || 0;
         }
       }
@@ -1754,7 +1762,8 @@ function syncHpCaps(state) {
       if (unit.maxHp !== maxHp) {
         const delta = maxHp - unit.maxHp;
         unit.maxHp = maxHp;
-        unit.hp += delta;
+        if (!(unit.hpCapLifted && delta > 0)) unit.hp += delta;
+        unit.hpCapLifted = false;
       }
       if (unit.hp > unit.maxHp) unit.hp = unit.maxHp;
       unit.atk = computedAtk(state, seat, unit, 'unit');
@@ -1826,7 +1835,7 @@ function applyCounterEffects(state, seat, card, targetUid = null) {
     if (ef.op === 'counter_cancel') continue;
     if (ef.op === 'lethal_immune' && targetUid) {
       const info = findUnit(state, targetUid);
-      if (info?.kind === 'unit') info.unit.lethalImmuneTurn = true;
+      if (info?.kind === 'unit') grantLethalImmune(state, info);
     }
     if (ef.op === 'counter_cancel_draw_if_scrap' && scrapOf(state, seat) >= (ef.need || 2)) drawCards(state, seat, 1);
     if ((ef.op === 'strip_foe_equip' || ef.op === 'strip_any_equip') && targetUid) stripEquip(state, targetUid, seat, 'strip');
@@ -1870,7 +1879,7 @@ function fireSpeechTriggers(state, seat) {
         drawCards(state, seat, ef.value || 1);
         player.speechListenUsed = true;
       }
-      if (ef.op === 'buff_self_atk') addBuff(unit, { atk: ef.value || 1, hp: 0, duration: 'turn' });
+      if (ef.op === 'buff_self_atk') addBuff(unit, { atk: ef.value || 1, hp: 0, duration: state.active === seat ? 1 : 2 });
       if (ef.op === 'damage_leader_clamor') {
         if (unit.speechOnceUsed) continue;
         const dmg = clamorOf(state, seat) >= (ef.need || 5) ? (ef.high || 2) : (ef.value || 1);
@@ -1985,8 +1994,18 @@ function isStealthed(unit, state = null) {
   if (!unit || unit.stealthBroken) return false;
   if (unit.grantedStealth) return true;
   if (unitHasKeyword(unit, 'stealth')) return true;
-  if (state && fieldHasOp(state, 'enter_stealth') && unit.enteredTurn === state.turn) return true;
+  if ((unit.enterStealthTurns || 0) > 0) return true;
   return false;
+}
+
+function grantEnterStealth(state, unit) {
+  if (!fieldHasOp(state, 'enter_stealth')) return;
+  unit.enterStealthTurns = state.active === state.field?.owner ? 2 : 1;
+}
+
+function grantLethalImmune(state, info) {
+  info.unit.lethalImmuneTurns = state.active === info.seat ? 2 : 1;
+  info.unit.lethalImmuneTurn = true;
 }
 
 function livingBoard(player) {
@@ -2204,6 +2223,11 @@ function offerSeriesStartChoices(state, seat) {
 
 function applySeriesEndTurn(state, seat) {
   const p = state.players[seat];
+  for (const unit of state.players[opponentOf(seat)].board) {
+    for (const ef of getCard(unit.cardId)?.effects || []) {
+      if (ef.trigger === 'foe_end_turn' && ef.op === 'reveal_foe_stealth') revealOneStealth(state, opponentOf(seat));
+    }
+  }
   for (const unit of p.board) {
     for (const ef of getCard(unit.cardId)?.effects || []) {
       if (ef.trigger !== 'end_turn') continue;
@@ -2472,7 +2496,7 @@ function startTurn(state, seat) {
     if (ef.trigger === 'start_turn' && ef.op === 'draw_if_clamor_at_least' && clamorOf(state, seat) >= (ef.need || 4)) {
       drawCards(state, seat, ef.value || 1);
     }
-    if (ef.trigger === 'start_turn' && ef.op === 'spend_return_grave_equip' && scrapOf(state, seat) >= (ef.need || 1)) {
+    if (ef.trigger === 'start_turn' && ef.op === 'spend_return_grave_equip' && state.field?.owner === seat && scrapOf(state, seat) >= (ef.need || 1)) {
       if (graveEquips(p).length && spendScrap(state, seat, ef.need || 1)) returnGraveEquips(state, seat, {}, ef.value || 1);
     }
     if (ef.trigger === 'start_turn' && ef.op === 'draw_then_discard_if_hand') {
@@ -2803,6 +2827,8 @@ function applyOps(state, seat, card, targetUid, extra = {}) {
       const info = findUnit(state, targetUid);
       if (info?.kind === 'unit') {
         info.unit.lethalTurn = true;
+        info.unit.maxHpCap = 1;
+        info.unit.maxHp = 1;
         info.unit.hp = 1;
       }
     }
@@ -2814,7 +2840,7 @@ function applyOps(state, seat, card, targetUid, extra = {}) {
     }
     if (ef.op === 'lethal_immune' && targetUid) {
       const info = findUnit(state, targetUid);
-      if (info?.kind === 'unit') info.unit.lethalImmuneTurn = true;
+      if (info?.kind === 'unit') grantLethalImmune(state, info);
     }
     if (ef.op === 'extra_attack_lethal' && targetUid) {
       const info = findUnit(state, targetUid);
@@ -3205,6 +3231,7 @@ function playFromHand(state, seat, uid, targetUid, extra = {}) {
     };
     p.board.push(unit);
     unit.enteredTurn = state.turn;
+    grantEnterStealth(state, unit);
     noteAllyEntered(state, seat, unit);
     p.playedUnits = (p.playedUnits || 0) + 1;
     log(state, `${p.name}が${card.name}を出した`, [card.id], seat);
@@ -3368,11 +3395,12 @@ function applyLethal(state, attackerInfo, targetInfo, calculated) {
   const field = fieldCard(state);
   for (const ef of field?.effects || []) {
     if (ef.trigger !== 'lethal_attack' || ef.op !== 'heal_leader') continue;
+    if (attackerInfo.seat !== state.field?.owner) continue;
     if (state.players[attackerInfo.seat].lethalFieldHealUsed) continue;
     state.players[attackerInfo.seat].lethalFieldHealUsed = true;
     healLeader(state, attackerInfo.seat, ef.value || 1);
   }
-  if (targetInfo.unit.lethalImmuneTurn) return;
+  if ((targetInfo.unit.lethalImmuneTurns || 0) > 0 || targetInfo.unit.lethalImmuneTurn) return;
   if (targetInfo.unit.hp <= 0) {
     noteLethalKill(state, attackerInfo);
     if (fieldHasOp(state, 'draw_on_lethal')) drawCards(state, targetInfo.seat, 1);
@@ -3428,7 +3456,7 @@ function applyFirstStrike(state, attackerInfo, targetInfo) {
     targetInfo.unit.attacksUsed = Math.max(targetInfo.unit.attacksUsed || 0, maxAttacks(targetInfo.unit, 'unit'));
     log(
       state,
-      `${getCard(attackerInfo.unit.cardId).name}の先制で${getCard(targetInfo.unit.cardId).name}はこのターンの間攻撃できない`,
+      `${getCard(attackerInfo.unit.cardId).name}の先制で${getCard(targetInfo.unit.cardId).name}はターン終了時まで攻撃できない`,
       [
         { cardId: attackerInfo.unit.cardId, seat: attackerInfo.seat },
         { cardId: targetInfo.unit.cardId, seat: targetInfo.seat },

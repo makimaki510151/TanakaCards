@@ -260,7 +260,7 @@ test('盾の留め具はブロック持ちだけ体力と堅牢を与える', ()
     { uid: 'eq2', cardId: 'tate-tome' },
   ];
   state = settle(applyAction(state, 0, { type: 'play', uid: 'eq1', targetUid: 'guard' }).state);
-  assert.equal(state.players[0].board.find((unit) => unit.uid === 'guard').maxHp, getCard('ito').hp + 3);
+  assert.equal(state.players[0].board.find((unit) => unit.uid === 'guard').maxHp, getCard('ito').hp + 2);
   state = settle(applyAction(state, 0, { type: 'play', uid: 'eq2', targetUid: 'plain' }).state);
   assert.equal(state.players[0].board.find((unit) => unit.uid === 'plain').maxHp, getCard('suzuki').hp + 1);
   state.players[1].board = [boardUnit('atk', 'yamada')];

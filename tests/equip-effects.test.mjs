@@ -26,6 +26,7 @@ test('同じ数値の装備は同じステータス効果文を使う', () => {
   assert.equal(getCard('yobi-neji').effects[0].name, '攻撃力');
   assert.equal(getCard('kessoku-band').effects[0].text, getCard('bag').effects[0].text);
   assert.equal(getCard('suit').effects[0].text, getCard('hancho-boshi').effects[0].text);
-  assert.equal(getCard('nafuda').effects[0].text, '装備している間、装備者の名前に「田」が入っていれば体力を+2し、入っていなければ体力を+1する。');
+  assert.equal(getCard('nafuda').effects[0].text, '装備している間、装備者の体力を+1する。名前に「田」が入っていれば、さらに体力を+1する。');
+  assert.equal(getCard('fuji-wansho').effects[0].text, '装備している間、装備者の体力を+1する。名前に「藤」が入っていれば、さらに攻撃力を+1する。');
   assert.equal(getCard('shukkinbo').effects[0].text, '装備している間、装備者の攻撃力を、味方の助っ人の数だけ+1する。最大2。');
 });
