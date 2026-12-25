@@ -253,7 +253,7 @@
           <li>ターン開始時に最大コストが1増え、上限は10です。コストが戻り、カードを1枚引きます。</li>
           <li>人物、発言、装備、フィールド、攻撃ができます。先行の1ターン目はリーダーで攻撃できません。</li>
           <li>攻撃した側だけがダメージを与えます。</li>
-          <li>相手の行動のあと、確認を押すまで進みません。そのあいだにカウンターできます。</li>
+          <li>相手の行動のあと、確認を押すまで進みません。そのあいだにカウンターできます。自動確認をオンにすると、確認画面は1秒で閉じます。オンライン戦はオフ、オフライン戦はオンから始まります。</li>
           <li>まだ攻撃できる人物やリーダーがいるときは、ターン終了を1度だけ止めます。</li>
           <li>山札がなくなったら墓地のカードを戻し、自分のリーダーの体力を半分にします。</li>
           <li>墓地は自分と相手のどちらも、対戦中いつでも確認できます。カードは入った順に並びます。</li>
@@ -646,6 +646,7 @@
             <span id="turn-label"></span>
             <button class="btn small" id="btn-battle-log" type="button" aria-expanded="false" aria-controls="battle-log-panel">記録</button>
             <button class="btn small" id="btn-mute">音</button>
+            <button class="btn small" id="btn-auto-confirm" type="button" aria-pressed="false">自動確認</button>
             <button class="btn small" id="btn-battle-reconnect" hidden>再接続</button>
             <button class="btn small" id="btn-concede">投了</button>
           </div>
@@ -715,7 +716,7 @@
       <div class="panel">
         <h2>確認</h2>
         <p id="counter-text"></p>
-        <p class="hint">確認を押すまで、この画面は閉じません。カード名をクリックすると詳細を見られます。</p>
+        <p class="hint" id="counter-hint">確認を押すまで、この画面は閉じません。カード名をクリックすると詳細を見られます。</p>
         <div class="card-grid compact" id="counter-cards"></div>
         <div class="row-actions">
           <button class="btn primary" id="btn-pass-counter">確認</button>

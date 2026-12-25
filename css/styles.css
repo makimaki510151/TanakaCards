@@ -1346,7 +1346,8 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
   }
   .battle-bottom { gap: 0.28rem; }
   .battle-tools { gap: 0.24rem; flex-wrap: nowrap; justify-content: flex-end; }
-  #turn-label, #btn-end-turn, #btn-battle-log, #btn-mute, #btn-concede, #btn-cancel { white-space: nowrap; }
+  .battle-top .battle-tools { flex-wrap: wrap; }
+  #turn-label, #btn-end-turn, #btn-battle-log, #btn-mute, #btn-auto-confirm, #btn-concede, #btn-cancel { white-space: nowrap; }
   #btn-cancel { font-size: 0.78rem; padding: 0.35rem 0.45rem; }
   .side-status { gap: 0.2rem; font-size: 0.78rem; }
   .battle-bottom {
