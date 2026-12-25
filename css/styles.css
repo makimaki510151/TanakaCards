@@ -756,6 +756,11 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
 .outcome-panel.draw h2 { color: var(--ink); }
 .outcome-panel .btn { margin-top: 0.8rem; }
 .outcome-panel.has-reward { width: min(540px, 100%); }
+#btn-outcome-continue {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+}
 
 .match-reward {
   margin-top: 0.9rem;
@@ -1040,8 +1045,10 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
 #term-overlay { z-index: 30; }
 #handoff-overlay { background: #1f1c18; }
 #outcome-overlay {
-  z-index: 25;
+  z-index: 46;
   background: rgba(31, 28, 24, 0.62);
+  overflow: auto;
+  align-content: safe center;
 }
 .toast {
   position: fixed;
@@ -1052,6 +1059,7 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
   background: var(--ink);
   color: #fff;
   padding: 0.5rem 0.8rem;
+  pointer-events: none;
 }
 .toast[hidden] { display: none; }
 
@@ -1335,6 +1343,19 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
   .deck-toolbar, .deck-cols { grid-template-columns: 1fr; }
   .deck-cols { display: flex; flex-direction: column; }
   .deck-cols > div:last-child { order: -1; }
+  #outcome-overlay {
+    top: var(--vv-top, 0px);
+    left: var(--vv-left, 0px);
+    right: auto;
+    bottom: auto;
+    width: var(--vv-width, 100%);
+    height: var(--vv-height, 100svh);
+    padding:
+      max(0.7rem, var(--safe-top, 0px), env(safe-area-inset-top, 0px))
+      max(0.7rem, var(--safe-right, 0px), env(safe-area-inset-right, 0px))
+      max(0.7rem, var(--safe-bottom, 0px), env(safe-area-inset-bottom, 0px))
+      max(0.7rem, var(--safe-left, 0px), env(safe-area-inset-left, 0px));
+  }
   #screen-battle.active {
     position: fixed;
     top: var(--vv-top, 0px);

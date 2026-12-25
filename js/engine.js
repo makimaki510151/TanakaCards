@@ -938,10 +938,12 @@ function applyLeaderEffects(state, seat, trigger, ctx = {}) {
         addBuff(info.unit, { atk: -(ef.value || 1), hp: 0, duration: 2 });
       }
     }
-    if (ef.op === 'buff_rush_allies_atk') {
-      for (const unit of allyCharacters(p)) {
-        if (unitHasKeyword(unit, 'rush')) addBuff(unit, { atk: ef.value || 2, hp: 0, duration: 'turn' });
-      }
+    if (ef.op === 'buff_leader_atk_after_first_rush_attack') {
+      if (p.firstRushAttackBuffUsed) continue;
+      p.firstRushAttackBuffUsed = true;
+      addBuff(p.leader, { atk: ef.value || 2, hp: 0, duration: 'turn' });
+      syncHpCaps(state);
+      log(state, `${getCard(p.leaderId).name}の攻撃力をこのターンの間+${ef.value || 2}した`, [p.leaderId], seat);
     }
     if (ef.op === 'optional_spend_attack' && scrapOf(state, seat) >= (ef.need || 2) && !leaderUsed(p, 'scrapAttack')) {
       markLeaderUsed(p, 'scrapAttack');
@@ -1963,6 +1965,7 @@ function startTurn(state, seat) {
   p.leader.scrapSpendUsed = 0;
   p.leader.equipLeaveDrawUsed = false;
   p.firstAllyEntered = false;
+  p.firstRushAttackBuffUsed = false;
   for (const player of state.players) player.leader.allyDeathDrawUsed = 0;
   for (const player of state.players) {
     for (const unit of [player.leader, ...player.board]) {
@@ -2924,6 +2927,9 @@ function resolveAttack(state, seat, attackerUid, targetUid, redirected = false) 
       targetDied,
       dealt,
     });
+  }
+  if (attacker.kind === 'unit' && unitHasKeyword(attacker.unit, 'rush')) {
+    applyLeaderEffects(state, seat, 'ally_rush_attack', { attackerUid: attacker.unit.uid });
   }
   if (attacker.kind === 'unit' && target.kind === 'leader') {
     applyLeaderEffects(state, seat, 'ally_face_attack', { attackerUid: attacker.unit.uid });

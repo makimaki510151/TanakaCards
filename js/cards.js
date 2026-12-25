@@ -1605,7 +1605,7 @@ const LEADER_KITS = {
   yamashita: { leaderAtk: 2, leaderEffects: [{ name: '小言', text: '相手が人物を出したとき、相手リーダーに1ダメージ。', trigger: 'foe_play', op: 'damage_enemy_leader', value: 1 }] },
   ishikawa: { leaderAtk: 1, leaderEffects: [{ name: '奮起', text: '味方の人物が退場したとき、自分のリーダーの攻撃力を+1する。この効果による攻撃力の上昇は最大5。上がった攻撃力は自分のターン終了時に戻る。', trigger: 'ally_death', op: 'buff_leader_atk_on_ally_death', value: 1, max: 5 }] },
   maeda: { leaderAtk: 2, leaderEffects: [{ name: '巡回', text: '自分のターン終了時、味方の人物の数が相手より少なければ、味方の人物すべての体力を3回復する。', trigger: 'end_turn', op: 'heal_allies_if_behind', value: 3 }] },
-  fujita: { leaderAtk: 3, leaderEffects: [{ name: '駆け抜け', text: '自分のリーダーが攻撃したあと、このターンの間、味方の速攻を持つ人物の攻撃力を+2する。', trigger: 'after_attack', op: 'buff_rush_allies_atk', value: 2 }] },
+  fujita: { leaderAtk: 3, leaderEffects: [{ name: '駆け抜け', text: 'ターンで初めて味方の速攻を持つ人物が攻撃したあと、このターンの間、自分のリーダーの攻撃力を+2する。', trigger: 'ally_rush_attack', op: 'buff_leader_atk_after_first_rush_attack', value: 2 }] },
   goto: { leaderAtk: 2, leaderEffects: [{ name: '手当', text: '自分のターン開始時、自分のリーダーを2回復する。', trigger: 'start_turn', op: 'heal_leader', value: 2 }] },
   okada: { leaderAtk: 3, leaderEffects: [{ name: '号砲', text: '自分のターンに、味方の人物が初めて相手リーダーを攻撃したとき、追加で2ダメージ。', trigger: 'ally_face_attack', op: 'first_face_bonus', value: 2 }] },
   nishimura: { leaderAtk: 2, leaderEffects: [{ name: '呼び出し', text: '自分のターン開始時、味方の助っ人が2体以上いればカードを1枚引く。', trigger: 'start_turn', op: 'draw_if_helpers', need: 2, value: 1 }] },

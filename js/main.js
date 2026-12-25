@@ -2028,9 +2028,28 @@ function outcomeCopy(state) {
   };
 }
 
+function dismissBattleBlockers() {
+  closeCardInspect();
+  closeTermInspect();
+  const grave = $('#grave-overlay');
+  if (grave) grave.hidden = true;
+  const look = $('#look-overlay');
+  if (look) look.hidden = true;
+  const choice = $('#play-choice-overlay');
+  if (choice) choice.hidden = true;
+  const counter = $('#counter-overlay');
+  if (counter) counter.hidden = true;
+  const waiting = $('#wait-confirm-overlay');
+  if (waiting) waiting.hidden = true;
+  setBattleLogOpen(false);
+  const toastEl = $('#toast');
+  if (toastEl) toastEl.hidden = true;
+}
+
 function showOutcome(state) {
   if (app.outcomeShown) return;
   app.outcomeShown = true;
+  dismissBattleBlockers();
   const copy = outcomeCopy(state);
   const overlay = $('#outcome-overlay');
   const panel = $('#outcome-panel');
@@ -4612,7 +4631,11 @@ function bind() {
   };
   $('#btn-battle-reconnect').onclick = () => connectLobby();
   $('#btn-outcome-continue').onclick = () => {
-    if (!app.game) return;
+    if (!app.game) {
+      $('#outcome-overlay').hidden = true;
+      enterTitle();
+      return;
+    }
     $('#outcome-overlay').hidden = true;
     showResult(app.game);
   };

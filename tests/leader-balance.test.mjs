@@ -174,6 +174,28 @@ test('木村さんの引き継ぎは1ターンに2度まで', () => {
   assert.equal(state.players[0].hand.length, handBefore + 1);
 });
 
+test('藤田さんの駆け抜けは初めての速攻のあとリーダーの攻撃力を上げる', () => {
+  assert.equal(
+    getCard('fujita').leaderEffects[0].text,
+    'ターンで初めて味方の速攻を持つ人物が攻撃したあと、このターンの間、自分のリーダーの攻撃力を+2する。',
+  );
+  let state = match('fujita', 'tanaka');
+  state.players[0].board = [
+    boardUnit('plain', 'suzuki'),
+    boardUnit('rush-a', 'yamada'),
+    boardUnit('rush-b', 'inoue'),
+  ];
+  const base = getCard('fujita').leaderAtk;
+  state = settle(applyAction(state, 0, { type: 'attack', attackerUid: 'plain', targetUid: state.players[1].leader.uid }).state);
+  assert.equal(state.players[0].leader.atk, base);
+  state = settle(applyAction(state, 0, { type: 'attack', attackerUid: 'rush-a', targetUid: state.players[1].leader.uid }).state);
+  assert.equal(state.players[0].leader.atk, base + 2);
+  state = settle(applyAction(state, 0, { type: 'attack', attackerUid: 'rush-b', targetUid: state.players[1].leader.uid }).state);
+  assert.equal(state.players[0].leader.atk, base + 2);
+  state = nextOwnTurn(state);
+  assert.equal(state.players[0].leader.atk, base);
+});
+
 test('堀さんの丸腰は相手に装備がなければ相手リーダーへ2ダメージ', () => {
   assert.equal(getCard('hori').leaderEffects[0].text, '自分のターン終了時、相手の装備が1つもなければ、相手リーダーに2ダメージ。');
   let state = match('hori', 'tanaka');
