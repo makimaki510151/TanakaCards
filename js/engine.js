@@ -434,7 +434,7 @@ function applyLeaderPick(state, pending, choice) {
       addBuff(unit, { atk: pending.value || 2, hp: 0, duration: 'turn' });
     }
   }
-  if (pending.op === 'damage_enemy_unit_speech' || pending.op === 'damage_if_lethal_ally_death' || pending.op === 'damage_enemy_unit_if_foe_unequipped') {
+  if (pending.op === 'damage_enemy_unit_speech' || pending.op === 'damage_if_lethal_ally_death') {
     const info = findUnit(state, choice.targetUid);
     if (info?.kind === 'unit') dealDamage(state, info, pending.value || 1);
   }
@@ -848,13 +848,8 @@ function applyLeaderEffects(state, seat, trigger, ctx = {}) {
       if (ef.limit) markLeaderUsed(p, 'lethalKillHeal');
       healUnit(ctx.unit, ef.value || 2);
     }
-    if (ef.op === 'damage_enemy_unit_if_foe_unequipped' && !equippedUnits(state).some((item) => item.seat === opponentOf(seat))) {
-      const targets = foeBoardTargets(state, seat);
-      offerLeaderPick(state, {
-        seat, op: ef.op, mode: 'unit', targets, value: ef.value || 2,
-        prompt: 'ダメージを与える相手の人物を選んでください。',
-        resume: ctx.resume || { kind: 'end_turn', seat },
-      });
+    if (ef.op === 'damage_enemy_leader_if_foe_unequipped' && !equippedUnits(state).some((item) => item.seat === opponentOf(seat))) {
+      dealDamage(state, { unit: state.players[opponentOf(seat)].leader, kind: 'leader' }, ef.value || 2);
     }
     if (ef.op === 'optional_dismiss_helper_heal' && helperCount(state, seat) > 0 && !leaderUsed(p, 'kudo')) {
       markLeaderUsed(p, 'kudo');
