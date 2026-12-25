@@ -79,6 +79,12 @@ import {
   validateDeck,
 } from './collection.js';
 import {
+  formatWinRate,
+  loadMatchRecords,
+  recordMatchResult,
+  summarizeMatchBucket,
+} from './records.js';
+import {
   applyAction,
   attackBlockReason,
   canUnitAttack,
@@ -2076,6 +2082,7 @@ function showOutcome(state) {
   $('#btn-concede').hidden = true;
   $('#btn-end-turn').disabled = true;
   grantMatchReward(state, copy.kind);
+  recordMatchResult(app.mode, copy.kind);
   renderMatchReward($('#outcome-reward'), { compact: true });
   $('#outcome-panel').classList.toggle('has-reward', !$('#outcome-reward').hidden);
   playSfx(copy.kind === 'win' ? 'win' : copy.kind === 'loss' ? 'loss' : 'confirm');
@@ -4000,6 +4007,45 @@ function renderPacks() {
   }
 }
 
+function renderMatchRecords() {
+  const list = $('#records-list');
+  list.replaceChildren();
+  const records = loadMatchRecords();
+  const groups = [
+    { title: 'オフライン戦', bucket: records.offline },
+    { title: 'オンライン戦', bucket: records.online },
+  ];
+  for (const group of groups) {
+    const summary = summarizeMatchBucket(group.bucket);
+    const card = document.createElement('article');
+    card.className = 'record-card';
+    card.dataset.mode = group.title === 'オフライン戦' ? 'offline' : 'online';
+    const heading = document.createElement('h3');
+    heading.textContent = group.title;
+    const stats = document.createElement('div');
+    stats.className = 'record-stats';
+    const rows = [
+      ['試合数', String(summary.matches)],
+      ['勝ち', String(summary.wins)],
+      ['負け', String(summary.losses)],
+      ['引き分け', String(summary.draws)],
+      ['勝率', formatWinRate(summary.winRate)],
+    ];
+    for (const [label, value] of rows) {
+      const stat = document.createElement('div');
+      stat.className = 'record-stat';
+      const name = document.createElement('span');
+      name.textContent = label;
+      const amount = document.createElement('strong');
+      amount.textContent = value;
+      stat.append(name, amount);
+      stats.append(stat);
+    }
+    card.append(heading, stats);
+    list.append(card);
+  }
+}
+
 function renderOffline() {
   const list = $('#offline-list');
   list.replaceChildren();
@@ -4376,6 +4422,8 @@ function bind() {
     app.mailboxMailId = null;
     renderMailbox();
   };
+  $('#btn-records').onclick = () => { renderMatchRecords(); showScreen('screen-records'); };
+  $('#btn-records-back').onclick = () => showScreen('screen-title');
   $('#btn-howto').onclick = () => showScreen('screen-howto');
   $('#btn-howto-back').onclick = () => showScreen('screen-title');
   $$('.howto-cats a').forEach((link) => {
