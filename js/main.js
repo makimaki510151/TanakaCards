@@ -352,15 +352,13 @@ function syncBattleViewport() {
   const battle = screen.querySelector('.battle');
   const topBar = screen.querySelector('.battle-top');
   const bottomBar = screen.querySelector('.battle-bottom');
-  const prompt = screen.querySelector('#target-prompt');
   if (!battle || !topBar || !bottomBar) return;
 
   const applyLayout = (contentHeight) => {
-    const promptH = prompt && !prompt.hidden ? prompt.getBoundingClientRect().height : 0;
     const layout = layoutMobileBattle({
       contentWidth: battle.clientWidth,
       contentHeight,
-      chromeTop: topBar.getBoundingClientRect().height + promptH,
+      chromeTop: topBar.getBoundingClientRect().height,
       chromeBottom: bottomBar.getBoundingClientRect().height,
       foeHand: 36,
       gap: 4,
@@ -383,6 +381,7 @@ function syncBattleViewport() {
   applyLayout(battle.clientHeight);
   const overflow = battleBottomOverflow(screen);
   if (overflow > 1) applyLayout(Math.max(0, battle.clientHeight - overflow));
+  placeTargetPrompt();
 }
 
 function scheduleBattleViewport() {
@@ -1033,7 +1032,9 @@ function renderBattle() {
     const shownCost = card ? effectiveCost(state, me, card, held.uid) : 0;
     const el = cardEl(card, { className: 'side-ally', role: card?.type === 'character' ? 'unit' : '', cost: shownCost });
     el.dataset.uid = held.uid;
-    if (app.pendingPlay?.handUids?.includes(held.uid)) el.classList.add('playable');
+    if (app.pendingPlay?.handUids?.includes(held.uid)) {
+      el.classList.add('playable', 'pickable');
+    }
     const playable = canControl() && canUseHandCard(state, me, held.uid);
     if (playable) el.classList.add('playable');
     else if (card) el.classList.add('unusable');
@@ -1229,7 +1230,7 @@ function renderCounter(state) {
     const shownCost = effectiveCost(state, mine, card, held.uid);
     const el = cardEl(card, { className: 'side-ally', role: card?.type === 'character' ? 'unit' : '', cost: shownCost });
     const usable = canUseHandCard(state, mine, held.uid);
-    if (usable) el.classList.add('playable');
+    if (usable) el.classList.add('playable', 'pickable');
     else el.classList.add('unusable');
     el.onclick = () => {
       if (!usable) {
@@ -1309,6 +1310,8 @@ function renderGrave() {
     order.className = 'grave-order';
     order.textContent = String(index + 1);
     const el = cardEl(card, { compact: true, className: view.seat === app.viewingSeat ? 'side-ally' : 'side-enemy' });
+    const allowed = !!view.pick && card?.type === pickType;
+    if (allowed) el.classList.add('pickable');
     el.onclick = () => openCardInspect(cardId, {
       inspectIds: grave,
       className: view.seat === app.viewingSeat ? 'side-ally' : 'side-enemy',
@@ -1318,7 +1321,6 @@ function renderGrave() {
       const pick = document.createElement('button');
       pick.type = 'button';
       pick.className = 'btn small';
-      const allowed = card?.type === pickType;
       pick.textContent = allowed ? '戻す' : '対象外';
       pick.disabled = !allowed;
       pick.onclick = () => {
@@ -1451,6 +1453,17 @@ function continuePlay(pending) {
   sendAction(playPayload(pending));
 }
 
+function placeTargetPrompt() {
+  const prompt = $('#target-prompt');
+  const screen = $('#screen-battle');
+  if (!prompt || prompt.hidden) return;
+  const battle = screen?.querySelector('.battle');
+  const topBar = screen?.querySelector('.battle-top');
+  const battleTop = battle?.getBoundingClientRect().top || 0;
+  const topBottom = topBar?.getBoundingClientRect().bottom || battleTop;
+  prompt.style.top = `${Math.round(topBottom - battleTop + 4)}px`;
+}
+
 function renderTargetPrompt(state) {
   const prompt = $('#target-prompt');
   const screen = $('#screen-battle');
@@ -1460,9 +1473,11 @@ function renderTargetPrompt(state) {
   if (!picking) {
     prompt.hidden = true;
     prompt.textContent = '';
+    prompt.style.top = '';
     return;
   }
   prompt.hidden = false;
+  placeTargetPrompt();
   const card = app.pendingPlay ? getCard(app.pendingPlay.cardId) : null;
   const countering = state?.phase === 'confirm';
   const top = state?.pending?.stack?.at(-1);
@@ -1474,19 +1489,19 @@ function renderTargetPrompt(state) {
     return;
   }
   if (app.selectedAttacker) {
-    prompt.textContent = '攻撃する相手を選んでください。選べる相手は枠が付いています。';
+    prompt.textContent = '攻撃する相手を選んでください。選べる相手は点線が点滅しています。';
     return;
   }
   if (state?.phase === 'leader_choice') {
-    prompt.textContent = '声かけする味方を選んでください。選べる人物は枠が付いています。';
+    prompt.textContent = '声かけする味方を選んでください。選べる人物は点線が点滅しています。';
     return;
   }
   if (countering) {
     const against = topCard ? `「${topCard.name}」への返しです。` : '確認中です。';
-    prompt.textContent = `${against}「${card?.name || 'カウンター'}」の対象を選んでください。選べるカードは枠が付いています。`;
+    prompt.textContent = `${against}「${card?.name || 'カウンター'}」の対象を選んでください。選べるカードは点線が点滅しています。`;
     return;
   }
-  prompt.textContent = `「${card?.name || 'カード'}」の対象を選んでください。選べるカードは枠が付いています。`;
+  prompt.textContent = `「${card?.name || 'カード'}」の対象を選んでください。選べるカードは点線が点滅しています。`;
 }
 
 function renderPlayChoice() {
