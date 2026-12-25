@@ -211,7 +211,7 @@ export const SERIES3_CARDS = [
   equipment({
     id: 'zumen-case',
     name: '図面ケース',
-    cost: 3,
+    cost: 2,
     rarity: 'rare',
     effects: [{ name: '図面', text: '装備している間、自分のターン開始時、手札に装備がなければ、自分の墓地から装備1枚を手札に戻す。', trigger: 'start_turn', op: 'return_grave_equip_if_no_hand', value: 1 }],
   }),
