@@ -1,7 +1,7 @@
 /** 画面操作と、MkMk Street と同じホスト権威の通信。 */
 
 import { APP_VERSION } from './version.js';
-import { AUTO_CONFIRM_MS, autoConfirmDefault } from './auto-confirm.js';
+import { AUTO_CONFIRM_MS, autoConfirmButtonLabel, autoConfirmDefault } from './auto-confirm.js';
 import { layoutMobileBattle, visibleBattleFrame } from './battle-layout.js';
 import { logTextParts } from './log-text.js';
 import { PATCH_NOTES } from './patch-notes.js';
@@ -1202,8 +1202,12 @@ function renderAutoConfirmButton() {
   const button = $('#btn-auto-confirm');
   if (!button) return;
   button.setAttribute('aria-pressed', app.autoConfirm ? 'true' : 'false');
-  button.classList.toggle('primary', app.autoConfirm);
-  button.textContent = app.autoConfirm ? '自動確認オン' : '自動確認';
+  button.classList.toggle('is-on', app.autoConfirm);
+  button.classList.toggle('is-off', !app.autoConfirm);
+  button.textContent = autoConfirmButtonLabel(app.autoConfirm);
+  button.title = app.autoConfirm
+    ? '自動確認はオンです。押すとオフになります。'
+    : '自動確認はオフです。押すとオンになります。';
   const hint = $('#counter-hint');
   if (!hint) return;
   hint.textContent = app.autoConfirm
