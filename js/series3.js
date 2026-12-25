@@ -119,7 +119,7 @@ export const SERIES3_CARDS = [
     cost: 2,
     rarity: 'uncommon',
     hp: 1,
-    effects: [{ name: '軍手', text: '装備している間、装備者の体力を+1する。装備者が人物を攻撃したとき、その人物が装備していれば、その装備をはがして墓地へ送る。', trigger: 'after_attack', op: 'strip_target_equip' }],
+    effects: [{ name: '軍手', text: '装備している間、装備者の体力を+1する。装備者が人物かリーダーを攻撃したとき、その対象が装備していれば、その装備をはがして墓地へ送る。', trigger: 'after_attack', op: 'strip_target_equip', includeLeader: true }],
   }),
   equipment({
     id: 'buhinbako',

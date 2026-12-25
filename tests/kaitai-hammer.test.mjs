@@ -89,7 +89,11 @@ test('解体ハンマーは人物かリーダーを攻撃したとき装備を�
   assert.ok(leaderHit.players[1].grave.includes('meishi'));
 });
 
-test('軍手はリーダーを攻撃しても装備をはがさない', () => {
+test('軍手もリーダーを攻撃したとき装備をはがす', () => {
+  const card = getCard('gunte');
+  assert.equal(card.effects[0].includeLeader, true);
+  assert.match(card.effects[0].text, /人物かリーダー/);
+
   let state = match();
   state.turn = 3;
   state.players[0].board = [boardUnit('atk', 'ikeda', { equip: { uid: 'gloves', cardId: 'gunte' } })];
@@ -99,6 +103,6 @@ test('軍手はリーダーを攻撃しても装備をはがさない', () => {
     attackerUid: 'atk',
     targetUid: state.players[1].leader.uid,
   }).state);
-  assert.equal(state.players[1].leader.equip?.cardId, 'meishi');
-  assert.equal(state.players[1].grave.includes('meishi'), false);
+  assert.equal(state.players[1].leader.equip, null);
+  assert.ok(state.players[1].grave.includes('meishi'));
 });
