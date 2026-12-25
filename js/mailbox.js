@@ -9,6 +9,12 @@ const MAILBOX_KEY = 'tanaka.mailbox.v1';
 
 export const MAILBOX_MAILS = [
   {
+    id: 'leader-rework-apology-2026-12-25',
+    title: 'リーダー効果大幅リワークのお詫び',
+    body: 'リーダー効果が同じ、または結果が近い人物を見直しました。お詫びとして田中石を50個お送りします。',
+    stones: 50,
+  },
+  {
     id: 'series25-series3-launch-2026-12-24',
     title: '2.5＆3実装記念',
     body: '第2.5弾「必殺」と第3弾「スクラップ」を追加しました。記念に第2.5弾パックを1つと、第3弾パックを3つお送りします。',

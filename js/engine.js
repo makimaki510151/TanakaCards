@@ -364,7 +364,13 @@ function settleAllyBuff(state, seat, resumeConfirm) {
 }
 
 function resolveLeaderTarget(state, seat, targetUid) {
-  if (state.phase !== 'leader_choice' || state.pending?.type !== 'ally_buff' || state.pending.seat !== seat) {
+  if (state.phase !== 'leader_choice' || state.pending?.seat !== seat) {
+    return { ok: false, error: '今は対象を選べません' };
+  }
+  if (state.pending.type === 'leader_pick') {
+    return resolveLeaderPick(state, seat, { targetUid });
+  }
+  if (state.pending.type !== 'ally_buff') {
     return { ok: false, error: '今は対象を選べません' };
   }
   const pending = state.pending;
@@ -380,11 +386,237 @@ function resolveLeaderTarget(state, seat, targetUid) {
   return { ok: true };
 }
 
+function leaderUsed(player, key) {
+  return Boolean(player?.leaderOnce?.[key]);
+}
+
+function markLeaderUsed(player, key) {
+  player.leaderOnce = player.leaderOnce || {};
+  player.leaderOnce[key] = true;
+}
+
+function openLeaderPick(state, pending) {
+  state.phase = 'leader_choice';
+  state.pending = { type: 'leader_pick', ...pending };
+}
+
+function livingBoardTargets(state, seat, uids) {
+  const board = state.players[seat]?.board || [];
+  return (uids || []).filter((uid) => board.some((unit) => unit.uid === uid && unit.hp > 0));
+}
+
+function foeBoardTargets(state, seat) {
+  return allyCharacters(state.players[opponentOf(seat)]).filter((unit) => unit.hp > 0).map((unit) => unit.uid);
+}
+
+function applyLeaderPick(state, pending, choice) {
+  const seat = pending.seat;
+  const p = state.players[seat];
+  if (pending.op === 'heal_lowest_block') {
+    const unit = p.board.find((item) => item.uid === choice.targetUid);
+    if (unit) healUnit(unit, pending.value || 2);
+  }
+  if (pending.op === 'buff_helper_atk') {
+    const unit = p.board.find((item) => item.uid === choice.targetUid);
+    if (unit) addBuff(unit, { atk: pending.value || 2, hp: 0, duration: 'turn' });
+  }
+  if (pending.op === 'cut_hand_speech' && choice.handUid) {
+    const held = p.hand.find((item) => item.uid === choice.handUid);
+    if (held && getCard(held.cardId)?.type === 'speech') {
+      p.handSpeechCuts = p.handSpeechCuts || {};
+      p.handSpeechCuts[held.uid] = (p.handSpeechCuts[held.uid] || 0) + (pending.value || 1);
+    }
+  }
+  if (pending.op === 'optional_lethal_all_in') {
+    const unit = p.board.find((item) => item.uid === choice.targetUid);
+    if (unit) {
+      unit.hp = 1;
+      addBuff(unit, { atk: pending.value || 2, hp: 0, duration: 'turn' });
+    }
+  }
+  if (pending.op === 'damage_enemy_unit_speech' || pending.op === 'damage_if_lethal_ally_death' || pending.op === 'damage_enemy_unit_if_foe_unequipped') {
+    const info = findUnit(state, choice.targetUid);
+    if (info?.kind === 'unit') dealDamage(state, info, pending.value || 1);
+  }
+  if (pending.op === 'heal_other_helper' || pending.op === 'heal_block_ally') {
+    const unit = p.board.find((item) => item.uid === choice.targetUid);
+    if (unit) healUnit(unit, pending.value || 1);
+  }
+  if (pending.op === 'optional_dismiss_helper_heal') {
+    if (pending.step === 'dismiss') {
+      const helper = p.board.find((item) => item.uid === choice.targetUid);
+      if (helper) dismissUnit(state, seat, helper);
+      const targets = allyCharacters(p).filter((unit) => unit.hp > 0).map((unit) => unit.uid);
+      if (targets.length === 1) {
+        const unit = p.board.find((item) => item.uid === targets[0]);
+        if (unit) healUnit(unit, pending.value || 3);
+      } else if (targets.length > 1) {
+        openLeaderPick(state, { ...pending, step: 'heal', mode: 'unit', targets, prompt: '回復する味方を選んでください。' });
+        return;
+      }
+    } else {
+      const unit = p.board.find((item) => item.uid === choice.targetUid);
+      if (unit) healUnit(unit, pending.value || 3);
+    }
+  }
+  if (pending.op === 'optional_redirect_helper') {
+    const helper = p.board.find((item) => item.uid === choice.targetUid);
+    if (helper && state.pausedAttack) state.pausedAttack.targetUid = helper.uid;
+    markLeaderUsed(p, 'redirect');
+  }
+  if (pending.op === 'return_grave_equip' || pending.op === 'optional_spend_return_equip') {
+    if (pending.op === 'optional_spend_return_equip' && !pending.spent) {
+      if (!spendScrap(state, seat, pending.cost || 2)) return;
+      pending.spent = true;
+    }
+    returnGraveEquips(state, seat, { graveIndex: choice.graveIndex }, 1);
+  }
+  if (pending.op === 'optional_spend_attack') {
+    if (!spendScrap(state, seat, pending.need || 2)) return;
+    markLeaderUsed(p, 'scrapAttack');
+    if (pending.targetKind === 'unit' && pending.targetUid) {
+      const info = findUnit(state, pending.targetUid);
+      if (info) dealDamage(state, info, pending.value || 2);
+    } else {
+      healLeader(state, seat, pending.value || 2);
+    }
+  }
+}
+
+function finishLeaderPick(state) {
+  const resume = state.leaderResume;
+  state.leaderResume = null;
+  state.pending = null;
+  if (state.phase !== 'over') state.phase = 'main';
+  afterChange(state);
+  if (state.phase === 'leader_choice' || state.phase === 'over') return;
+  if (resume?.kind === 'end_turn') {
+    finishEndTurn(state, resume.seat);
+    return;
+  }
+  if (resume?.kind === 'attack') {
+    resumeAttack(state);
+    return;
+  }
+  if (resume?.kind === 'attack_confirm' && resume.confirm) {
+    openConfirm(state, resume.seat, resume.confirm);
+    return;
+  }
+  if (resume?.confirm) openConfirm(state, resume.seat, resume.confirm);
+}
+
+function resolveLeaderPick(state, seat, choice = {}) {
+  if (state.phase !== 'leader_choice' || state.pending?.type !== 'leader_pick' || state.pending.seat !== seat) {
+    return { ok: false, error: '今は対象を選べません' };
+  }
+  const pending = state.pending;
+  if (pending.mode === 'optional') {
+    if (choice.use !== true && choice.use !== false) return { ok: false, error: '使うか使わないかを選んでください' };
+    if (!choice.use) {
+      if (pending.op === 'optional_redirect_helper') markLeaderUsed(state.players[seat], 'redirect');
+      finishLeaderPick(state);
+      return { ok: true };
+    }
+    if (pending.op === 'optional_spend_attack') {
+      applyLeaderPick(state, pending, choice);
+      finishLeaderPick(state);
+      return { ok: true };
+    }
+    const next = nextLeaderPickAfterOptional(state, pending);
+    if (next) {
+      openLeaderPick(state, next);
+      return { ok: true };
+    }
+    finishLeaderPick(state);
+    return { ok: true };
+  }
+  if (pending.mode === 'hand') {
+    if (!pending.targets.includes(choice.handUid)) return { ok: false, error: 'そのカードは選べません' };
+  } else if (pending.mode === 'grave') {
+    if (!pending.targets.includes(choice.graveIndex)) return { ok: false, error: 'その装備は選べません' };
+  } else if (!pending.targets.includes(choice.targetUid)) {
+    return { ok: false, error: 'その対象は選べません' };
+  }
+  applyLeaderPick(state, pending, choice);
+  if (state.phase === 'leader_choice' && state.pending?.type === 'leader_pick' && state.pending.step && state.pending.step !== pending.step) {
+    return { ok: true };
+  }
+  finishLeaderPick(state);
+  return { ok: true };
+}
+
+function nextLeaderPickAfterOptional(state, pending) {
+  const seat = pending.seat;
+  const p = state.players[seat];
+  if (pending.op === 'optional_lethal_all_in') {
+    const targets = p.board.filter((unit) => unitHasKeyword(unit, 'lethal')).map((unit) => unit.uid);
+    if (targets.length === 1) {
+      applyLeaderPick(state, pending, { targetUid: targets[0] });
+      return null;
+    }
+    if (targets.length > 1) return { ...pending, mode: 'unit', targets, prompt: '捨て身する必殺の人物を選んでください。' };
+  }
+  if (pending.op === 'optional_dismiss_helper_heal') {
+    const targets = p.board.filter((unit) => isHelperUnit(unit)).map((unit) => unit.uid);
+    if (!targets.length) return null;
+    if (targets.length === 1) {
+      applyLeaderPick(state, { ...pending, step: 'dismiss' }, { targetUid: targets[0] });
+      if (state.phase === 'leader_choice') return state.pending;
+      return null;
+    }
+    return { ...pending, mode: 'unit', step: 'dismiss', targets, prompt: '退場させる助っ人を選んでください。' };
+  }
+  if (pending.op === 'optional_redirect_helper') {
+    const targets = p.board.filter((unit) => isHelperUnit(unit) && unit.hp > 0).map((unit) => unit.uid);
+    if (targets.length === 1) {
+      applyLeaderPick(state, pending, { targetUid: targets[0] });
+      return null;
+    }
+    if (targets.length > 1) return { ...pending, mode: 'unit', targets, prompt: '攻撃を受ける助っ人を選んでください。' };
+  }
+  if (pending.op === 'optional_spend_return_equip') {
+    if (scrapOf(state, seat) < (pending.cost || 2)) return null;
+    const targets = graveEquips(p).map((item) => item.index);
+    if (!targets.length) return null;
+    if (targets.length === 1) {
+      applyLeaderPick(state, pending, { graveIndex: targets[0] });
+      return null;
+    }
+    return { ...pending, mode: 'grave', targets, prompt: '手札に戻す装備を選んでください。' };
+  }
+  return null;
+}
+
+function offerLeaderPick(state, pending) {
+  if (pending.mode === 'optional') {
+    state.leaderResume = pending.resume || state.leaderResume || null;
+    openLeaderPick(state, pending);
+    return true;
+  }
+  const targets = pending.targets || [];
+  if (!targets.length) return false;
+  if (targets.length === 1 && pending.mode !== 'hand' && pending.mode !== 'grave') {
+    applyLeaderPick(state, pending, { targetUid: targets[0] });
+    return state.phase === 'leader_choice';
+  }
+  if (targets.length === 1 && pending.mode === 'hand') {
+    applyLeaderPick(state, pending, { handUid: targets[0] });
+    return false;
+  }
+  if (targets.length === 1 && pending.mode === 'grave') {
+    applyLeaderPick(state, pending, { graveIndex: targets[0] });
+    return false;
+  }
+  state.leaderResume = pending.resume || state.leaderResume || null;
+  openLeaderPick(state, pending);
+  return true;
+}
+
 function applyLeaderEffects(state, seat, trigger, ctx = {}) {
   for (const ef of leaderKit(state, seat)) {
     if (ef.trigger !== trigger) continue;
     const p = state.players[seat];
-    if (ef.op === 'draw') drawCards(state, seat, ef.value || 1);
+    if (ef.op === 'draw' && trigger !== 'foe_speech' && trigger !== 'ally_equip_leave') drawCards(state, seat, ef.value || 1);
     if (ef.op === 'draw_if_ally' && allyCharacters(p).length) drawCards(state, seat, ef.value || 1);
     if (ef.op === 'draw_if_hand_at_most' && p.hand.length <= (ef.value || 0)) drawCards(state, seat, 1);
     if (ef.op === 'draw_if_played' && (p.playedUnits || 0) >= (ef.value || 2)) drawCards(state, seat, 1);
@@ -531,6 +763,243 @@ function applyLeaderEffects(state, seat, trigger, ctx = {}) {
     if (ef.op === 'damage_if_scrap_at_least' && scrapOf(state, seat) >= (ef.need || 0)) {
       dealDamage(state, { unit: state.players[opponentOf(seat)].leader, kind: 'leader' }, ef.value || 1);
     }
+    if (ef.op === 'heal_lowest_block') {
+      const blocks = allyCharacters(p).filter((unit) => unitHasKeyword(unit, 'block') && unit.hp > 0);
+      if (blocks.length) {
+        const lowest = Math.min(...blocks.map((unit) => unit.hp));
+        const targets = blocks.filter((unit) => unit.hp === lowest).map((unit) => unit.uid);
+        offerLeaderPick(state, {
+          seat, op: ef.op, mode: 'unit', targets, value: ef.value || 2,
+          prompt: '回復するブロックの人物を選んでください。',
+          resume: ctx.resume || null,
+        });
+      }
+    }
+    if (ef.op === 'draw_if_helpers_exact' && helperCount(state, seat) === (ef.need || 1)) {
+      drawCards(state, seat, ef.value || 1);
+    }
+    if (ef.op === 'summon_if_no_helpers' && helperCount(state, seat) === 0) {
+      summonHelpers(state, seat, ef.tokenId || 'helper-rush', ef.value || 1);
+    }
+    if (ef.op === 'summon_if_no_block' && !allyCharacters(p).some((unit) => unitHasKeyword(unit, 'block'))) {
+      summonHelpers(state, seat, ef.tokenId || 'helper-guard', ef.value || 1);
+    }
+    if (ef.op === 'summon_or_draw_helpers') {
+      const count = helperCount(state, seat);
+      if (count <= (ef.need || 2)) summonHelpers(state, seat, 'helper', ef.value || 1);
+      else if (count >= (ef.drawNeed || 3)) drawCards(state, seat, ef.value || 1);
+    }
+    if (ef.op === 'buff_helper_atk' && helperCount(state, seat) >= (ef.need || 2)) {
+      const targets = p.board.filter((unit) => isHelperUnit(unit) && unit.hp > 0).map((unit) => unit.uid);
+      offerLeaderPick(state, {
+        seat, op: ef.op, mode: 'unit', targets, value: ef.value || 2,
+        prompt: '攻撃力を上げる助っ人を選んでください。',
+        resume: ctx.resume || null,
+      });
+    }
+    if (ef.op === 'cut_hand_speech') {
+      const targets = p.hand.filter((held) => getCard(held.cardId)?.type === 'speech').map((held) => held.uid);
+      offerLeaderPick(state, {
+        seat, op: ef.op, mode: 'hand', targets, value: ef.value || 1,
+        prompt: 'コストを下げる発言を選んでください。',
+        resume: ctx.resume || null,
+      });
+    }
+    if (ef.op === 'summon_heckler_if_none' && hecklerCount(state, seat) === 0) {
+      const count = clamorOf(state, seat) >= (ef.need || 4) ? (ef.high || 2) : (ef.value || 1);
+      summonHelpers(state, seat, ef.tokenId || 'yaji', count);
+    }
+    if (ef.op === 'spend_heal_block_allies' && scrapOf(state, seat) >= (ef.need || 4) && spendScrap(state, seat, ef.cost || 1)) {
+      for (const unit of allyCharacters(p)) {
+        if (unitHasKeyword(unit, 'block')) healUnit(unit, ef.value || 3);
+      }
+    }
+    if (ef.op === 'optional_lethal_all_in' && p.board.some((unit) => unitHasKeyword(unit, 'lethal'))) {
+      offerLeaderPick(state, {
+        seat, op: ef.op, mode: 'optional', value: ef.value || 2,
+        prompt: '捨て身を使いますか。',
+        resume: ctx.resume || null,
+      });
+    }
+    if (ef.op === 'heal_allies_if_behind' && allyCharacters(p).length < allyCharacters(state.players[opponentOf(seat)]).length) {
+      for (const unit of allyCharacters(p)) healUnit(unit, ef.value || 3);
+    }
+    if (ef.op === 'draw_if_lethal_kills' && (p.lethalKillsThisTurn || 0) >= (ef.need || 2)) {
+      drawCards(state, seat, ef.value || 2);
+    }
+    if (ef.op === 'heal_lethal_killer' && ctx.unit && ctx.unit.hp > 0) {
+      if (ef.limit && leaderUsed(p, 'lethalKillHeal')) continue;
+      if (ef.limit) markLeaderUsed(p, 'lethalKillHeal');
+      healUnit(ctx.unit, ef.value || 2);
+    }
+    if (ef.op === 'damage_enemy_unit_if_foe_unequipped' && !equippedUnits(state).some((item) => item.seat === opponentOf(seat))) {
+      const targets = foeBoardTargets(state, seat);
+      offerLeaderPick(state, {
+        seat, op: ef.op, mode: 'unit', targets, value: ef.value || 2,
+        prompt: 'ダメージを与える相手の人物を選んでください。',
+        resume: ctx.resume || { kind: 'end_turn', seat },
+      });
+    }
+    if (ef.op === 'optional_dismiss_helper_heal' && helperCount(state, seat) > 0 && !leaderUsed(p, 'kudo')) {
+      markLeaderUsed(p, 'kudo');
+      offerLeaderPick(state, {
+        seat, op: ef.op, mode: 'optional', value: ef.value || 3,
+        prompt: '助っ人を退場させて回復しますか。',
+        resume: ctx.resume || { kind: 'end_turn', seat },
+      });
+    }
+    if (ef.op === 'optional_spend_return_equip' && scrapOf(state, seat) >= (ef.need || 6) && graveEquips(p).length) {
+      offerLeaderPick(state, {
+        seat, op: ef.op, mode: 'optional', need: ef.need || 6, cost: ef.cost || 2, value: ef.value || 1,
+        prompt: 'スクラップを2消費して装備を戻しますか。',
+        resume: ctx.resume || { kind: 'end_turn', seat },
+      });
+    }
+    if (ef.op === 'draw' && trigger === 'foe_speech') {
+      if (ef.limit && leaderUsed(p, 'foeSpeechDraw')) continue;
+      if (ef.limit) markLeaderUsed(p, 'foeSpeechDraw');
+      drawCards(state, seat, ef.value || 1);
+    }
+    if (ef.op === 'draw_if_clamor_at_most_foe' && clamorOf(state, seat) <= clamorOf(state, opponentOf(seat))) {
+      if (ef.limit && leaderUsed(p, 'foeSpeechDraw')) continue;
+      if (ef.limit) markLeaderUsed(p, 'foeSpeechDraw');
+      drawCards(state, seat, ef.value || 1);
+    }
+    if (ef.op === 'buff_leader_atk_speech') {
+      if (ef.limit && leaderUsed(p, 'speechBuff')) continue;
+      if (ef.limit) markLeaderUsed(p, 'speechBuff');
+      const gain = clamorOf(state, seat) >= (ef.need || 4) ? (ef.high || 2) : (ef.value || 1);
+      addBuff(p.leader, { atk: gain, hp: 0, duration: 'turn' });
+    }
+    if (ef.op === 'damage_enemy_unit_speech') {
+      if (ef.limit && leaderUsed(p, 'speechPing')) continue;
+      const targets = foeBoardTargets(state, seat);
+      if (!targets.length) continue;
+      if (ef.limit) markLeaderUsed(p, 'speechPing');
+      const dmg = clamorOf(state, seat) >= (ef.need || 5) ? (ef.high || 2) : (ef.value || 1);
+      offerLeaderPick(state, {
+        seat, op: ef.op, mode: 'unit', targets, value: dmg,
+        prompt: 'ダメージを与える相手の人物を選んでください。',
+        resume: ctx.resume || null,
+      });
+    }
+    if (ef.op === 'draw_if_lethal_play' && ctx.unit && unitHasKeyword(ctx.unit, 'lethal')) {
+      if (ef.limit && leaderUsed(p, 'lethalPlayDraw')) continue;
+      if (ef.limit) markLeaderUsed(p, 'lethalPlayDraw');
+      drawCards(state, seat, ef.value || 1);
+    }
+    if (ef.op === 'bonus_helper_attack' && ctx.targetUid) {
+      if (ef.limit && leaderUsed(p, 'helperAttackBonus')) continue;
+      const info = findUnit(state, ctx.targetUid);
+      if (!info) continue;
+      if (ef.limit) markLeaderUsed(p, 'helperAttackBonus');
+      dealDamage(state, info, ef.value || 1);
+    }
+    if (ef.op === 'summon' && trigger === 'helper_kill') {
+      if (ef.limit && leaderUsed(p, 'helperKillSummon')) continue;
+      if (ef.limit) markLeaderUsed(p, 'helperKillSummon');
+      summonHelpers(state, seat, ef.tokenId || 'helper', ef.value || 1);
+    }
+    if (ef.op === 'debuff_attacker_atk' && ctx.attackerUid) {
+      if (ef.limit && leaderUsed(p, 'foeAttackDebuff')) continue;
+      const info = findUnit(state, ctx.attackerUid);
+      if (info?.kind === 'unit' && info.unit.hp > 0) {
+        if (ef.limit) markLeaderUsed(p, 'foeAttackDebuff');
+        const turns = state.active === info.seat ? 1 : 2;
+        addBuff(info.unit, { atk: -(ef.value || 1), hp: 0, duration: turns });
+      }
+    }
+    if (ef.op === 'retaliate_attacker' && ctx.attackerUid) {
+      if (ef.limit && leaderUsed(p, 'blockRetaliate')) continue;
+      const info = findUnit(state, ctx.attackerUid);
+      if (info?.kind === 'unit' && info.unit.hp > 0) {
+        if (ef.limit) markLeaderUsed(p, 'blockRetaliate');
+        dealDamage(state, info, ef.value || 1);
+      }
+    }
+    if (ef.op === 'bonus_if_no_ally_attacked' && !allyCharacters(p).some((unit) => (unit.attacksUsed || 0) > 0) && ctx.targetUid) {
+      const info = findUnit(state, ctx.targetUid);
+      if (info) dealDamage(state, info, ef.value || 1);
+    }
+    if (ef.op === 'debuff_attacked_atk' && ctx.targetKind === 'unit' && ctx.targetUid) {
+      const info = findUnit(state, ctx.targetUid);
+      if (info?.kind === 'unit' && info.unit.hp > 0) {
+        addBuff(info.unit, { atk: -(ef.value || 1), hp: 0, duration: 2 });
+      }
+    }
+    if (ef.op === 'buff_rush_allies_atk') {
+      for (const unit of allyCharacters(p)) {
+        if (unitHasKeyword(unit, 'rush')) addBuff(unit, { atk: ef.value || 2, hp: 0, duration: 'turn' });
+      }
+    }
+    if (ef.op === 'optional_spend_attack' && scrapOf(state, seat) >= (ef.need || 2) && !leaderUsed(p, 'scrapAttack')) {
+      markLeaderUsed(p, 'scrapAttack');
+      offerLeaderPick(state, {
+        seat, op: ef.op, mode: 'optional', need: ef.need || 2, value: ef.value || 2,
+        targetKind: ctx.targetKind, targetUid: ctx.targetUid,
+        prompt: 'スクラップを2消費しますか。',
+        resume: ctx.resume || null,
+      });
+    }
+    if (ef.op === 'heal_other_helper' && ctx.helper) {
+      if (ef.limit && leaderUsed(p, 'helperDeathHeal')) continue;
+      const targets = p.board.filter((unit) => isHelperUnit(unit) && unit.hp > 0 && unit.uid !== ctx.deadUid).map((unit) => unit.uid);
+      if (!targets.length) continue;
+      if (ef.limit) markLeaderUsed(p, 'helperDeathHeal');
+      offerLeaderPick(state, {
+        seat, op: ef.op, mode: 'unit', targets, value: ef.value || 2,
+        prompt: '回復する助っ人を選んでください。',
+        resume: ctx.resume || null,
+      });
+    }
+    if (ef.op === 'summon' && trigger === 'helper_death') {
+      if (ef.limit && leaderUsed(p, 'helperDeathSummon')) continue;
+      if (ef.limit) markLeaderUsed(p, 'helperDeathSummon');
+      summonHelpers(state, seat, ef.tokenId || 'helper-guard', ef.value || 1);
+    }
+    if (ef.op === 'damage_if_lethal_ally_death' && ctx.lethal) {
+      if (ef.limit && leaderUsed(p, 'lethalDeathPing')) continue;
+      const targets = foeBoardTargets(state, seat);
+      if (!targets.length) continue;
+      if (ef.limit) markLeaderUsed(p, 'lethalDeathPing');
+      offerLeaderPick(state, {
+        seat, op: ef.op, mode: 'unit', targets, value: ef.value || 2,
+        prompt: 'ダメージを与える相手の人物を選んでください。',
+        resume: ctx.resume || null,
+      });
+    }
+    if (ef.op === 'gain_clamor' && trigger === 'heckler_death') {
+      if (ef.limit && leaderUsed(p, 'hecklerDeathClamor')) continue;
+      if (ef.limit) markLeaderUsed(p, 'hecklerDeathClamor');
+      p.clamor = (p.clamor || 0) + (ef.value || 1);
+    }
+    if (ef.op === 'gain_scrap' && trigger === 'ally_equip_leave') {
+      if (ef.limit && leaderUsed(p, 'equipLeaveScrap')) continue;
+      if (ef.limit) markLeaderUsed(p, 'equipLeaveScrap');
+      gainScrap(state, seat, ef.value || 1);
+    }
+    if (ef.op === 'heal_block_ally' && trigger === 'ally_equip_leave') {
+      if (ef.limit && leaderUsed(p, 'equipLeaveHeal')) continue;
+      const targets = p.board.filter((unit) => unitHasKeyword(unit, 'block') && unit.hp > 0).map((unit) => unit.uid);
+      if (!targets.length) continue;
+      if (ef.limit) markLeaderUsed(p, 'equipLeaveHeal');
+      offerLeaderPick(state, {
+        seat, op: ef.op, mode: 'unit', targets, value: ef.value || 3,
+        prompt: '回復するブロックの人物を選んでください。',
+        resume: ctx.resume || null,
+      });
+    }
+    if (ef.op === 'return_grave_equip' && trigger === 'strip') {
+      if (ef.limit && leaderUsed(p, 'stripReturn')) continue;
+      const targets = graveEquips(p).map((item) => item.index);
+      if (!targets.length) continue;
+      if (ef.limit) markLeaderUsed(p, 'stripReturn');
+      offerLeaderPick(state, {
+        seat, op: ef.op, mode: 'grave', targets, value: ef.value || 1,
+        prompt: '手札に戻す装備を選んでください。',
+        resume: ctx.resume || null,
+      });
+    }
   }
 }
 
@@ -640,12 +1109,7 @@ function noteEquipLeft(state, ownerSeat, reason) {
       healUnit(unit, ef.value || 1);
     }
   }
-  for (const ef of leaderKit(state, ownerSeat)) {
-    if (ef.trigger !== 'ally_equip_leave' || ef.op !== 'draw') continue;
-    if (owner.leader.equipLeaveDrawUsed) continue;
-    owner.leader.equipLeaveDrawUsed = true;
-    drawCards(state, ownerSeat, ef.value || 1);
-  }
+  applyLeaderEffects(state, ownerSeat, 'ally_equip_leave');
   const field = fieldCard(state);
   for (const ef of field?.effects || []) {
     if (ef.trigger !== 'equip_leave' || ef.op !== 'gain_scrap_active_once') continue;
@@ -733,6 +1197,7 @@ function stripEquip(state, targetUid, actorSeat, reason = 'strip') {
   if (!info?.unit.equip) return false;
   removeEquip(state, info.unit, info.seat, actorSeat, reason);
   log(state, `${getCard(info.unit.cardId).name}の装備をはがした`, [{ cardId: info.unit.cardId, seat: info.seat }], actorSeat);
+  if (reason === 'strip') applyLeaderEffects(state, actorSeat, 'strip');
   return true;
 }
 
@@ -977,6 +1442,8 @@ export function computedAtk(state, seat, unit, kind) {
   if (kind === 'leader') {
     atk += leaderPassive(state, seat, 'leader_atk');
     atk += state.players[seat].allyDeathAtk || 0;
+    const low = leaderKit(state, seat).find((ef) => ef.op === 'leader_atk_if_hp_at_most');
+    if (low && unit.hp <= (low.need || 15)) atk += low.value || 1;
   }
   if (eq) {
     if (kind === 'leader' && eq.leaderAtk) atk += eq.leaderAtk;
@@ -1005,6 +1472,9 @@ export function computedAtk(state, seat, unit, kind) {
       }
     }
     atk -= intimidatePenalty(state, seat);
+    const foeSeat = opponentOf(seat);
+    const lethalCut = leaderKit(state, foeSeat).find((ef) => ef.op === 'aura_foe_lethal_atk');
+    if (lethalCut && unitHasKeyword(unit, 'lethal', 'unit')) atk -= lethalCut.value || 1;
   }
   return Math.max(0, atk);
 }
@@ -1089,12 +1559,13 @@ function canAttackNow(state, seat, unit, kind) {
     return true;
   }
   const scrapRush = equipCard(unit)?.grantRushIfScrap && scrapOf(state, seat) >= equipCard(unit).grantRushIfScrap;
-  if (unit.sick && !unitHasKeyword(unit, 'rush') && !scrapRush) return false;
+  const helperRush = isHelperUnit(unit) && leaderKit(state, seat).some((ef) => ef.op === 'aura_helper_rush');
+  if (unit.sick && !unitHasKeyword(unit, 'rush') && !scrapRush && !helperRush) return false;
   return true;
 }
 
 function openConfirm(state, actor, payload) {
-  if (state.phase === 'over') return;
+  if (state.phase === 'over' || state.phase === 'leader_choice') return;
   state.phase = 'confirm';
   state.pending = {
     type: 'confirm',
@@ -1230,6 +1701,8 @@ function noteSpeechUsed(state, seat) {
   fireSpeechTriggers(state, seat);
   player.clamor = (player.clamor || 0) + 1;
   player.speechesThisTurn = (player.speechesThisTurn || 0) + 1;
+  applyLeaderEffects(state, seat, 'speech');
+  applyLeaderEffects(state, opponentOf(seat), 'foe_speech');
 }
 
 function resolveStackTop(state) {
@@ -1242,6 +1715,7 @@ function resolveStackTop(state) {
   }
   applyCounterEffects(state, top.seat, getCard(top.cardId), top.targetUid);
   noteSpeechUsed(state, top.seat);
+  if (state.phase === 'leader_choice' || state.phase === 'look' || state.phase === 'over') return;
   const cancelled = stack.pop();
   if (cancelled) {
     log(state, `「${getCard(cancelled.cardId).name}」は無効になった`, [cancelled.cardId], cancelled.seat);
@@ -1256,9 +1730,10 @@ function finishConfirm(state) {
   if (pending?.stack?.length) {
     state.pending = pending;
     resolveStackTop(state);
-    state.pending = null;
+    if (state.phase !== 'leader_choice' && state.phase !== 'look') state.pending = null;
   }
   if (state.phase === 'over') return;
+  if (state.phase === 'leader_choice' || state.phase === 'look') return;
   if (pending?.resume === 'end_turn') {
     startTurn(state, opponentOf(pending.actor));
     return;
@@ -1289,6 +1764,21 @@ function dealDamage(state, targetInfo, amount) {
   let dealt = amount;
   if (unitHasSturdy(state, unit, targetInfo.kind)) {
     dealt = Math.max(0, dealt - 1);
+  }
+  if (targetInfo.kind === 'unit') {
+    const owner = seatOfUnit(state, unit);
+    if (owner >= 0 && unitHasKeyword(unit, 'lethal', 'unit')) {
+      const guard = leaderKit(state, owner).find((ef) => ef.op === 'lethal_guard');
+      if (guard) dealt = Math.max(0, dealt - (guard.value || 1));
+    }
+    if (
+      owner >= 0
+      && state.speechDamage
+      && leaderKit(state, owner).some((ef) => ef.op === 'speech_guard_if_block')
+      && state.players[owner].board.some((ally) => unitHasKeyword(ally, 'block'))
+    ) {
+      return 0;
+    }
   }
   if (targetInfo.kind === 'leader') {
     const seat = state.players.findIndex((p) => p.leader.uid === unit.uid);
@@ -1358,7 +1848,9 @@ function destroyDead(state) {
           dealDamage(state, { unit: state.players[opponentOf(seat)].leader, kind: 'leader' }, ef.value || 0);
         }
       }
-      applyLeaderEffects(state, seat, 'ally_death', { lethal: unitHasKeyword(unit, 'lethal', 'unit') });
+      applyLeaderEffects(state, seat, 'ally_death', { lethal: unitHasKeyword(unit, 'lethal', 'unit'), helper: isHelperUnit(unit), deadUid: unit.uid });
+      if (isHelperUnit(unit)) applyLeaderEffects(state, seat, 'helper_death', { helper: true, deadUid: unit.uid });
+      if (isHecklerUnit(unit)) applyLeaderEffects(state, seat, 'heckler_death');
     }
     p.board = remain;
   }
@@ -1432,6 +1924,7 @@ function startTurn(state, seat) {
   p.handSpeechCuts = {};
   p.handEquipCuts = {};
   p.lethalKillThisTurn = false;
+  p.lethalKillsThisTurn = 0;
   p.equipLeftThisTurn = false;
   p.lethalFieldHealUsed = false;
   p.fieldScrapUsed = false;
@@ -1441,6 +1934,7 @@ function startTurn(state, seat) {
     player.leaderPingUsed = false;
     player.lethalDeathDrawUsed = false;
     player.graveScrapUsed = false;
+    player.leaderOnce = {};
   }
   p.leader.overwriteUsed = false;
   p.leader.scrapSpendUsed = 0;
@@ -1485,7 +1979,7 @@ function startTurn(state, seat) {
   }
   drawCards(state, seat, 1);
   if (state.phase === 'over') return;
-  applyLeaderEffects(state, seat, 'start_turn');
+  applyLeaderEffects(state, seat, 'start_turn', { resume: { kind: 'start_turn', seat } });
   applyEquipStartTurn(state, seat);
   afterChange(state);
 }
@@ -1874,7 +2368,9 @@ function chosenSpeech(card, choiceId) {
 
 function resolveSpeech(state, seat, card, targetUid, extra = {}) {
   log(state, `${state.players[seat].name}が「${card.name}」`, [card.id], seat);
+  state.speechDamage = true;
   applyOps(state, seat, chosenSpeech(card, extra.choice), targetUid, extra);
+  state.speechDamage = false;
   const field = fieldCard(state);
   const p = state.players[seat];
   if (state.active === seat && !p.speechSummonUsed) {
@@ -2202,6 +2698,13 @@ function applyRetaliate(state, attackerInfo, targetInfo) {
   }
 }
 
+function noteLethalKill(state, attackerInfo) {
+  const owner = state.players[attackerInfo.seat];
+  owner.lethalKillThisTurn = true;
+  owner.lethalKillsThisTurn = (owner.lethalKillsThisTurn || 0) + 1;
+  applyLeaderEffects(state, attackerInfo.seat, 'lethal_kill', { unit: attackerInfo.unit });
+}
+
 function applyLethal(state, attackerInfo, targetInfo, calculated) {
   if (!calculated || targetInfo.kind !== 'unit') return;
   if (attackerInfo.kind === 'leader') return;
@@ -2215,11 +2718,11 @@ function applyLethal(state, attackerInfo, targetInfo, calculated) {
   }
   if (targetInfo.unit.lethalImmuneTurn) return;
   if (targetInfo.unit.hp <= 0) {
-    state.players[attackerInfo.seat].lethalKillThisTurn = true;
+    noteLethalKill(state, attackerInfo);
     return;
   }
   targetInfo.unit.hp = 0;
-  state.players[attackerInfo.seat].lethalKillThisTurn = true;
+  noteLethalKill(state, attackerInfo);
   log(
     state,
     `${getCard(attackerInfo.unit.cardId).name}の必殺で${getCard(targetInfo.unit.cardId).name}を破壊した`,
@@ -2311,6 +2814,40 @@ function attack(state, seat, attackerUid, targetUid) {
     return { ok: false, error: 'その対象は攻撃できません' };
   }
 
+  if (
+    attacker.kind === 'unit'
+    && target.kind === 'leader'
+    && !leaderUsed(state.players[target.seat], 'redirect')
+    && leaderKit(state, target.seat).some((ef) => ef.op === 'optional_redirect_helper')
+    && state.players[target.seat].board.some((unit) => isHelperUnit(unit) && unit.hp > 0)
+  ) {
+    state.pausedAttack = { seat, attackerUid, targetUid };
+    state.leaderResume = { kind: 'attack', seat: target.seat };
+    openLeaderPick(state, {
+      seat: target.seat,
+      op: 'optional_redirect_helper',
+      mode: 'optional',
+      prompt: '攻撃の対象を助っ人に変えますか。',
+    });
+    return { ok: true };
+  }
+
+  return resolveAttack(state, seat, attackerUid, targetUid);
+}
+
+function resumeAttack(state) {
+  const paused = state.pausedAttack;
+  state.pausedAttack = null;
+  if (!paused) return;
+  resolveAttack(state, paused.seat, paused.attackerUid, paused.targetUid, true);
+}
+
+function resolveAttack(state, seat, attackerUid, targetUid, redirected = false) {
+  const attacker = findUnit(state, attackerUid);
+  const target = findUnit(state, targetUid);
+  if (!attacker || !target) return { ok: false, error: '攻撃対象が不正です' };
+  if (!redirected && target.seat === seat) return { ok: false, error: '攻撃対象が不正です' };
+
   attacker.unit.attacksUsed = (attacker.unit.attacksUsed || 0) + 1;
   if (attacker.kind === 'unit') attacker.unit.stealthBroken = true;
   log(
@@ -2364,14 +2901,31 @@ function attack(state, seat, attackerUid, targetUid) {
   if (attacker.kind === 'unit' && target.kind === 'leader') {
     applyLeaderEffects(state, seat, 'ally_face_attack', { attackerUid: attacker.unit.uid });
   }
+  if (attacker.kind === 'unit' && isHelperUnit(attacker.unit)) {
+    applyLeaderEffects(state, seat, 'helper_attack', { targetUid: target.unit.uid, targetKind: target.kind });
+    if (target.kind === 'unit' && targetDied) {
+      applyLeaderEffects(state, seat, 'helper_kill', { targetUid: target.unit.uid });
+    }
+  }
+  if (attacker.kind === 'unit') {
+    applyLeaderEffects(state, opponentOf(seat), 'foe_unit_attack', { attackerUid: attacker.unit.uid });
+  }
+  if (attacker.kind === 'unit' && target.kind === 'unit' && unitHasKeyword(target.unit, 'block')) {
+    applyLeaderEffects(state, target.seat, 'ally_block_attacked', { attackerUid: attacker.unit.uid });
+  }
   afterChange(state);
-  openConfirm(state, seat, {
+  const confirm = {
     notice: `${getCard(attacker.unit.cardId).name}が${getCard(target.unit.cardId).name}を攻撃`,
     cards: [
       { id: attacker.unit.cardId, seat: attacker.seat },
       { id: target.unit.cardId, seat: target.seat },
     ],
-  });
+  };
+  if (state.phase === 'leader_choice') {
+    state.leaderResume = { kind: 'attack_confirm', seat, confirm };
+    return { ok: true };
+  }
+  openConfirm(state, seat, confirm);
   return { ok: true };
 }
 
@@ -2452,12 +3006,19 @@ function endTurn(state, seat) {
       }
     }
   }
-  applyLeaderEffects(state, seat, 'end_turn');
+  applyLeaderEffects(state, seat, 'end_turn', { resume: { kind: 'end_turn', seat } });
+  if (state.phase === 'leader_choice') return { ok: true };
+  return finishEndTurn(state, seat);
+}
+
+function finishEndTurn(state, seat) {
+  const p = state.players[seat];
   p.nextSpeechCut = 0;
   p.nextSpeechHalfCut = 0;
   p.handSpeechCuts = {};
   p.handEquipCuts = {};
   afterChange(state);
+  if (state.phase === 'leader_choice') return { ok: true };
   if (state.phase !== 'over') {
     expireTempBuffs(state);
     p.allyDeathAtk = 0;
@@ -2562,6 +3123,12 @@ export function applyAction(state, seat, action) {
     result = resolveLook(next, seat, action.takeIndex, action.bottomOrder);
   } else if (action?.type === 'leader_target') {
     result = resolveLeaderTarget(next, seat, action.targetUid);
+  } else if (action?.type === 'leader_optional') {
+    result = resolveLeaderPick(next, seat, { use: action.use });
+  } else if (action?.type === 'leader_hand') {
+    result = resolveLeaderPick(next, seat, { handUid: action.handUid });
+  } else if (action?.type === 'leader_grave') {
+    result = resolveLeaderPick(next, seat, { graveIndex: action.graveIndex });
   }
   else if (action?.type === 'pass_confirm' || action?.type === 'pass_counter') {
     if (next.phase !== 'confirm' || next.pending?.responder !== seat) {
@@ -2610,6 +3177,13 @@ export function viewForSeat(state, seat) {
       seat: view.pending.seat,
       count: (view.pending.cards || []).length,
       cards: [],
+    };
+  }
+  if (view.pending?.type === 'leader_pick' && view.pending.seat !== seat && view.pending.mode === 'hand') {
+    view.pending = {
+      ...view.pending,
+      targets: [],
+      count: (state.pending.targets || []).length,
     };
   }
   return view;

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { STARTER_DECKS, getCard } from '../js/cards.js';
-import { applyAction, createMatch, viewForSeat } from '../js/engine.js';
+import { applyAction, canUnitAttack, createMatch, viewForSeat } from '../js/engine.js';
 import { nextAiAction } from '../js/ai.js';
 
 function seqRng(seed = 1) {
@@ -70,33 +70,25 @@ function nextOwnTurn(state) {
   return next;
 }
 
-test('伊藤さんの受付はブロックを持つ味方だけ回復する', () => {
+test('伊藤さんの案内は体力が一番低いブロック持ちを2回復する', () => {
   let state = match('ito');
   state.players[0].board = [
     boardUnit('block-u', 'ito', { hp: 2 }),
     boardUnit('plain-u', 'suzuki', { hp: 1 }),
   ];
   state = nextOwnTurn(state);
-  assert.equal(state.players[0].board.find((unit) => unit.uid === 'block-u').hp, 3);
+  assert.equal(state.players[0].board.find((unit) => unit.uid === 'block-u').hp, 4);
   assert.equal(state.players[0].board.find((unit) => unit.uid === 'plain-u').hp, 1);
 });
 
-test('小林さんの不意は人物を退場させるともう一度攻撃できる', () => {
+test('小林さんの影打ちは味方の人物がまだ攻撃していなければ追加ダメージ', () => {
   let state = match('kobayashi', 'tanaka');
   state.turn = 2;
-  state.players[1].board = [boardUnit('weak', 'yamada', { hp: 1 })];
+  state.players[1].board = [boardUnit('weak', 'sasaki')];
   const leaderUid = state.players[0].leader.uid;
+  const hp = state.players[1].board[0].hp;
   state = settle(applyAction(state, 0, { type: 'attack', attackerUid: leaderUid, targetUid: 'weak' }).state);
-  assert.equal(state.players[0].leader.attacksUsed, 0);
-  assert.equal(state.players[1].board.length, 0);
-  const foeHp = state.players[1].leader.hp;
-  state = settle(applyAction(state, 0, {
-    type: 'attack',
-    attackerUid: leaderUid,
-    targetUid: state.players[1].leader.uid,
-  }).state);
-  assert.equal(state.players[1].leader.hp, foeHp - getCard('kobayashi').leaderAtk);
-  assert.equal(state.players[0].leader.attacksUsed, 1);
+  assert.equal(state.players[1].board[0].hp, hp - getCard('kobayashi').leaderAtk - 1);
 });
 
 test('加藤さんの門番はブロックを持つ味方のダメージを1減らす', () => {
@@ -207,18 +199,15 @@ test('池田さんの居残りはコスト1の人物だけ体力を上げる', (
   assert.equal(state.players[0].board[1].maxHp, getCard('ito').hp);
 });
 
-test('橋本さんの一撃は攻撃した人物をこのターン攻撃できなくする', () => {
-  let state = match('hashimoto', 'tanaka');
-  state.turn = 2;
-  state.players[1].board = [boardUnit('foe', 'sasaki')];
-  const leaderUid = state.players[0].leader.uid;
+test('橋本さんの見切りは攻撃した相手の人物の攻撃力を下げる', () => {
+  let state = match('tanaka', 'hashimoto');
+  state.players[0].board = [boardUnit('atk', 'sasaki')];
   state = settle(applyAction(state, 0, {
     type: 'attack',
-    attackerUid: leaderUid,
-    targetUid: 'foe',
+    attackerUid: 'atk',
+    targetUid: state.players[1].leader.uid,
   }).state);
-  assert.equal(state.players[1].board[0].attacksUsed, 1);
-  assert.equal(state.players[1].board[0].hp, getCard('sasaki').hp - getCard('hashimoto').leaderAtk);
+  assert.equal(state.players[0].board[0].atk, getCard('sasaki').atk - 1);
 });
 
 test('山下さんの小言は相手が人物を出すと相手リーダーに1ダメージ', () => {
@@ -231,11 +220,12 @@ test('山下さんの小言は相手が人物を出すと相手リーダーに1�
   assert.equal(state.players[1].leader.hp, hp - 1);
 });
 
-test('前田さんの見回りは味方の人物を回復する', () => {
+test('前田さんの巡回は味方の人物が少ないときだけ3回復する', () => {
   let state = match('maeda');
-  state.players[0].board = [boardUnit('hurt', 'suzuki', { hp: 1 })];
+  state.players[0].board = [boardUnit('hurt', 'ito', { hp: 1 })];
+  state.players[1].board = [boardUnit('foe-a', 'ito'), boardUnit('foe-b', 'yamada')];
   state = settle(applyAction(state, 0, { type: 'end_turn' }).state);
-  assert.equal(state.players[0].board[0].hp, 2);
+  assert.equal(state.players[0].board[0].hp, 4);
 });
 
 test('岡田さんの号砲はそのターン最初の人物のリーダー攻撃だけ追加する', () => {
@@ -325,6 +315,71 @@ test('石川さんの奮起は相手のターンに得た攻撃力を自分の�
   assert.equal(state.players[0].leader.atk, 2);
   state = settle(applyAction(state, 0, { type: 'end_turn' }).state);
   assert.equal(state.players[0].leader.atk, 1);
+});
+
+test('安藤さんの便乗は発言のあと相手の人物を選んでダメージを与える', () => {
+  let state = match('ando', 'tanaka');
+  state.players[0].cost = 10;
+  state.players[0].hand = [{ uid: 'speech', cardId: 'aisatsu' }];
+  state.players[1].board = [boardUnit('foe-a', 'suzuki'), boardUnit('foe-b', 'ito')];
+  const played = applyAction(state, 0, { type: 'play', uid: 'speech' });
+  assert.equal(played.ok, true, played.error);
+  state = settle(played.state);
+  assert.equal(state.phase, 'leader_choice');
+  assert.equal(state.pending.seat, 0);
+  assert.deepEqual(state.pending.targets, ['foe-a', 'foe-b']);
+  const hp = state.players[1].board.find((unit) => unit.uid === 'foe-b').hp;
+  const chosen = applyAction(state, 0, { type: 'leader_target', targetUid: 'foe-b' });
+  assert.equal(chosen.ok, true, chosen.error);
+  state = chosen.state;
+  assert.equal(state.players[1].board.find((unit) => unit.uid === 'foe-b').hp, hp - 1);
+  assert.equal(state.players[1].board.find((unit) => unit.uid === 'foe-a').hp, getCard('suzuki').hp);
+});
+
+test('宮崎さんの受け持ちはリーダーへの攻撃を助っ人へ移せる', () => {
+  let state = match('tanaka', 'miyazaki');
+  state.players[0].board = [boardUnit('atk', 'sasaki')];
+  state.players[1].board = [boardUnit('helper', 'helper')];
+  const leaderHp = state.players[1].leader.hp;
+  const attacked = applyAction(state, 0, {
+    type: 'attack',
+    attackerUid: 'atk',
+    targetUid: state.players[1].leader.uid,
+  });
+  assert.equal(attacked.ok, true, attacked.error);
+  state = attacked.state;
+  assert.equal(state.phase, 'leader_choice');
+  assert.equal(state.pending.seat, 1);
+  const used = applyAction(state, 1, { type: 'leader_optional', use: true });
+  assert.equal(used.ok, true, used.error);
+  state = settle(used.state);
+  assert.equal(state.players[1].leader.hp, leaderHp);
+  assert.equal(state.players[1].board.length, 0);
+});
+
+test('和田さんの号令は出したターンの助っ人も攻撃できる', () => {
+  const state = match('wada', 'tanaka');
+  state.players[0].board = [boardUnit('helper', 'helper', { sick: true })];
+  assert.equal(canUnitAttack(state, 0, 'helper'), true);
+});
+
+test('横山さんの根回しで選ぶ手札は相手に見せない', () => {
+  let state = match('yokoyama', 'tanaka');
+  if (state.phase === 'leader_choice') {
+    const opened = applyAction(state, 0, { type: 'leader_hand', handUid: state.pending.targets[0] });
+    assert.equal(opened.ok, true, opened.error);
+    state = opened.state;
+  }
+  state.players[0].hand = [
+    { uid: 'speech-a', cardId: 'aisatsu' },
+    { uid: 'speech-b', cardId: 'sumimasen' },
+  ];
+  state = nextOwnTurn(state);
+  assert.equal(state.phase, 'leader_choice');
+  assert.equal(state.pending.mode, 'hand');
+  const hidden = viewForSeat(state, 1);
+  assert.deepEqual(hidden.pending.targets, []);
+  assert.equal(hidden.pending.count, 2);
 });
 
 test('CPUは根回しと声かけを自分で決める', () => {

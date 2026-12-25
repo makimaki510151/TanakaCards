@@ -549,7 +549,9 @@ test('勝敗が決まったあとに勝利の記録を重ねない', () => {
     firstSeat: 0,
   }));
   state.players[1].leader.hp = 1;
-  state = settle(applyAction(state, 0, { type: 'end_turn' }).state);
+  state.players[0].cost = 10;
+  state.players[0].hand = [{ uid: 'aisatsu', cardId: 'aisatsu' }];
+  state = settle(applyAction(state, 0, { type: 'play', uid: 'aisatsu' }).state);
   assert.equal(state.phase, 'over');
   assert.equal(state.winner, 0);
   assert.equal(state.log.filter((entry) => entry.text.includes('勝ち')).length, 1);

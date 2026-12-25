@@ -92,7 +92,7 @@ export const SERIES2_CARDS = [
     leaderHp: 27,
     leaderAtk: 2,
     effects: [{ name: '聞き役', text: '自分が発言を使ったとき、1ターンに1度、カードを1枚引く。', trigger: 'speech', op: 'draw', value: 1 }],
-    leaderEffects: [{ name: '聞き役', text: '自分が発言を使ったとき、1ターンに1度、自分のリーダーを1回復する。', trigger: 'speech', op: 'heal_leader', value: 1 }],
+    leaderEffects: [{ name: '聞き役', text: '相手が発言を使ったとき、1ターンに1度、自分の喧噪が相手以下なら、カードを1枚引く。', trigger: 'foe_speech', op: 'draw_if_clamor_at_most_foe', value: 1, limit: 1 }],
   }),
   character({
     id: 'ono',
@@ -104,7 +104,7 @@ export const SERIES2_CARDS = [
     leaderAtk: 2,
     usesClamor: true,
     effects: [{ name: '呼び声', text: '登場したとき、野次さんを1体召喚する。喧噪が3以上なら、さらに1体。', trigger: 'on_play', op: 'summon_clamor', tokenId: 'yaji', value: 1, need: 3, extra: 1 }],
-    leaderEffects: [{ name: '呼び声', text: '自分のターン終了時、味方の野次がいれば相手リーダーに1ダメージ。', trigger: 'end_turn', op: 'damage_if_heckler', value: 1 }],
+    leaderEffects: [{ name: '呼び声', text: '自分のターン開始時、味方の野次がいなければ、野次さんを1体召喚する。喧噪が4以上なら、代わりに2体召喚する。', trigger: 'start_turn', op: 'summon_heckler_if_none', tokenId: 'yaji', value: 1, need: 4, high: 2 }],
   }),
   character({
     id: 'ueda',
@@ -116,7 +116,7 @@ export const SERIES2_CARDS = [
     leaderAtk: 2,
     keywords: [{ id: 'stealth' }],
     effects: [{ name: '便乗', text: '自分が発言を使ったとき、この人物の攻撃力をこのターンの間+1する。', trigger: 'speech', op: 'buff_self_atk', value: 1 }],
-    leaderEffects: [{ name: '即応', text: '自分のリーダーの攻撃力を+1する。', trigger: 'passive', op: 'leader_atk', value: 1 }],
+    leaderEffects: [{ name: '便乗', text: '自分が発言を使ったとき、1ターンに1度、自分のリーダーの攻撃力をこのターンの間+1する。喧噪が4以上なら、代わりに+2する。', trigger: 'speech', op: 'buff_leader_atk_speech', value: 1, need: 4, high: 2, limit: 1 }],
   }),
   character({
     id: 'hirano',
@@ -129,7 +129,7 @@ export const SERIES2_CARDS = [
     keywords: [{ id: 'block' }],
     usesClamor: true,
     effects: [{ name: '仕切り', text: 'この人物が場にいる間、喧噪が2以上なら、自分の発言のコストを1下げる。', trigger: 'aura', op: 'speech_cost_if_clamor', need: 2, value: 1 }],
-    leaderEffects: [{ name: '門番', text: '味方にブロックを持つ人物がいる間、自分のリーダーが受けるダメージを1減らす。', trigger: 'passive', op: 'leader_guard_if_block', value: 1 }],
+    leaderEffects: [{ name: '仕切り', text: '味方のブロックを持つ人物がいる間、相手の発言によるダメージを、味方の人物は受けない。', trigger: 'passive', op: 'speech_guard_if_block' }],
   }),
   character({
     id: 'yokoyama',
@@ -141,7 +141,7 @@ export const SERIES2_CARDS = [
     leaderAtk: 2,
     needsHandSpeech: true,
     effects: [{ name: '根回し', text: '登場したとき、手札の発言1枚のコストをこのターンの間2下げる。', trigger: 'on_play', op: 'cut_hand_speech', value: 2 }],
-    leaderEffects: [{ name: '報告', text: '自分のターン開始時、手札が4枚以下ならカードを1枚引く。', trigger: 'start_turn', op: 'draw_if_hand_at_most', value: 4 }],
+    leaderEffects: [{ name: '根回し', text: '自分のターン開始時、手札の発言1枚のコストを、このターンの間1下げる。', trigger: 'start_turn', op: 'cut_hand_speech', value: 1 }],
   }),
   character({
     id: 'shibata',
@@ -165,7 +165,7 @@ export const SERIES2_CARDS = [
     rarity: 'uncommon',
     usesClamor: true,
     effects: [{ name: '便乗', text: '自分が発言を使ったとき、1ターンに1度、相手リーダーに1ダメージ。喧噪が5以上なら2ダメージ。', trigger: 'speech', op: 'damage_leader_clamor', need: 5, value: 1, high: 2 }],
-    leaderEffects: [{ name: '一喝', text: '自分のターン終了時、相手リーダーに1ダメージ。', trigger: 'end_turn', op: 'damage_enemy_leader', value: 1 }],
+    leaderEffects: [{ name: '便乗', text: '自分が発言を使ったとき、1ターンに1度、相手の人物1体に1ダメージ。喧噪が5以上なら、代わりに2ダメージ。', trigger: 'speech', op: 'damage_enemy_unit_speech', value: 1, need: 5, high: 2, limit: 1 }],
   }),
   character({
     id: 'murata',
@@ -178,7 +178,7 @@ export const SERIES2_CARDS = [
     rarity: 'rare',
     usesClamor: true,
     effects: [{ name: '音頭', text: 'この人物が場にいる間、自分の発言のダメージと召喚数を+1する。喧噪が5以上なら、さらにダメージと召喚数を+1する。', trigger: 'aura', op: 'speech_power', need: 5, value: 1 }],
-    leaderEffects: [{ name: '音頭', text: 'リーダーである間、味方の野次の攻撃力を+1する。', trigger: 'aura', op: 'aura_heckler_atk', value: 1 }],
+    leaderEffects: [{ name: '音頭', text: '味方の野次が退場したとき、1ターンに1度、自分の喧噪を1増やす。', trigger: 'heckler_death', op: 'gain_clamor', value: 1, limit: 1 }],
   }),
 
   speech({
