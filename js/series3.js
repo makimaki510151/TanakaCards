@@ -234,7 +234,7 @@ export const SERIES3_CARDS = [
     leaderHp: 27,
     needsTarget: 'ally',
     effects: [{ name: '取り外し', text: '登場したとき、味方1体の装備をはがして墓地へ送る。', trigger: 'on_play', op: 'strip_target_equip' }],
-    leaderEffects: [{ name: '片付け', text: '自分のターン終了時、このターンに装備が場を離れていれば、自分のリーダーを1回復する。', trigger: 'end_turn', op: 'heal_if_equip_left', value: 1 }],
+    leaderEffects: [{ name: '片付け', text: '自分が装備をはがしたとき、1ターンに1度、自分の墓地から装備1枚を手札に戻す。', trigger: 'strip', op: 'return_grave_equip', value: 1, limit: 1 }],
   }),
   character({
     id: 'kubo',
@@ -244,7 +244,7 @@ export const SERIES3_CARDS = [
     hp: 2,
     leaderHp: 26,
     effects: [{ name: '拾い読み', text: '自分の装備が場を離れたとき、1ターンに1度、カードを1枚引く。', trigger: 'ally_equip_leave', op: 'draw', value: 1 }],
-    leaderEffects: [{ name: '拾い読み', text: '自分の装備が場を離れたとき、1ターンに1度、カードを1枚引く。', trigger: 'ally_equip_leave', op: 'draw', value: 1 }],
+    leaderEffects: [{ name: '拾い読み', text: '自分の装備が場を離れたとき、1ターンに1度、スクラップをさらに1得る。', trigger: 'ally_equip_leave', op: 'gain_scrap', value: 1, limit: 1 }],
   }),
   character({
     id: 'kikuchi',
@@ -267,7 +267,7 @@ export const SERIES3_CARDS = [
     leaderHp: 28,
     keywords: ['block'],
     effects: [{ name: '受け皿', text: '味方の装備が場を離れたとき、この人物の体力を1回復する。', trigger: 'ally_equip_leave', op: 'heal_self', value: 1 }],
-    leaderEffects: [{ name: '門番', text: '味方にブロックを持つ人物がいる間、自分のリーダーが受けるダメージを1減らす。', trigger: 'passive', op: 'leader_guard_if_block', value: 1 }],
+    leaderEffects: [{ name: '受け皿', text: '自分の装備が場を離れたとき、1ターンに1度、味方のブロックを持つ人物1体の体力を3回復する。', trigger: 'ally_equip_leave', op: 'heal_block_ally', value: 3, limit: 1 }],
   }),
   character({
     id: 'fukushima',
@@ -311,7 +311,7 @@ export const SERIES3_CARDS = [
     leaderHp: 24,
     rarity: 'rare',
     effects: [{ name: '追い打ち', text: '攻撃したとき、スクラップが2以上なら、2消費してこのターンの間もう1回攻撃できる。1ターンに1度。', trigger: 'after_attack', op: 'spend_extra_attack', need: 2 }],
-    leaderEffects: [{ name: '追い払い', text: '自分のターン終了時、スクラップが2以上なら、2消費して相手リーダーに1ダメージ。', trigger: 'end_turn', op: 'spend_damage_leader', need: 2, value: 1 }],
+    leaderEffects: [{ name: '追い払い', text: '自分のリーダーが攻撃したとき、スクラップが2以上なら、2消費してよい。そうしたなら、対象が人物なら追加で2ダメージ、リーダーなら自分のリーダーを2回復する。1ターンに1度。', trigger: 'after_attack', op: 'optional_spend_attack', need: 2, value: 2, limit: 1 }],
   }),
   character({
     id: 'kono',
@@ -332,7 +332,7 @@ export const SERIES3_CARDS = [
     leaderHp: 25,
     rarity: 'rare',
     effects: [{ name: '総外し', text: '登場したとき、スクラップが3以上なら、3消費して相手の装備をすべて墓地へ送る。', trigger: 'on_play', op: 'spend_strip_foe_all', need: 3 }],
-    leaderEffects: [{ name: '丸腰', text: '自分のターン終了時、相手の装備がなければ相手リーダーに1ダメージ。', trigger: 'end_turn', op: 'damage_if_foe_unequipped', value: 1 }],
+    leaderEffects: [{ name: '丸腰', text: '自分のターン終了時、相手の装備が1つもなければ、相手の人物1体に2ダメージ。', trigger: 'end_turn', op: 'damage_enemy_unit_if_foe_unequipped', value: 2 }],
   }),
   character({
     id: 'sekiguchi',
@@ -344,7 +344,7 @@ export const SERIES3_CARDS = [
     rarity: 'uncommon',
     keywords: ['block'],
     effects: [{ name: '備蓄手当', text: '自分のターン終了時、スクラップが4以上なら自分のリーダーを2回復する。', trigger: 'end_turn', op: 'heal_if_scrap_at_least', need: 4, value: 2 }],
-    leaderEffects: [{ name: '備蓄', text: '自分のターン終了時、スクラップが3以上なら自分のリーダーを1回復する。', trigger: 'end_turn', op: 'heal_if_scrap_at_least', need: 3, value: 1 }],
+    leaderEffects: [{ name: '備蓄', text: '自分のターン開始時、スクラップが4以上なら、1消費して、味方のブロックを持つ人物すべての体力を3回復する。', trigger: 'start_turn', op: 'spend_heal_block_allies', need: 4, cost: 1, value: 3 }],
   }),
   character({
     id: 'nagai',
@@ -378,7 +378,7 @@ export const SERIES3_CARDS = [
     leaderHp: 26,
     rarity: 'rare',
     effects: [{ name: '組み上げ', text: '登場したとき、スクラップが4以上なら、4消費して相手リーダーに4ダメージ。', trigger: 'on_play', op: 'spend_damage_leader', need: 4, value: 4 }],
-    leaderEffects: [{ name: '積み上げ', text: '自分のターン終了時、スクラップが6以上なら相手リーダーに2ダメージ。', trigger: 'end_turn', op: 'damage_if_scrap_at_least', need: 6, value: 2 }],
+    leaderEffects: [{ name: '積み上げ', text: '自分のターン終了時、スクラップが6以上なら、2消費して、自分の墓地から装備1枚を手札に戻してもよい。', trigger: 'end_turn', op: 'optional_spend_return_equip', need: 6, cost: 2, value: 1 }],
   }),
 
   speech({

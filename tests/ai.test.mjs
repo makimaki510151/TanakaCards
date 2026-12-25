@@ -12,6 +12,13 @@ function seqRng(seed = 1) {
   };
 }
 
+function actingSeat(state) {
+  if (state.phase === 'mulligan') return state.players.findIndex((player) => !player.mulliganReady);
+  if (state.phase === 'confirm') return state.pending.responder;
+  if (state.phase === 'look' || state.phase === 'leader_choice') return state.pending.seat;
+  return state.active;
+}
+
 test('CPU同士で試合が最後まで進む', () => {
   const rng = seqRng(11);
   let state = createMatch({
@@ -23,9 +30,7 @@ test('CPU同士で試合が最後まで進む', () => {
     firstSeat: 0,
   });
   for (let i = 0; i < 400 && state.phase !== 'over'; i++) {
-    const seat = state.phase === 'mulligan'
-      ? state.players.findIndex((player) => !player.mulliganReady)
-      : state.phase === 'confirm' ? state.pending.responder : state.active;
+    const seat = actingSeat(state);
     const action = nextAiAction(state, seat, rng);
     assert.ok(action, `手番${seat}で行動がない`);
     const result = applyAction(state, seat, action);
@@ -47,9 +52,7 @@ test('第1弾のオフラインデッキでもCPU同士で試合が最後まで�
     firstSeat: 0,
   });
   for (let i = 0; i < 500 && state.phase !== 'over'; i++) {
-    const seat = state.phase === 'mulligan'
-      ? state.players.findIndex((player) => !player.mulliganReady)
-      : state.phase === 'confirm' ? state.pending.responder : state.active;
+    const seat = actingSeat(state);
     const action = nextAiAction(state, seat, rng);
     assert.ok(action, `手番${seat}で行動がない`);
     const result = applyAction(state, seat, action);
@@ -180,9 +183,7 @@ test('第2弾のオフラインデッキでもCPU同士で試合が最後まで�
     firstSeat: 0,
   });
   for (let i = 0; i < 500 && state.phase !== 'over'; i++) {
-    const seat = state.phase === 'mulligan'
-      ? state.players.findIndex((player) => !player.mulliganReady)
-      : state.phase === 'confirm' ? state.pending.responder : state.active;
+    const seat = actingSeat(state);
     const action = nextAiAction(state, seat, rng);
     assert.ok(action, `手番${seat}で行動がない`);
     const result = applyAction(state, seat, action);
@@ -223,9 +224,7 @@ test('オフラインの各デッキでもCPU同士で試合が終わる', () =>
       firstSeat: 0,
     });
     for (let i = 0; i < 800 && state.phase !== 'over'; i++) {
-      const seat = state.phase === 'mulligan'
-        ? state.players.findIndex((player) => !player.mulliganReady)
-        : state.phase === 'confirm' ? state.pending.responder : state.active;
+      const seat = actingSeat(state);
       const action = nextAiAction(state, seat, rng);
       assert.ok(action, `${deck.id}の手番${seat}で行動がない`);
       const result = applyAction(state, seat, action);

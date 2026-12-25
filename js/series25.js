@@ -68,7 +68,7 @@ export const SERIES25_CARDS = [
     hp: 1,
     leaderHp: 24,
     keywords: ['lethal'],
-    leaderEffects: [{ name: 'とどめの手当', text: '自分のターン終了時、このターンに必殺で人物を破壊していれば、自分のリーダーを1回復する。', trigger: 'end_turn', op: 'heal_if_lethal_kill', value: 1 }],
+    leaderEffects: [{ name: 'とどめの手当', text: '味方の必殺を持つ人物が人物を破壊したとき、1ターンに1度、その人物の体力を2回復する。', trigger: 'lethal_kill', op: 'heal_lethal_killer', value: 2, limit: 1 }],
   }),
   character({
     id: 'sugiyama',
@@ -78,7 +78,7 @@ export const SERIES25_CARDS = [
     hp: 2,
     leaderHp: 26,
     keywords: ['lethal'],
-    leaderEffects: [{ name: '報告', text: '自分のターン開始時、手札が4枚以下ならカードを1枚引く。', trigger: 'start_turn', op: 'draw_if_hand_at_most', value: 4 }],
+    leaderEffects: [{ name: '報告', text: '味方の必殺を持つ人物を出したとき、1ターンに1度、カードを1枚引く。', trigger: 'ally_play', op: 'draw_if_lethal_play', value: 1, limit: 1 }],
   }),
   character({
     id: 'otsuka',
@@ -98,7 +98,7 @@ export const SERIES25_CARDS = [
     hp: 2,
     leaderHp: 25,
     keywords: ['lethal'],
-    leaderEffects: [{ name: '牽制', text: '相手が人物を出したとき、1ターンに1度、その人物に1ダメージ。', trigger: 'foe_play', op: 'damage_played_unit', value: 1 }],
+    leaderEffects: [{ name: '牽制', text: 'リーダーである間、相手の必殺を持つ人物の攻撃力を1下げる。', trigger: 'aura', op: 'aura_foe_lethal_atk', value: 1 }],
   }),
   character({
     id: 'uchida',
@@ -108,7 +108,7 @@ export const SERIES25_CARDS = [
     hp: 1,
     leaderHp: 23,
     keywords: ['lethal'],
-    leaderEffects: [{ name: '一喝', text: '自分のターン終了時、相手リーダーに1ダメージ。', trigger: 'end_turn', op: 'damage_enemy_leader', value: 1 }],
+    leaderEffects: [{ name: '捨て身', text: '自分のターン開始時、味方の必殺を持つ人物1体を選んでもよい。選んだなら、その人物の体力を1にし、攻撃力をこのターンの間+2する。', trigger: 'start_turn', op: 'optional_lethal_all_in', value: 2 }],
   }),
   character({
     id: 'fujiwara',
@@ -119,7 +119,7 @@ export const SERIES25_CARDS = [
     leaderHp: 26,
     rarity: 'uncommon',
     keywords: ['lethal', 'first'],
-    leaderEffects: [{ name: '先手', text: '自分のリーダーは先制を持つ。', trigger: 'passive', op: 'leader_keyword', keyword: 'first' }],
+    leaderEffects: [{ name: '踏み込み', text: 'リーダーである間、味方の必殺を持つ人物が受けるダメージを1減らす。', trigger: 'passive', op: 'lethal_guard', value: 1 }],
   }),
   character({
     id: 'nishida',
@@ -129,7 +129,7 @@ export const SERIES25_CARDS = [
     hp: 2,
     leaderHp: 25,
     keywords: ['lethal'],
-    leaderEffects: [{ name: '見届け', text: '味方の必殺を持つ人物が退場したとき、1ターンに1度、カードを1枚引く。', trigger: 'ally_death', op: 'draw_if_lethal_ally_death', value: 1 }],
+    leaderEffects: [{ name: '見届け', text: '味方の必殺を持つ人物が退場したとき、1ターンに1度、相手の人物1体に2ダメージ。', trigger: 'ally_death', op: 'damage_if_lethal_ally_death', value: 2, limit: 1 }],
   }),
   character({
     id: 'iwata',
@@ -140,7 +140,7 @@ export const SERIES25_CARDS = [
     leaderHp: 27,
     rarity: 'uncommon',
     keywords: ['lethal', 'block'],
-    leaderEffects: [{ name: '門番', text: '味方にブロックを持つ人物がいる間、自分のリーダーが受けるダメージを1減らす。', trigger: 'passive', op: 'leader_guard_if_block', value: 1 }],
+    leaderEffects: [{ name: '門番', text: '味方のブロックを持つ人物が相手の人物から攻撃されたとき、1ターンに1度、攻撃してきた人物に1ダメージ。', trigger: 'ally_block_attacked', op: 'retaliate_attacker', value: 1, limit: 1 }],
   }),
   character({
     id: 'ueno',
@@ -184,7 +184,7 @@ export const SERIES25_CARDS = [
     leaderHp: 26,
     rarity: 'rare',
     keywords: ['lethal'],
-    leaderEffects: [{ name: 'とどめの一喝', text: '自分のターン終了時、このターンに必殺で人物を破壊していれば、相手リーダーに2ダメージ。', trigger: 'end_turn', op: 'damage_if_lethal_kill', value: 2 }],
+    leaderEffects: [{ name: 'とどめ', text: '自分のターン終了時、このターンに必殺で相手の人物を2体以上破壊していれば、カードを2枚引く。', trigger: 'end_turn', op: 'draw_if_lethal_kills', need: 2, value: 2 }],
   }),
 
   speech({

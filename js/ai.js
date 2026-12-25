@@ -542,11 +542,24 @@ function chooseLookAction(state, seat) {
 }
 
 function chooseLeaderTargetAction(state, seat) {
-  const targets = state.pending?.targets || [];
+  const pending = state.pending || {};
+  if (pending.type === 'leader_pick' && pending.mode === 'optional') {
+    return { type: 'leader_optional', use: true };
+  }
+  if (pending.type === 'leader_pick' && pending.mode === 'hand') {
+    const handUid = pending.targets?.[0];
+    return handUid ? { type: 'leader_hand', handUid } : { type: 'leader_optional', use: false };
+  }
+  if (pending.type === 'leader_pick' && pending.mode === 'grave') {
+    const graveIndex = pending.targets?.[0];
+    return Number.isInteger(graveIndex) ? { type: 'leader_grave', graveIndex } : { type: 'leader_optional', use: false };
+  }
+  const targets = pending.targets || [];
   let bestUid = targets[0] || null;
   let bestAtk = -1;
   for (const uid of targets) {
-    const unit = state.players[seat].board.find((item) => item.uid === uid);
+    const unit = state.players[seat].board.find((item) => item.uid === uid)
+      || state.players[1 - seat].board.find((item) => item.uid === uid);
     if (!unit) continue;
     const atk = computedAtk(state, seat, unit, 'unit');
     if (atk > bestAtk) {

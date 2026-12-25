@@ -929,8 +929,10 @@ function unitButton(state, seat, unit, kind) {
 }
 
 function isTargetable(uid) {
-  if (app.game?.phase === 'leader_choice' && app.game.pending?.type === 'ally_buff' && canControl()) {
-    return (app.game.pending.targets || []).includes(uid);
+  if (app.game?.phase === 'leader_choice' && canControl()) {
+    if (app.game.pending?.type === 'ally_buff' || app.game.pending?.mode === 'unit') {
+      return (app.game.pending.targets || []).includes(uid);
+    }
   }
   if (app.pendingPlay) return (app.pendingPlay.targets || []).includes(uid);
   if (app.selectedAttacker) {
@@ -942,7 +944,8 @@ function isTargetable(uid) {
 function boardPickActive() {
   if (app.pendingPlay?.targets?.length) return true;
   if (app.selectedAttacker) return true;
-  return app.game?.phase === 'leader_choice' && app.game.pending?.type === 'ally_buff' && canControl();
+  return app.game?.phase === 'leader_choice' && canControl()
+    && (app.game.pending?.type === 'ally_buff' || app.game.pending?.mode === 'unit');
 }
 
 function mulliganSeat() {
@@ -1006,7 +1009,7 @@ function renderBattle() {
         : state.phase === 'look'
           ? '山札の確認'
           : state.phase === 'leader_choice'
-            ? '声かけの対象を選ぶ'
+            ? 'リーダー効果の対象を選ぶ'
             : `${state.players[state.active].name}のターン`;
 
   const meLeader = $('#me-leader');
@@ -1039,6 +1042,9 @@ function renderBattle() {
     const el = cardEl(card, { className: 'side-ally', role: card?.type === 'character' ? 'unit' : '', cost: shownCost });
     el.dataset.uid = held.uid;
     if (app.pendingPlay?.handUids?.includes(held.uid)) {
+      el.classList.add('playable', 'pickable');
+    }
+    if (state.phase === 'leader_choice' && state.pending?.mode === 'hand' && (state.pending.targets || []).includes(held.uid) && canControl()) {
       el.classList.add('playable', 'pickable');
     }
     const playable = canControl() && canUseHandCard(state, me, held.uid);
@@ -1568,7 +1574,10 @@ function renderTargetPrompt(state) {
     return;
   }
   if (state?.phase === 'leader_choice') {
-    prompt.textContent = '声かけする味方を選んでください。選べる人物は点線が点滅しています。';
+    prompt.textContent = state.pending?.prompt
+      || (state.pending?.type === 'ally_buff'
+        ? '声かけする味方を選んでください。選べる人物は点線が点滅しています。'
+        : '対象を選んでください。');
     return;
   }
   if (countering) {
@@ -1582,6 +1591,43 @@ function renderTargetPrompt(state) {
 function renderPlayChoice() {
   const overlay = $('#play-choice-overlay');
   if (!overlay) return;
+  if (app.game?.phase === 'leader_choice' && app.game.pending?.type === 'leader_pick' && canControl()) {
+    const pending = app.game.pending;
+    overlay.hidden = false;
+    const title = $('#play-choice-title');
+    const box = $('#play-choice-actions');
+    box.replaceChildren();
+    title.textContent = pending.prompt || 'リーダー効果';
+    if (pending.mode === 'optional') {
+      const useBtn = document.createElement('button');
+      useBtn.type = 'button';
+      useBtn.className = 'btn primary';
+      useBtn.textContent = '使う';
+      useBtn.onclick = () => sendAction({ type: 'leader_optional', use: true });
+      const skipBtn = document.createElement('button');
+      skipBtn.type = 'button';
+      skipBtn.className = 'btn';
+      skipBtn.textContent = '使わない';
+      skipBtn.onclick = () => sendAction({ type: 'leader_optional', use: false });
+      box.append(useBtn, skipBtn);
+      return;
+    }
+    if (pending.mode === 'grave') {
+      const mine = app.game.players[pending.seat];
+      for (const index of pending.targets || []) {
+        const cardId = mine?.grave?.[index];
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn';
+        btn.textContent = getCard(cardId)?.name || '装備';
+        btn.onclick = () => sendAction({ type: 'leader_grave', graveIndex: index });
+        box.append(btn);
+      }
+      return;
+    }
+    overlay.hidden = pending.mode !== 'optional' && pending.mode !== 'grave';
+    return;
+  }
   const pending = app.pendingChoice;
   if (!pending) {
     overlay.hidden = true;
@@ -1653,6 +1699,14 @@ function onHandClick(held) {
   const state = currentView();
   const card = getCard(held.cardId);
   if (!card) return;
+  if (state.phase === 'leader_choice' && state.pending?.mode === 'hand') {
+    if (!(state.pending.targets || []).includes(held.uid)) {
+      toast('そのカードは選べません');
+      return;
+    }
+    sendAction({ type: 'leader_hand', handUid: held.uid });
+    return;
+  }
   if (app.pendingPlay?.handUids) {
     if (!app.pendingPlay.handUids.includes(held.uid)) {
       toast('そのカードは選べません');
@@ -1674,7 +1728,7 @@ function onHandClick(held) {
 
 function onBoardClick(uid, seat) {
   if (!canControl() || !app.game) return;
-  if (app.game.phase === 'leader_choice' && app.game.pending?.type === 'ally_buff') {
+  if (app.game.phase === 'leader_choice' && (app.game.pending?.type === 'ally_buff' || app.game.pending?.mode === 'unit')) {
     if (!(app.game.pending.targets || []).includes(uid)) {
       toast('その対象は選べません');
       return;
@@ -1730,6 +1784,14 @@ function clearSelection() {
   const graveOverlay = $('#grave-overlay');
   if (graveOverlay) graveOverlay.hidden = true;
   renderBattle();
+}
+
+function leaderChoiceFallback(state) {
+  const pending = state?.pending || {};
+  if (pending.mode === 'optional') return { type: 'leader_optional', use: false };
+  if (pending.mode === 'hand') return { type: 'leader_hand', handUid: pending.targets?.[0] };
+  if (pending.mode === 'grave') return { type: 'leader_grave', graveIndex: pending.targets?.[0] };
+  return { type: 'leader_target', targetUid: pending.targets?.[0] };
 }
 
 function sendAction(action) {
@@ -1836,7 +1898,7 @@ function scheduleAi() {
       ? (app.game.players[seat].mulliganDone ? { type: 'mulligan_confirm' } : { type: 'mulligan', uids: [] })
       : app.game.phase === 'confirm' ? { type: 'pass_confirm' }
         : app.game.phase === 'look' ? { type: 'look_resolve', takeIndex: 0, bottomOrder: (app.game.pending?.cards || []).map((_, index) => index).filter((index) => index !== 0) }
-          : app.game.phase === 'leader_choice' ? { type: 'leader_target', targetUid: app.game.pending?.targets?.[0] }
+          : app.game.phase === 'leader_choice' ? leaderChoiceFallback(app.game)
             : { type: 'end_turn' };
     const action = nextAiAction(app.game, seat) || fallback;
     const before = app.game;
