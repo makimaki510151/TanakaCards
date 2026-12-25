@@ -249,6 +249,7 @@
           <li>リーダー1枚と、メイン30〜40枚です。</li>
           <li>同じカードは3枚までです。</li>
           <li>リーダーと同じカードはメインに入れません。</li>
+          <li>デッキ編集中は、人物カードを右クリックして拡大し、リーダーにできます。</li>
         </ul>
       </section>
 
@@ -800,7 +801,10 @@
       <div class="inspect-copy">
         <h2 id="inspect-title">カード</h2>
         <div id="inspect-effects"></div>
-        <button class="btn" id="btn-inspect-close">閉じる</button>
+        <div class="inspect-actions">
+          <button class="btn primary" id="btn-inspect-leader" type="button" hidden>リーダーにする</button>
+          <button class="btn" id="btn-inspect-close" type="button">閉じる</button>
+        </div>
       </div>
     </div>
     <button class="inspect-arrow" id="btn-inspect-next" type="button" aria-label="次のカード">›</button>

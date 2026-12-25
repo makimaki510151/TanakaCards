@@ -616,7 +616,14 @@ function applyLeaderEffects(state, seat, trigger, ctx = {}) {
   for (const ef of leaderKit(state, seat)) {
     if (ef.trigger !== trigger) continue;
     const p = state.players[seat];
-    if (ef.op === 'draw' && trigger !== 'foe_speech' && trigger !== 'ally_equip_leave') drawCards(state, seat, ef.value || 1);
+    if (ef.op === 'draw' && trigger !== 'foe_speech' && trigger !== 'ally_equip_leave') {
+      if (ef.limit) {
+        const used = p.leader.allyDeathDrawUsed || 0;
+        if (trigger === 'ally_death' && used >= ef.limit) continue;
+        if (trigger === 'ally_death') p.leader.allyDeathDrawUsed = used + 1;
+      }
+      drawCards(state, seat, ef.value || 1);
+    }
     if (ef.op === 'draw_if_ally' && allyCharacters(p).length) drawCards(state, seat, ef.value || 1);
     if (ef.op === 'draw_if_hand_at_most' && p.hand.length <= (ef.value || 0)) drawCards(state, seat, 1);
     if (ef.op === 'draw_if_played' && (p.playedUnits || 0) >= (ef.value || 2)) drawCards(state, seat, 1);
@@ -662,7 +669,16 @@ function applyLeaderEffects(state, seat, trigger, ctx = {}) {
     if (ef.op === 'leader_atk_if_alone' && !allyCharacters(p).length) {
       addBuff(p.leader, { atk: ef.value || 2, hp: 0, duration: 'turn' });
     }
-    if (ef.op === 'look_top') beginLook(state, seat, ef.value || 3);
+    if (ef.op === 'look_top') {
+      if (!p.deck.length) {
+        recycleDeck(state, seat);
+        if (p.leader.hp <= 0) {
+          checkWinner(state);
+          continue;
+        }
+      }
+      beginLook(state, seat, ef.value || 3);
+    }
     if (ef.op === 'damage_enemy_leader') {
       dealDamage(state, { unit: state.players[opponentOf(seat)].leader, kind: 'leader' }, ef.value || 0);
     }
@@ -1273,6 +1289,7 @@ function summonHelpers(state, seat, tokenId, count = 1) {
       summoned: true,
     };
     p.board.push(unit);
+    noteAllyEntered(state, seat, unit);
     summoned += 1;
     log(state, `${p.name}が${card.name}を召喚した`, [card.id], seat);
   }
@@ -1357,7 +1374,18 @@ function unitKeywordValue(unit, id, kind = 'unit') {
   if (id === 'block' && kind === 'unit' && equipCard(unit)?.grantBlockIfHelper && isHelperUnit(unit)) {
     value = Math.max(value, 1);
   }
+  if (kind === 'unit' && (unit.grantedKeywords || []).includes(id)) value = Math.max(value, 1);
   return value;
+}
+
+function noteAllyEntered(state, seat, unit) {
+  if (state.active !== seat || !unit) return;
+  const p = state.players[seat];
+  if (p.firstAllyEntered) return;
+  p.firstAllyEntered = true;
+  if (!leaderKit(state, seat).some((ef) => ef.op === 'grant_first_ally_pierce')) return;
+  unit.grantedKeywords = [...new Set([...(unit.grantedKeywords || []), 'pierce'])];
+  log(state, `${getCard(p.leaderId).name}の先陣で${getCard(unit.cardId).name}は貫通を得た`, [unit.cardId], seat);
 }
 
 function unitHasKeyword(unit, id, kind = 'unit') {
@@ -1939,6 +1967,8 @@ function startTurn(state, seat) {
   p.leader.overwriteUsed = false;
   p.leader.scrapSpendUsed = 0;
   p.leader.equipLeaveDrawUsed = false;
+  p.firstAllyEntered = false;
+  for (const player of state.players) player.leader.allyDeathDrawUsed = 0;
   for (const player of state.players) {
     for (const unit of [player.leader, ...player.board]) {
       unit.speechOnceUsed = false;
@@ -1977,7 +2007,8 @@ function startTurn(state, seat) {
       if (graveEquips(p).length && spendScrap(state, seat, ef.need || 1)) returnGraveEquips(state, seat, {}, ef.value || 1);
     }
   }
-  drawCards(state, seat, 1);
+  const replaceDraw = leaderKit(state, seat).some((ef) => ef.trigger === 'start_turn' && ef.op === 'look_top');
+  if (!replaceDraw) drawCards(state, seat, 1);
   if (state.phase === 'over') return;
   applyLeaderEffects(state, seat, 'start_turn', { resume: { kind: 'start_turn', seat } });
   applyEquipStartTurn(state, seat);
@@ -2573,6 +2604,7 @@ function playFromHand(state, seat, uid, targetUid, extra = {}) {
       sick: !hasCardKeyword(card, 'rush'),
     };
     p.board.push(unit);
+    noteAllyEntered(state, seat, unit);
     p.playedUnits = (p.playedUnits || 0) + 1;
     log(state, `${p.name}が${card.name}を出した`, [card.id], seat);
     applyLeaderEffects(state, seat, 'ally_play', { unit });

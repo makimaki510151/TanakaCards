@@ -88,7 +88,7 @@ export const SERIES25_CARDS = [
     hp: 1,
     leaderHp: 22,
     keywords: ['lethal', 'rush'],
-    leaderEffects: [{ name: '先駆け', text: '自分のリーダーは速攻を持つ。', trigger: 'passive', op: 'leader_keyword', keyword: 'rush' }],
+    leaderEffects: [{ name: '先陣', text: '自分のターンに、初めて場に出た味方の人物は永続で貫通を持つ。', trigger: 'ally_enter', op: 'grant_first_ally_pierce' }],
   }),
   character({
     id: 'imai',

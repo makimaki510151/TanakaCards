@@ -104,6 +104,7 @@ test('加藤さんの門番はブロックを持つ味方のダメージを1減�
 test('吉田さんの根回しは見たカードを選び、相手には中身を見せない', () => {
   let state = match('yoshida');
   assert.equal(state.phase, 'look');
+  assert.equal(state.players[0].hand.length, 3);
   assert.equal(state.pending.cards.length, 3);
   const hidden = viewForSeat(state, 1);
   assert.equal(hidden.pending.count, 3);
