@@ -9,6 +9,16 @@ const MAILBOX_KEY = 'tanaka.mailbox.v1';
 
 export const MAILBOX_MAILS = [
   {
+    id: 'series35-series4-launch-2026-12-25',
+    title: '3.5＆4実装記念',
+    body: '第3.5弾「潜伏」と第4弾「会議」を追加しました。記念に第3.5弾パックを1つと、第4弾パックを3つお送りします。',
+    stones: 0,
+    packs: [
+      { packId: 'series-35', count: 1 },
+      { packId: 'series-4', count: 3 },
+    ],
+  },
+  {
     id: 'leader-rework-apology-2026-12-25',
     title: 'リーダー効果大幅リワークのお詫び',
     body: 'リーダー効果が同じ、または結果が近い人物を見直しました。お詫びとして田中石を50個お送りします。',

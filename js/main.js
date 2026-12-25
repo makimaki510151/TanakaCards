@@ -1567,6 +1567,20 @@ function continuePlay(pending) {
       return;
     }
   }
+  if (card?.needsHandField && !pending.handUid) {
+    const handUids = state.players[app.viewingSeat].hand
+      .filter((item) => item.uid !== pending.uid && getCard(item.cardId)?.type === 'field')
+      .map((item) => item.uid);
+    if (!handUids.length) {
+      toast('出せるフィールドがありません');
+      clearSelection();
+      return;
+    }
+    app.pendingPlay = { ...pending, handUids, pick: 'field' };
+    app.selectedHandUid = pending.uid;
+    renderBattle();
+    return;
+  }
   if (card?.needsHandEquip && !pending.handUid) {
     const handUids = state.players[app.viewingSeat].hand
       .filter((item) => item.uid !== pending.uid && getCard(item.cardId)?.type === 'equipment')

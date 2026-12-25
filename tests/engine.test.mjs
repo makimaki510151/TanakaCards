@@ -392,6 +392,26 @@ test('潜伏中の人物は攻撃されない', () => {
   assert.equal(targets.includes(state.players[1].leader.uid), true);
 });
 
+test('潜伏とブロックだけの場は潜伏人物を攻撃できる', () => {
+  const state = match();
+  state.players[1].board = [boardUnit('wall1', 'uehara')];
+  const targets = legalAttackTargets(state, 0, state.players[0].leader.uid);
+  assert.equal(targets.includes('wall1'), true);
+  assert.equal(targets.includes(state.players[1].leader.uid), false);
+});
+
+test('潜伏していない人物がいると潜伏人物は攻撃されない', () => {
+  const state = match();
+  state.players[1].board = [
+    boardUnit('wall1', 'uehara'),
+    boardUnit('seen1', 'suzuki'),
+  ];
+  const targets = legalAttackTargets(state, 0, state.players[0].leader.uid);
+  assert.equal(targets.includes('wall1'), false);
+  assert.equal(targets.includes('seen1'), true);
+  assert.equal(targets.includes(state.players[1].leader.uid), false);
+});
+
 test('高コストのリーダー攻撃力は人物時より低い', () => {
   const shimizu = getCard('shimizu');
   assert.ok(shimizu.leaderAtk < shimizu.atk);

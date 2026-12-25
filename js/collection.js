@@ -20,6 +20,8 @@ export const SERIES1_PACK_ID = 'series-1';
 export const SERIES2_PACK_ID = 'series-2';
 export const SERIES25_PACK_ID = 'series-25';
 export const SERIES3_PACK_ID = 'series-3';
+export const SERIES35_PACK_ID = 'series-35';
+export const SERIES4_PACK_ID = 'series-4';
 export const PROGRESS_EPOCH = '2026-12-22T06:00:00+09:00';
 
 const SERIES0_IDS = CARDS.filter((card) => card.pack === 'starter' || card.pack === 'series0').map((card) => card.id);
@@ -27,6 +29,8 @@ const SERIES1_IDS = CARDS.filter((card) => card.pack === 'series1').map((card) =
 const SERIES2_IDS = CARDS.filter((card) => card.pack === 'series2').map((card) => card.id);
 const SERIES25_IDS = CARDS.filter((card) => card.pack === 'series25').map((card) => card.id);
 const SERIES3_IDS = CARDS.filter((card) => card.pack === 'series3').map((card) => card.id);
+const SERIES35_IDS = CARDS.filter((card) => card.pack === 'series35').map((card) => card.id);
+const SERIES4_IDS = CARDS.filter((card) => card.pack === 'series4').map((card) => card.id);
 
 export const PACKS = [
   {
@@ -75,6 +79,22 @@ export const PACKS = [
     size: PACK_SIZE,
     cost: PACK_COST,
     pool: 'series3',
+  },
+  {
+    id: SERIES35_PACK_ID,
+    name: '第3.5弾パック　潜伏',
+    shortName: '第3.5弾　潜伏',
+    size: PACK_SIZE,
+    cost: PACK_COST,
+    pool: 'series35',
+  },
+  {
+    id: SERIES4_PACK_ID,
+    name: '第4弾パック　会議',
+    shortName: '第4弾　会議',
+    size: PACK_SIZE,
+    cost: PACK_COST,
+    pool: 'series4',
   },
 ];
 
@@ -266,11 +286,13 @@ export function grantDueDailyPacks(now = new Date()) {
 function packPool(pack) {
   if (pack.pool === 'all') return catalogCards();
   const ids = new Set(
-    pack.pool === 'series3' ? SERIES3_IDS
-      : pack.pool === 'series25' ? SERIES25_IDS
-        : pack.pool === 'series2' ? SERIES2_IDS
-          : pack.pool === 'series1' ? SERIES1_IDS
-            : SERIES0_IDS,
+    pack.pool === 'series4' ? SERIES4_IDS
+      : pack.pool === 'series35' ? SERIES35_IDS
+        : pack.pool === 'series3' ? SERIES3_IDS
+          : pack.pool === 'series25' ? SERIES25_IDS
+            : pack.pool === 'series2' ? SERIES2_IDS
+              : pack.pool === 'series1' ? SERIES1_IDS
+                : SERIES0_IDS,
   );
   return CARDS.filter((card) => ids.has(card.id));
 }
@@ -288,6 +310,8 @@ export function cardPackId(cardOrId) {
   if (card.pack === 'series2') return SERIES2_PACK_ID;
   if (card.pack === 'series25') return SERIES25_PACK_ID;
   if (card.pack === 'series3') return SERIES3_PACK_ID;
+  if (card.pack === 'series35') return SERIES35_PACK_ID;
+  if (card.pack === 'series4') return SERIES4_PACK_ID;
   if (card.pack === 'starter' || card.pack === 'series0') return SERIES0_PACK_ID;
   return '';
 }
