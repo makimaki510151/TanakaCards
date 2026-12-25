@@ -3,6 +3,8 @@
 import { SERIES2_CARDS, SERIES2_KANA } from './series2.js';
 import { SERIES25_CARDS, SERIES25_KANA } from './series25.js';
 import { SERIES3_CARDS, SERIES3_KANA } from './series3.js';
+import { SERIES35_CARDS, SERIES35_KANA } from './series35.js';
+import { SERIES4_CARDS, SERIES4_KANA } from './series4.js';
 import { withEquipEffects } from './equip-effects.js';
 
 export const CARD_TYPES = {
@@ -52,7 +54,7 @@ export const KEYWORDS = {
   stealth: {
     id: 'stealth',
     name: '潜伏',
-    text: '攻撃するまで、相手はこの人物を攻撃できない。',
+    text: '攻撃するまで、相手はこの人物を攻撃できない。相手の場が潜伏している人物だけで、その中にブロックを持つ人物がいるときは、潜伏している人物を攻撃できる。',
   },
   sturdy: {
     id: 'sturdy',
@@ -1575,6 +1577,8 @@ export const CARDS = [
   ...SERIES2_CARDS,
   ...SERIES25_CARDS,
   ...SERIES3_CARDS,
+  ...SERIES35_CARDS,
+  ...SERIES4_CARDS,
 ];
 
 const LEADER_KITS = {
@@ -1783,6 +1787,8 @@ const CARD_KANA = {
   ...SERIES2_KANA,
   ...SERIES25_KANA,
   ...SERIES3_KANA,
+  ...SERIES35_KANA,
+  ...SERIES4_KANA,
 };
 
 for (const card of CARDS) {
@@ -2245,6 +2251,71 @@ export const SERIES3_OFFLINE_DECKS = [
   },
 ];
 
+export const SERIES35_OFFLINE_DECKS = [
+  {
+    id: 'series35-stealth',
+    name: '潜伏の隠れデッキ',
+    leaderId: 'uehara',
+    cards: [
+      'noguchi', 'noguchi', 'noguchi',
+      'kawano', 'kawano', 'kawano',
+      'endo', 'endo', 'endo',
+      'takeda', 'takeda',
+      'matsuda', 'matsuda',
+      'nakano', 'nakano',
+      'kojima',
+      'iki-hisomete', 'iki-hisomete', 'iki-hisomete',
+      'aizu-matsu', 'aizu-matsu',
+      'kage-demasu', 'kage-demasu',
+      'mitsukemashita', 'mitsukemashita',
+      'soko-desu',
+      'kakurete-itemo', 'kakurete-itemo',
+      'fukumen', 'fukumen',
+      'shinobi-kutsu', 'shinobi-kutsu',
+      'yobidashi-bue',
+      'sogankyo', 'sogankyo',
+      'usugurai', 'usugurai',
+      'kanshi-camera',
+    ],
+  },
+];
+
+export const SERIES4_OFFLINE_DECKS = [
+  {
+    id: 'series4-meeting',
+    name: '会議の進行デッキ',
+    leaderId: 'yoshikawa',
+    cards: [
+      'fujii', 'fujii', 'fujii',
+      'kondo', 'kondo',
+      'sakai-ban', 'sakai-ban', 'sakai-ban',
+      'hoshino', 'hoshino',
+      'naito', 'naito',
+      'oshima',
+      'shimada', 'shimada',
+      'honda', 'honda',
+      'akiyama',
+      'matsui',
+      'nakayama',
+      'teirei-kaigi', 'teirei-kaigi',
+      'kinkyu-kaigi',
+      'asa-uchiawase',
+      'shiryo-haifu',
+      'kyukei-hasamu',
+      'gidai-henko',
+      'saiketsu-shimasu', 'saiketsu-shimasu',
+      'giji-susume',
+      'hantai-shimasu',
+      'shiryo-kubaru',
+      'kyukei-shimasu',
+      'zokko-shimasu', 'zokko-shimasu',
+      'gicho-kizuchi',
+      'haifu-shiryo', 'haifu-shiryo',
+      'tsuika-isu',
+    ],
+  },
+];
+
 export function offlineDecks() {
-  return [...STARTER_DECKS, ...SERIES1_OFFLINE_DECKS, ...SERIES2_OFFLINE_DECKS, ...SERIES25_OFFLINE_DECKS, ...SERIES3_OFFLINE_DECKS];
+  return [...STARTER_DECKS, ...SERIES1_OFFLINE_DECKS, ...SERIES2_OFFLINE_DECKS, ...SERIES25_OFFLINE_DECKS, ...SERIES3_OFFLINE_DECKS, ...SERIES35_OFFLINE_DECKS, ...SERIES4_OFFLINE_DECKS];
 }

@@ -21,6 +21,8 @@ const PLANS = {
   'series2-burst': { id: 'series2-burst', style: 'clamor-burst', face: 3, keep: 4 },
   'series25-lethal': { id: 'series25-lethal', style: 'aggro', face: 3, keep: 4 },
   'series3-scrap': { id: 'series3-scrap', style: 'scrap', face: 1, keep: 4 },
+  'series35-stealth': { id: 'series35-stealth', style: 'guard', face: 1, keep: 4 },
+  'series4-meeting': { id: 'series4-meeting', style: 'balance', face: 1, keep: 5 },
 };
 
 const LEADER_PLANS = {
@@ -33,6 +35,8 @@ const LEADER_PLANS = {
   murata: PLANS['series2-burst'],
   nishida: PLANS['series25-lethal'],
   kubo: PLANS['series3-scrap'],
+  uehara: PLANS['series35-stealth'],
+  yoshikawa: PLANS['series4-meeting'],
 };
 
 function foeSeat(seat) {
@@ -293,6 +297,11 @@ function playExtras(state, seat, held, card, choice) {
     const equips = player.hand.filter((item) => item.uid !== held.uid && getCard(item.cardId)?.type === 'equipment');
     if (!equips.length) return null;
     return equips.map((item) => ({ handUid: item.uid }));
+  }
+  if (card.needsHandField) {
+    const fields = player.hand.filter((item) => item.uid !== held.uid && getCard(item.cardId)?.type === 'field');
+    if (!fields.length) return null;
+    return fields.map((item) => ({ handUid: item.uid }));
   }
   return extras;
 }

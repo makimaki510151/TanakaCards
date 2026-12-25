@@ -142,9 +142,11 @@ test('それは廃棄ですは装備をはがさなくても使え、敵味方�
   assert.equal(foe.players[1].grave.includes('meishi'), true);
 });
 
-test('第2.5弾は20枚、第3弾は54枚', () => {
+test('第2.5弾は20枚、第3弾は54枚、第3.5弾は20枚、第4弾は54枚', () => {
   assert.equal(catalogCards().filter((card) => card.pack === 'series25').length, 20);
   assert.equal(catalogCards().filter((card) => card.pack === 'series3').length, 54);
+  assert.equal(catalogCards().filter((card) => card.pack === 'series35').length, 20);
+  assert.equal(catalogCards().filter((card) => card.pack === 'series4').length, 54);
   assert.equal(getCard('sugawara').keywords.some((keyword) => keyword.id === 'lethal'), true);
   assert.equal(getCard('tanaka').keywords.some((keyword) => keyword.id === 'lethal'), false);
   assert.equal(getCard('zumen-case').cost, 2);
