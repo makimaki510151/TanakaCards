@@ -1,5 +1,7 @@
 /** 第3弾「スクラップ」。装備の上書きやはがしでスクラップが溜まる。 */
 
+import { stripOnAttack, withEquipEffects } from './equip-effects.js';
+
 function character(def) {
   return {
     type: 'character',
@@ -28,7 +30,7 @@ function speech(def) {
 }
 
 function equipment(def) {
-  return {
+  const card = {
     type: 'equipment',
     rarity: 'common',
     pack: 'series3',
@@ -41,6 +43,8 @@ function equipment(def) {
     ...def,
     keywords: (def.keywords || []).map((kw) => (typeof kw === 'string' ? { id: kw } : { ...kw })),
   };
+  card.effects = withEquipEffects(card);
+  return card;
 }
 
 function field(def) {
@@ -61,21 +65,21 @@ export const SERIES3_CARDS = [
     name: '結束バンド',
     cost: 1,
     hp: 1,
-    effects: [{ name: '結束帯', text: '装備している間、装備者の体力を+1する。この装備が上書きされたとき、はがされたとき、手札に戻ったとき、スクラップをさらに1得る。', trigger: 'equip_leave', op: 'gain_scrap', value: 1 }],
+    effects: [{ name: '結束帯', text: '装備している間、この装備が上書きされたとき、はがされたとき、手札に戻ったとき、スクラップをさらに1得る。', trigger: 'equip_leave', op: 'gain_scrap', value: 1 }],
   }),
   equipment({
     id: 'yobi-neji',
     name: '予備のネジ',
     cost: 1,
     atk: 1,
-    effects: [{ name: '予備ネジ', text: '装備している間、装備者の攻撃力を+1する。装備したとき、スクラップが2以上ならカードを1枚引く。', trigger: 'on_play', op: 'draw_if_scrap_at_least', need: 2, value: 1 }],
+    effects: [{ name: '予備ネジ', text: '装備したとき、スクラップが2以上ならカードを1枚引く。', trigger: 'on_play', op: 'draw_if_scrap_at_least', need: 2, value: 1 }],
   }),
   equipment({
     id: 'sabita-rench',
     name: '錆びたレンチ',
     cost: 1,
     atk: 1,
-    effects: [{ name: '錆びレンチ', text: '装備している間、装備者の攻撃力を+1する。装備者がリーダーなら、自分のターン終了時にスクラップを1得る。', trigger: 'end_turn', op: 'gain_scrap_if_leader', value: 1 }],
+    effects: [{ name: '錆びレンチ', text: '装備している間、装備者がリーダーなら、自分のターン終了時にスクラップを1得る。', trigger: 'end_turn', op: 'gain_scrap_if_leader', value: 1 }],
   }),
   equipment({
     id: 'shuri-denpyo',
@@ -90,28 +94,28 @@ export const SERIES3_CARDS = [
     name: '使い古しの手袋',
     cost: 1,
     atk: 1,
-    effects: [{ name: '使い古し', text: '装備している間、装備者の攻撃力を+1する。自分のターン終了時、スクラップが1以上なら、1消費してこの装備を持ち主の手札に戻す。', trigger: 'end_turn', op: 'spend_return_self', need: 1 }],
+    effects: [{ name: '使い古し', text: '装備している間、自分のターン終了時、スクラップが1以上なら、1消費してこの装備を持ち主の手札に戻す。', trigger: 'end_turn', op: 'spend_return_self', need: 1 }],
   }),
   equipment({
     id: 'tenken-fuda',
     name: '点検札',
     cost: 1,
     hp: 1,
-    effects: [{ name: '点検', text: '装備している間、装備者の体力を+1する。自分の装備が場を離れたとき、1ターンに1度、この装備者の体力を1回復する。', trigger: 'ally_equip_leave', op: 'heal_self', value: 1 }],
+    effects: [{ name: '点検', text: '装備している間、自分の装備が場を離れたとき、1ターンに1度、この装備者の体力を1回復する。', trigger: 'ally_equip_leave', op: 'heal_self', value: 1 }],
   }),
   equipment({
     id: 'yojo-tape',
     name: '養生テープ',
     cost: 2,
     hp: 2,
-    effects: [{ name: '養生', text: '装備している間、装備者の体力を+2する。この装備が上書きされたとき、自分のリーダーを2回復する。', trigger: 'overwritten', op: 'heal_leader', value: 2 }],
+    effects: [{ name: '養生', text: 'この装備が上書きされたとき、自分のリーダーを2回復する。', trigger: 'overwritten', op: 'heal_leader', value: 2 }],
   }),
   equipment({
     id: 'kogubelt',
     name: '工具ベルト',
     cost: 2,
     atk: 1,
-    effects: [{ name: '工具', text: '装備している間、装備者の攻撃力を+1する。装備者が攻撃したとき、スクラップが1以上なら、1消費して相手リーダーに1ダメージ。', trigger: 'after_attack', op: 'spend_damage_leader', need: 1, value: 1 }],
+    effects: [{ name: '工具', text: '装備している間、装備者が攻撃したとき、スクラップが1以上なら、1消費して相手リーダーに1ダメージ。', trigger: 'after_attack', op: 'spend_damage_leader', need: 1, value: 1 }],
   }),
   equipment({
     id: 'gunte',
@@ -119,7 +123,7 @@ export const SERIES3_CARDS = [
     cost: 2,
     rarity: 'uncommon',
     hp: 1,
-    effects: [{ name: '軍手', text: '装備している間、装備者の体力を+1する。装備者が人物を攻撃したとき、その人物が装備していれば、その装備をはがして墓地へ送る。', trigger: 'after_attack', op: 'strip_target_equip' }],
+    effects: [stripOnAttack()],
   }),
   equipment({
     id: 'buhinbako',
@@ -134,7 +138,7 @@ export const SERIES3_CARDS = [
     rarity: 'uncommon',
     hp: 2,
     grantSturdyIfScrap: 4,
-    effects: [{ name: '安全ベスト', text: '装備している間、装備者の体力を+2する。スクラップが4以上なら、装備者は堅牢を持つ。' }],
+    effects: [{ name: '安全ベスト', text: '装備している間、スクラップが4以上なら、装備者は堅牢を持つ。' }],
   }),
   equipment({
     id: 'haiki-seal',
@@ -148,7 +152,7 @@ export const SERIES3_CARDS = [
     name: '拾った部品',
     cost: 2,
     atk: 1,
-    effects: [{ name: '拾得', text: '装備している間、装備者の攻撃力を+1する。装備したとき、スクラップを1得る。', trigger: 'on_play', op: 'gain_scrap', value: 1 }],
+    effects: [{ name: '拾得', text: '装備したとき、スクラップを1得る。', trigger: 'on_play', op: 'gain_scrap', value: 1 }],
   }),
   equipment({
     id: 'yosetsumen',
@@ -156,7 +160,7 @@ export const SERIES3_CARDS = [
     cost: 2,
     atk: 1,
     hp: 1,
-    effects: [{ name: '溶接', text: '装備している間、装備者の攻撃力と体力を+1する。この装備が場を離れ、装備者が場に残っていれば、装備者の体力を2回復する。', trigger: 'equip_leave', op: 'heal_wearer', value: 2 }],
+    effects: [{ name: '溶接', text: 'この装備が場を離れ、装備者が場に残っていれば、装備者の体力を2回復する。', trigger: 'equip_leave', op: 'heal_wearer', value: 2 }],
   }),
   equipment({
     id: 'yobi-battery',
@@ -170,7 +174,7 @@ export const SERIES3_CARDS = [
     name: '防塵マスク',
     cost: 2,
     hp: 1,
-    effects: [{ name: '防塵', text: '装備している間、装備者の体力を+1する。相手が装備をはがしたとき、装備者の体力を1回復する。', trigger: 'foe_strip', op: 'heal_self', value: 1 }],
+    effects: [{ name: '防塵', text: '装備している間、相手が装備をはがしたとき、装備者の体力を1回復する。', trigger: 'foe_strip', op: 'heal_self', value: 1 }],
   }),
   equipment({
     id: 'sokuteiki',
@@ -178,7 +182,7 @@ export const SERIES3_CARDS = [
     cost: 3,
     rarity: 'uncommon',
     atk: 1,
-    effects: [{ name: '測定', text: '装備している間、装備者の攻撃力を+1する。自分のターン終了時、スクラップが2以上なら、2消費してカードを1枚引く。', trigger: 'end_turn', op: 'spend_draw', need: 2, value: 1 }],
+    effects: [{ name: '測定', text: '装備している間、自分のターン終了時、スクラップが2以上なら、2消費してカードを1枚引く。', trigger: 'end_turn', op: 'spend_draw', need: 2, value: 1 }],
   }),
   equipment({
     id: 'kaitai-hammer',
@@ -186,7 +190,7 @@ export const SERIES3_CARDS = [
     cost: 3,
     rarity: 'rare',
     atk: 2,
-    effects: [{ name: '解体', text: '装備している間、装備者の攻撃力を+2する。装備者が人物を攻撃したとき、その人物が装備していれば、その装備をはがして墓地へ送る。', trigger: 'after_attack', op: 'strip_target_equip' }],
+    effects: [stripOnAttack()],
   }),
   equipment({
     id: 'kaishu-bukuro',
@@ -202,7 +206,7 @@ export const SERIES3_CARDS = [
     rarity: 'uncommon',
     atk: 1,
     grantRushIfScrap: 5,
-    effects: [{ name: '作業灯', text: '装備している間、装備者の攻撃力を+1する。スクラップが5以上なら、装備者は速攻を持つ。' }],
+    effects: [{ name: '作業灯', text: '装備している間、スクラップが5以上なら、装備者は速攻を持つ。' }],
   }),
   equipment({
     id: 'zumen-case',
@@ -218,7 +222,7 @@ export const SERIES3_CARDS = [
     rarity: 'rare',
     atk: 1,
     hp: 1,
-    effects: [{ name: '完成品', text: '装備している間、装備者の攻撃力と体力を+1する。装備したとき、スクラップが3以上なら、3消費して相手リーダーに2ダメージ。', trigger: 'on_play', op: 'spend_damage_leader', need: 3, value: 2 }],
+    effects: [{ name: '完成品', text: '装備したとき、スクラップが3以上なら、3消費して相手リーダーに2ダメージ。', trigger: 'on_play', op: 'spend_damage_leader', need: 3, value: 2 }],
   }),
 
   character({

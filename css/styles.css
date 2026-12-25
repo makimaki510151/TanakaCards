@@ -299,16 +299,42 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
   text-align: center;
 }
 .card.ready { outline: 2px solid var(--foe); }
-.card.targetable {
-  outline: 3px solid var(--stamp);
-  box-shadow: 0 0 0 3px rgba(176, 64, 48, 0.28);
-  transform: translateY(-2px);
+.card.targetable,
+.card.pickable,
+#play-choice-actions .btn,
+.grave-row .btn:not(:disabled) {
+  outline: 3px dashed var(--stamp);
+  outline-offset: 1px;
+  animation: pick-dash 0.7s steps(2, end) infinite;
 }
 .card.untargetable {
   opacity: 0.45;
   filter: grayscale(0.25);
 }
+@keyframes pick-dash {
+  0%, 49% { outline-color: var(--stamp); }
+  50%, 100% { outline-color: transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card.targetable,
+  .card.pickable,
+  #play-choice-actions .btn,
+  .grave-row .btn:not(:disabled) { animation: none; }
+}
+#btn-cancel,
+#btn-cancel[hidden] {
+  display: inline-block !important;
+}
+#btn-cancel[hidden] {
+  visibility: hidden;
+  pointer-events: none;
+}
 .target-prompt {
+  position: absolute;
+  top: 0.2rem;
+  left: 0.2rem;
+  right: 0.2rem;
+  z-index: 8;
   margin: 0;
   padding: 0.45rem 0.65rem;
   border: 2px solid var(--stamp);
@@ -316,12 +342,10 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
   color: var(--ink);
   font-weight: 700;
   line-height: 1.35;
+  pointer-events: none;
+  box-shadow: 0 2px 8px rgba(31, 28, 24, 0.12);
 }
 .target-prompt[hidden] { display: none; }
-#screen-battle.picking-target .battle {
-  outline: 2px solid var(--stamp);
-  outline-offset: -2px;
-}
 .card-top, .card-bottom {
   display: flex;
   justify-content: space-between;
@@ -573,10 +597,11 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
 #btn-battle-log,
 #btn-battle-log-close { display: none; }
 .battle {
+  position: relative;
   min-width: 0;
   height: 100%;
   display: grid;
-  grid-template-rows: auto auto auto auto auto auto auto auto;
+  grid-template-rows: auto auto auto auto auto auto auto;
   align-content: center;
   gap: 0.32rem;
 }
@@ -1328,7 +1353,6 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
     min-height: 0;
     grid-template-rows:
       auto
-      auto
       var(--battle-foe-hand, 36px)
       auto
       auto
@@ -1346,7 +1370,8 @@ h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
   }
   .battle-bottom { gap: 0.28rem; }
   .battle-tools { gap: 0.24rem; flex-wrap: nowrap; justify-content: flex-end; }
-  #turn-label, #btn-end-turn, #btn-battle-log, #btn-mute, #btn-concede, #btn-cancel { white-space: nowrap; }
+  .battle-top .battle-tools { flex-wrap: wrap; }
+  #turn-label, #btn-end-turn, #btn-battle-log, #btn-mute, #btn-auto-confirm, #btn-concede, #btn-cancel { white-space: nowrap; }
   #btn-cancel { font-size: 0.78rem; padding: 0.35rem 0.45rem; }
   .side-status { gap: 0.2rem; font-size: 0.78rem; }
   .battle-bottom {

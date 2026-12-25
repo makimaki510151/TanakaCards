@@ -1,6 +1,7 @@
 /** 画面操作と、MkMk Street と同じホスト権威の通信。 */
 
 import { APP_VERSION } from './version.js';
+import { AUTO_CONFIRM_MS, autoConfirmDefault } from './auto-confirm.js';
 import { layoutMobileBattle, visibleBattleFrame } from './battle-layout.js';
 import { logTextParts } from './log-text.js';
 import { PATCH_NOTES } from './patch-notes.js';
@@ -141,6 +142,9 @@ const app = {
   editingDeck: null,
   deckLeave: null,
   aiTimer: null,
+  autoConfirm: false,
+  autoConfirmTimer: null,
+  autoConfirmKey: '',
   endTurnHeld: false,
   endTurnKey: '',
   hotseatReady: true,
@@ -352,15 +356,13 @@ function syncBattleViewport() {
   const battle = screen.querySelector('.battle');
   const topBar = screen.querySelector('.battle-top');
   const bottomBar = screen.querySelector('.battle-bottom');
-  const prompt = screen.querySelector('#target-prompt');
   if (!battle || !topBar || !bottomBar) return;
 
   const applyLayout = (contentHeight) => {
-    const promptH = prompt && !prompt.hidden ? prompt.getBoundingClientRect().height : 0;
     const layout = layoutMobileBattle({
       contentWidth: battle.clientWidth,
       contentHeight,
-      chromeTop: topBar.getBoundingClientRect().height + promptH,
+      chromeTop: topBar.getBoundingClientRect().height,
       chromeBottom: bottomBar.getBoundingClientRect().height,
       foeHand: 36,
       gap: 4,
@@ -383,6 +385,7 @@ function syncBattleViewport() {
   applyLayout(battle.clientHeight);
   const overflow = battleBottomOverflow(screen);
   if (overflow > 1) applyLayout(Math.max(0, battle.clientHeight - overflow));
+  placeTargetPrompt();
 }
 
 function scheduleBattleViewport() {
@@ -841,6 +844,7 @@ function renderInspect() {
   $('#btn-inspect-next').classList.toggle('is-idle', !many);
   $('#btn-inspect-close').textContent = app.inspectReturn ? '戻る' : '閉じる';
   overlay.hidden = false;
+  scheduleAutoConfirm(currentView());
 }
 
 function closeCardInspect() {
@@ -851,6 +855,7 @@ function closeCardInspect() {
     return;
   }
   $('#inspect-overlay').hidden = true;
+  scheduleAutoConfirm(currentView());
 }
 
 function renderLog(entries) {
@@ -1033,7 +1038,9 @@ function renderBattle() {
     const shownCost = card ? effectiveCost(state, me, card, held.uid) : 0;
     const el = cardEl(card, { className: 'side-ally', role: card?.type === 'character' ? 'unit' : '', cost: shownCost });
     el.dataset.uid = held.uid;
-    if (app.pendingPlay?.handUids?.includes(held.uid)) el.classList.add('playable');
+    if (app.pendingPlay?.handUids?.includes(held.uid)) {
+      el.classList.add('playable', 'pickable');
+    }
     const playable = canControl() && canUseHandCard(state, me, held.uid);
     if (playable) el.classList.add('playable');
     else if (card) el.classList.add('unusable');
@@ -1070,6 +1077,8 @@ function renderBattle() {
   renderCounter(state);
   renderMulligan(state);
   renderLook(state);
+  renderAutoConfirmButton();
+  scheduleAutoConfirm(state);
   scheduleBattleViewport();
 }
 
@@ -1177,6 +1186,67 @@ function fillUnits(root, state, seat, board) {
   }
 }
 
+function confirmKey(state) {
+  if (state?.phase !== 'confirm' || !state.pending) return '';
+  const cards = (state.pending.cards || []).map((item) => (typeof item === 'string' ? item : item?.id)).join(',');
+  const stack = (state.pending.stack || []).map((item) => item?.cardId || '').join(',');
+  return `${state.turn}:${state.pending.actor}:${state.pending.responder}:${state.pending.notice || ''}:${cards}:${stack}`;
+}
+
+function clearAutoConfirmTimer() {
+  clearTimeout(app.autoConfirmTimer);
+  app.autoConfirmTimer = null;
+}
+
+function renderAutoConfirmButton() {
+  const button = $('#btn-auto-confirm');
+  if (!button) return;
+  button.setAttribute('aria-pressed', app.autoConfirm ? 'true' : 'false');
+  button.classList.toggle('primary', app.autoConfirm);
+  button.textContent = app.autoConfirm ? '自動確認オン' : '自動確認';
+  const hint = $('#counter-hint');
+  if (!hint) return;
+  hint.textContent = app.autoConfirm
+    ? '自動確認がオンです。1秒後に閉じます。カード名をクリックすると詳細を見られます。'
+    : '確認を押すまで、この画面は閉じません。カード名をクリックすると詳細を見られます。';
+}
+
+function scheduleAutoConfirm(state) {
+  const overlay = $('#counter-overlay');
+  const inspectOpen = !$('#inspect-overlay')?.hidden;
+  const graveOpen = !$('#grave-overlay')?.hidden;
+  const ready = !!(
+    app.autoConfirm
+    && overlay
+    && !overlay.hidden
+    && state?.phase === 'confirm'
+    && state.pending?.responder === app.viewingSeat
+    && canControl()
+    && !app.pendingPlay
+    && !app.pendingChoice
+    && !inspectOpen
+    && !graveOpen
+  );
+  if (!ready) {
+    clearAutoConfirmTimer();
+    return;
+  }
+  const key = confirmKey(state);
+  if (app.autoConfirmKey === key && app.autoConfirmTimer) return;
+  clearAutoConfirmTimer();
+  app.autoConfirmKey = key;
+  app.autoConfirmTimer = setTimeout(() => {
+    app.autoConfirmTimer = null;
+    if (!app.autoConfirm || !app.game) return;
+    const view = currentView();
+    if (view?.phase !== 'confirm' || view.pending?.responder !== app.viewingSeat) return;
+    if (app.pendingPlay || app.pendingChoice) return;
+    if (!$('#counter-overlay') || $('#counter-overlay').hidden) return;
+    if (!$('#inspect-overlay')?.hidden || !$('#grave-overlay')?.hidden) return;
+    sendAction({ type: 'pass_confirm' });
+  }, AUTO_CONFIRM_MS);
+}
+
 function renderWaitConfirm(state) {
   const overlay = $('#wait-confirm-overlay');
   if (!overlay) return;
@@ -1229,7 +1299,7 @@ function renderCounter(state) {
     const shownCost = effectiveCost(state, mine, card, held.uid);
     const el = cardEl(card, { className: 'side-ally', role: card?.type === 'character' ? 'unit' : '', cost: shownCost });
     const usable = canUseHandCard(state, mine, held.uid);
-    if (usable) el.classList.add('playable');
+    if (usable) el.classList.add('playable', 'pickable');
     else el.classList.add('unusable');
     el.onclick = () => {
       if (!usable) {
@@ -1263,6 +1333,7 @@ function openGrave(seat, pick = null) {
   if (app.graveView?.pick && !pick) return;
   app.graveView = { seat, pick };
   renderGrave();
+  scheduleAutoConfirm(currentView());
 }
 
 function closeGrave() {
@@ -1271,6 +1342,7 @@ function closeGrave() {
   const overlay = $('#grave-overlay');
   if (overlay) overlay.hidden = true;
   if (picking) clearSelection();
+  else scheduleAutoConfirm(currentView());
 }
 
 function renderGrave() {
@@ -1309,6 +1381,8 @@ function renderGrave() {
     order.className = 'grave-order';
     order.textContent = String(index + 1);
     const el = cardEl(card, { compact: true, className: view.seat === app.viewingSeat ? 'side-ally' : 'side-enemy' });
+    const allowed = !!view.pick && card?.type === pickType;
+    if (allowed) el.classList.add('pickable');
     el.onclick = () => openCardInspect(cardId, {
       inspectIds: grave,
       className: view.seat === app.viewingSeat ? 'side-ally' : 'side-enemy',
@@ -1318,7 +1392,6 @@ function renderGrave() {
       const pick = document.createElement('button');
       pick.type = 'button';
       pick.className = 'btn small';
-      const allowed = card?.type === pickType;
       pick.textContent = allowed ? '戻す' : '対象外';
       pick.disabled = !allowed;
       pick.onclick = () => {
@@ -1451,6 +1524,17 @@ function continuePlay(pending) {
   sendAction(playPayload(pending));
 }
 
+function placeTargetPrompt() {
+  const prompt = $('#target-prompt');
+  const screen = $('#screen-battle');
+  if (!prompt || prompt.hidden) return;
+  const battle = screen?.querySelector('.battle');
+  const topBar = screen?.querySelector('.battle-top');
+  const battleTop = battle?.getBoundingClientRect().top || 0;
+  const topBottom = topBar?.getBoundingClientRect().bottom || battleTop;
+  prompt.style.top = `${Math.round(topBottom - battleTop + 4)}px`;
+}
+
 function renderTargetPrompt(state) {
   const prompt = $('#target-prompt');
   const screen = $('#screen-battle');
@@ -1460,9 +1544,11 @@ function renderTargetPrompt(state) {
   if (!picking) {
     prompt.hidden = true;
     prompt.textContent = '';
+    prompt.style.top = '';
     return;
   }
   prompt.hidden = false;
+  placeTargetPrompt();
   const card = app.pendingPlay ? getCard(app.pendingPlay.cardId) : null;
   const countering = state?.phase === 'confirm';
   const top = state?.pending?.stack?.at(-1);
@@ -1474,19 +1560,19 @@ function renderTargetPrompt(state) {
     return;
   }
   if (app.selectedAttacker) {
-    prompt.textContent = '攻撃する相手を選んでください。選べる相手は枠が付いています。';
+    prompt.textContent = '攻撃する相手を選んでください。選べる相手は点線が点滅しています。';
     return;
   }
   if (state?.phase === 'leader_choice') {
-    prompt.textContent = '声かけする味方を選んでください。選べる人物は枠が付いています。';
+    prompt.textContent = '声かけする味方を選んでください。選べる人物は点線が点滅しています。';
     return;
   }
   if (countering) {
     const against = topCard ? `「${topCard.name}」への返しです。` : '確認中です。';
-    prompt.textContent = `${against}「${card?.name || 'カウンター'}」の対象を選んでください。選べるカードは枠が付いています。`;
+    prompt.textContent = `${against}「${card?.name || 'カウンター'}」の対象を選んでください。選べるカードは点線が点滅しています。`;
     return;
   }
-  prompt.textContent = `「${card?.name || 'カード'}」の対象を選んでください。選べるカードは枠が付いています。`;
+  prompt.textContent = `「${card?.name || 'カード'}」の対象を選んでください。選べるカードは点線が点滅しています。`;
 }
 
 function renderPlayChoice() {
@@ -1771,6 +1857,9 @@ function startMatch({ mode, players, firstSeat = 0 }) {
   app.localSeat = mode === 'guest' ? 1 : 0;
   app.viewingSeat = app.localSeat;
   app.hotseatReady = mode !== 'local';
+  app.autoConfirm = autoConfirmDefault(mode);
+  app.autoConfirmKey = '';
+  clearAutoConfirmTimer();
   app.game = createMatch({ players, firstSeat });
   app.endTurnHeld = false;
   app.endTurnKey = '';
@@ -1944,6 +2033,7 @@ function matchInProgress() {
 function returnToLobby() {
   if (app.mode !== 'host' && app.mode !== 'guest') return;
   clearTimeout(app.aiTimer);
+  clearAutoConfirmTimer();
   app.game = null;
   app.outcomeShown = false;
   app.rewardGranted = false;
@@ -4383,6 +4473,11 @@ function bind() {
     $('#btn-mute').textContent = isMuted() ? '音オフ' : '音';
     if (!isMuted()) playSfx('click');
   };
+  $('#btn-auto-confirm').onclick = () => {
+    app.autoConfirm = !app.autoConfirm;
+    renderAutoConfirmButton();
+    scheduleAutoConfirm(currentView());
+  };
   $('#btn-concede').onclick = () => {
     if (!window.confirm('投了しますか？')) return;
     sendAction({ type: 'concede' });
@@ -4405,6 +4500,7 @@ function bind() {
   $('#btn-result-lobby').onclick = () => returnToLobby();
   $('#btn-result-title').onclick = () => {
     clearTimeout(app.aiTimer);
+    clearAutoConfirmTimer();
     app.game = null;
     app.net?.destroy();
     app.net = null;

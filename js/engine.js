@@ -2239,8 +2239,11 @@ function applyAttackEquip(state, seat, attackerInfo, targetInfo) {
     if (ef.op === 'spend_damage_leader' && spendScrap(state, seat, ef.need || 1)) {
       dealDamage(state, { unit: state.players[opponentOf(seat)].leader, kind: 'leader' }, ef.value || 1);
     }
-    if (ef.op === 'strip_target_equip' && targetInfo.kind === 'unit' && targetInfo.unit.hp > 0 && targetInfo.unit.equip) {
-      stripEquip(state, targetInfo.unit.uid, seat, 'strip');
+    if (ef.op === 'strip_target_equip' && targetInfo.unit.hp > 0 && targetInfo.unit.equip) {
+      const leaderOk = ef.includeLeader && targetInfo.kind === 'leader';
+      if (targetInfo.kind === 'unit' || leaderOk) {
+        stripEquip(state, targetInfo.unit.uid, seat, 'strip');
+      }
     }
   }
   if (attackerInfo.kind === 'unit') {

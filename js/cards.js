@@ -3,6 +3,7 @@
 import { SERIES2_CARDS, SERIES2_KANA } from './series2.js';
 import { SERIES25_CARDS, SERIES25_KANA } from './series25.js';
 import { SERIES3_CARDS, SERIES3_KANA } from './series3.js';
+import { withEquipEffects } from './equip-effects.js';
 
 export const CARD_TYPES = {
   character: '人物',
@@ -146,7 +147,7 @@ function speech(def) {
 }
 
 function equipment(def) {
-  return {
+  const card = {
     type: 'equipment',
     rarity: 'common',
     pack: 'starter',
@@ -159,6 +160,8 @@ function equipment(def) {
     ...def,
     keywords: normalizeKeywords(def.keywords),
   };
+  card.effects = withEquipEffects(card);
+  return card;
 }
 
 function field(def) {
@@ -847,7 +850,7 @@ export const CARDS = [
     name: '名刺',
     cost: 1,
     atk: 1,
-    effects: [{ name: '肩書き', text: '装備している間、装備者の攻撃力を+1する。装備者が初めて相手リーダーを攻撃したとき、カードを1枚引く。', trigger: 'after_attack', op: 'draw_on_first_leader_attack', value: 1 }],
+    effects: [{ name: '肩書き', text: '装備している間、装備者が初めて相手リーダーを攻撃したとき、カードを1枚引く。', trigger: 'after_attack', op: 'draw_on_first_leader_attack', value: 1 }],
   }),
   equipment({
     id: 'shainsho',
@@ -855,7 +858,7 @@ export const CARDS = [
     cost: 1,
     hp: 2,
     blockHp: 1,
-    effects: [{ name: '身分', text: '装備している間、装備者の体力を+2する。装備者がブロックを持っていれば、体力を+1する。' }],
+    effects: [],
   }),
   equipment({
     id: 'suit',
@@ -863,7 +866,7 @@ export const CARDS = [
     cost: 2,
     atk: 1,
     hp: 1,
-    effects: [{ name: '正装', text: '装備している間、装備者の攻撃力と体力を+1する。自分のターン開始時、装備者の体力を1回復する。', trigger: 'start_turn', op: 'heal_self', value: 1 }],
+    effects: [{ name: '正装', text: '装備している間、自分のターン開始時、装備者の体力を1回復する。', trigger: 'start_turn', op: 'heal_self', value: 1 }],
   }),
   equipment({
     id: 'kasa',
@@ -878,7 +881,7 @@ export const CARDS = [
     name: '手帳',
     cost: 3,
     atk: 1,
-    effects: [{ name: '段取り', text: '装備している間、装備者の攻撃力を+1する。自分のターン開始時、手札が4枚以下ならカードを1枚引く。', trigger: 'start_turn', op: 'draw_if_hand_at_most', value: 4 }],
+    effects: [{ name: '段取り', text: '装備している間、自分のターン開始時、手札が4枚以下ならカードを1枚引く。', trigger: 'start_turn', op: 'draw_if_hand_at_most', value: 4 }],
   }),
   equipment({
     id: 'necktie',
@@ -886,7 +889,7 @@ export const CARDS = [
     cost: 2,
     atk: 1,
     leaderAtk: 2,
-    effects: [{ name: '結び', text: '装備している間、装備者がリーダーなら攻撃力を+2し、人物なら攻撃力を+1する。' }],
+    effects: [],
   }),
   equipment({
     id: 'helmet',
@@ -894,7 +897,7 @@ export const CARDS = [
     cost: 2,
     hp: 2,
     surviveOnce: true,
-    effects: [{ name: '保護', text: '装備している間、装備者の体力を+2する。装備者が退場するダメージを受けたとき、1度だけ体力1で残る。' }],
+    effects: [{ name: '保護', text: '装備している間、装備者が退場するダメージを受けたとき、1度だけ体力1で残る。' }],
   }),
   equipment({
     id: 'watch',
@@ -908,7 +911,7 @@ export const CARDS = [
     name: 'かばん',
     cost: 1,
     hp: 1,
-    effects: [{ name: '携行', text: '装備している間、装備者の体力を+1する。装備者が退場したとき、このかばんを手札に戻す。1試合に1度。', trigger: 'death', op: 'return_equip', value: 1 }],
+    effects: [{ name: '携行', text: '装備している間、装備者が退場したとき、このかばんを手札に戻す。1試合に1度。', trigger: 'death', op: 'return_equip', value: 1 }],
   }),
   equipment({
     id: 'glasses',
@@ -916,7 +919,7 @@ export const CARDS = [
     cost: 2,
     atk: 1,
     ignoreStealth: true,
-    effects: [{ name: '着眼', text: '装備している間、装備者の攻撃力を+1する。装備者の攻撃は潜伏を無視する。' }],
+    effects: [{ name: '着眼', text: '装備している間、装備者の攻撃は潜伏を無視する。' }],
   }),
   equipment({
     id: 'hanko',
@@ -926,7 +929,7 @@ export const CARDS = [
     namedAtk: 2,
     otherAtk: 1,
     drawIfUnnamed: true,
-    effects: [{ name: '押印', text: '装備している間、装備者の名前に「田」が入っていれば攻撃力を+2し、入っていなければ攻撃力を+1する。入っていなければ、装備したときカードを1枚引く。' }],
+    effects: [{ name: '押印', text: '装備者の名前に「田」が入っていなければ、装備したときカードを1枚引く。' }],
   }),
   equipment({
     id: 'nafuda',
@@ -935,7 +938,7 @@ export const CARDS = [
     namedMark: '田',
     namedHp: 2,
     otherHp: 1,
-    effects: [{ name: '表示', text: '装備している間、装備者の名前に「田」が入っていれば体力を+2し、入っていなければ体力を+1する。' }],
+    effects: [],
   }),
   equipment({
     id: 'anzengutsu',
@@ -957,7 +960,7 @@ export const CARDS = [
     name: '引き継ぎメモ',
     cost: 2,
     hp: 1,
-    effects: [{ name: '引き継ぎ', text: '装備している間、装備者の体力を+1する。装備者が退場したとき、カードを1枚引く。', trigger: 'death', op: 'draw', value: 1 }],
+    effects: [{ name: '引き継ぎ', text: '装備している間、装備者が退場したとき、カードを1枚引く。', trigger: 'death', op: 'draw', value: 1 }],
   }),
   equipment({
     id: 'tozan-gutsu',
@@ -966,7 +969,7 @@ export const CARDS = [
     namedMark: '山',
     namedHp: 2,
     otherHp: 1,
-    effects: [{ name: '足元', text: '装備している間、装備者の名前に「山」が入っていれば体力を+2し、入っていなければ体力を+1する。' }],
+    effects: [],
   }),
   equipment({
     id: 'bokuto',
@@ -975,7 +978,7 @@ export const CARDS = [
     namedMark: '木',
     namedAtk: 2,
     otherAtk: 1,
-    effects: [{ name: '素振り', text: '装備している間、装備者の名前に「木」が入っていれば攻撃力を+2し、入っていなければ攻撃力を+1する。' }],
+    effects: [],
   }),
   equipment({
     id: 'fuji-wansho',
@@ -985,7 +988,7 @@ export const CARDS = [
     namedAtk: 1,
     namedHp: 1,
     otherHp: 1,
-    effects: [{ name: '印', text: '装備している間、装備者の名前に「藤」が入っていれば攻撃力と体力を+1し、入っていなければ体力を+1する。' }],
+    effects: [],
   }),
   equipment({
     id: 'tate-tome',
@@ -995,7 +998,7 @@ export const CARDS = [
     keywordHp: 3,
     grantSturdyIfKeyword: 'block',
     missHp: 1,
-    effects: [{ name: '固定', text: '装備している間、装備者がブロックを持っていれば体力を+3し、堅牢を持つ。ブロックを持っていなければ体力を+1する。' }],
+    effects: [],
   }),
   equipment({
     id: 'kujo-bako',
@@ -1454,7 +1457,7 @@ export const CARDS = [
     hp: 1,
     namedMark: '助っ人',
     namedAtk: 1,
-    effects: [{ name: '臨時', text: '装備している間、装備者の体力を+1する。装備者が助っ人なら、攻撃力も+1する。' }],
+    effects: [],
   }),
   equipment({
     id: 'yobidashi-bell',
@@ -1471,7 +1474,7 @@ export const CARDS = [
     pack: 'series1',
     hp: 2,
     grantBlockIfHelper: true,
-    effects: [{ name: '腰掛け', text: '装備している間、装備者の体力を+2する。装備者が助っ人なら、ブロックを得る。' }],
+    effects: [{ name: '腰掛け', text: '装備している間、装備者が助っ人なら、ブロックを得る。' }],
   }),
   equipment({
     id: 'naisen',
@@ -1479,7 +1482,7 @@ export const CARDS = [
     cost: 2,
     pack: 'series1',
     hp: 1,
-    effects: [{ name: '内線', text: '装備している間、装備者の体力を+1する。装備者が退場したとき、助っ人さんを1体召喚する。', trigger: 'death', op: 'summon', tokenId: 'helper', value: 1 }],
+    effects: [{ name: '内線', text: '装備している間、装備者が退場したとき、助っ人さんを1体召喚する。', trigger: 'death', op: 'summon', tokenId: 'helper', value: 1 }],
   }),
   equipment({
     id: 'shukkinbo',
@@ -1488,7 +1491,7 @@ export const CARDS = [
     pack: 'series1',
     helperAtk: 1,
     helperAtkMax: 2,
-    effects: [{ name: '出勤', text: '装備している間、装備者の攻撃力を、味方の助っ人の数だけ+1する。最大2。' }],
+    effects: [],
   }),
   equipment({
     id: 'yudobo',
@@ -1514,7 +1517,7 @@ export const CARDS = [
     rarity: 'rare',
     atk: 1,
     hp: 1,
-    effects: [{ name: '班長', text: '装備している間、装備者の攻撃力と体力を+1する。装備者が攻撃して人物を退場させたとき、助っ人さんを1体召喚する。', trigger: 'kill_unit', op: 'summon', tokenId: 'helper', value: 1 }],
+    effects: [{ name: '班長', text: '装備している間、装備者が攻撃して人物を退場させたとき、助っ人さんを1体召喚する。', trigger: 'kill_unit', op: 'summon', tokenId: 'helper', value: 1 }],
   }),
 
   field({
