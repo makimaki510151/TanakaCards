@@ -186,7 +186,7 @@ export const SERIES3_CARDS = [
     cost: 3,
     rarity: 'rare',
     atk: 2,
-    effects: [{ name: '解体', text: '装備している間、装備者の攻撃力を+2する。装備者が人物を攻撃したとき、その人物が装備していれば、その装備をはがして墓地へ送る。', trigger: 'after_attack', op: 'strip_target_equip' }],
+    effects: [{ name: '解体', text: '装備している間、装備者の攻撃力を+2する。装備者が人物かリーダーを攻撃したとき、その対象が装備していれば、その装備をはがして墓地へ送る。', trigger: 'after_attack', op: 'strip_target_equip', includeLeader: true }],
   }),
   equipment({
     id: 'kaishu-bukuro',
