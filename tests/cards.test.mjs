@@ -16,7 +16,7 @@ import {
   TEXT_TERMS,
 } from '../js/cards.js';
 
-const DURATION_MARKERS = ['永続', 'このターンの間', 'ターンの間', '装備している間', '場にいる間', 'フィールドがある間', 'このフィールドがある間'];
+const DURATION_MARKERS = ['永続', 'ターン終了時まで', '装備している間', '場にいる間', 'フィールドがある間', 'このフィールドがある間'];
 
 test('汎用効果の定義がある', () => {
   for (const id of ['rush', 'block', 'multi', 'first', 'pierce', 'drain', 'stealth', 'sturdy', 'regen', 'intimidate', 'lethal']) {
@@ -77,7 +77,7 @@ test('回復・ダメージ軽減・攻撃寄りのリーダー体力を抑え�
 });
 
 test('先制の説明は攻撃後の効果を書く', () => {
-  assert.match(KEYWORDS.first.text, /このターンの間攻撃できない/);
+  assert.match(KEYWORDS.first.text, /ターン終了時まで攻撃できない/);
   assert.equal(KEYWORDS.first.text.includes('相手からダメージを受けない'), false);
 });
 
@@ -227,12 +227,17 @@ test('耳栓は堅牢を持たず、締めの効果名は効果ごとに分か�
   const earplug = getCard('mimisen');
   assert.equal((earplug.keywords || []).some((keyword) => keyword.id === 'sturdy'), false);
   assert.equal(earplug.effects[0].text.includes('堅牢'), false);
-  assert.equal(earplug.effects[0].text, '装備している間、相手が発言を使ったとき、1ターンに2度まで、装備者の体力を1回復する。');
+  assert.equal(earplug.effects[0].text, '装備しているとき、相手が発言を使ったとき、装備者の体力を1回復する。1ターンに2回まで。');
   assert.equal(earplug.effects[0].limit, 2);
   assert.equal(getCard('anzengutsu').keywords.some((keyword) => keyword.id === 'sturdy'), true);
   assert.equal(getCard('ijou').effects[0].name, '一斉打ち');
   assert.equal(getCard('necktie').effects[0].name, '結び');
-  assert.equal(getCard('necktie').effects[0].text, '装備している間、装備者がリーダーなら攻撃力を+2し、人物なら攻撃力を+1する。');
+  assert.equal(getCard('necktie').effects[0].text, '装備している間、装備者の攻撃力を+1する。装備者がリーダーなら、攻撃力を+2する。');
+  assert.equal(getCard('fuji-wansho').effects[0].text, '装備している間、装備者の体力を+1する。名前に「藤」が入っていれば、さらに攻撃力を+1する。');
+  assert.equal(getCard('bag').effects[1].text, 'これを装備している装備者が退場したとき、このかばんを手札に戻す。1試合に1度。');
+  assert.equal(getCard('hikitsugi-memo').effects[1].text, 'これを装備している装備者が退場したとき、カードを1枚引く。');
+  assert.equal(getCard('sakurai').leaderEffects[0].text, '自身は複撃2を持つ。');
+  assert.equal(getCard('namae-kakunin').cost, 2);
   assert.equal(getCard('meishi').effects[0].name, '攻撃力');
   assert.equal(getCard('meishi').effects[1].name, '肩書き');
   assert.equal(getCard('suit').effects.map((effect) => effect.name).join('・'), '攻体・正装');
@@ -278,8 +283,6 @@ test('効果文の表記ゆれを残さない', () => {
     assert.equal(text.includes('名前へ'), false, text);
     assert.equal(/攻撃力\+[0-9]/.test(text), false, text);
     assert.equal(/体力\+[0-9]/.test(text), false, text);
-    assert.equal(text.includes('さらに1枚引く'), false, text);
-    assert.equal(text.includes('さらに+'), false, text);
     assert.equal(text.includes('最大+'), false, text);
     assert.equal(/このターン[、も自]/.test(text), false, text);
   }

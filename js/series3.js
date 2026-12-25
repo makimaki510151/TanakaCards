@@ -101,7 +101,7 @@ export const SERIES3_CARDS = [
     name: '点検札',
     cost: 1,
     hp: 1,
-    effects: [{ name: '点検', text: '装備している間、自分の装備が場を離れたとき、1ターンに1度、この装備者の体力を1回復する。', trigger: 'ally_equip_leave', op: 'heal_self', value: 1 }],
+    effects: [{ name: '点検', text: '1ターンに1度、装備している間、自分の装備が場を離れたとき、この装備者の体力を1回復する。', trigger: 'ally_equip_leave', op: 'heal_self', value: 1 }],
   }),
   equipment({
     id: 'yojo-tape',
@@ -197,7 +197,7 @@ export const SERIES3_CARDS = [
     name: '回収袋',
     cost: 3,
     rarity: 'uncommon',
-    effects: [{ name: '回収袋', text: 'この装備が上書きされたとき、またははがされたとき、1試合に1度、この装備を手札に戻す。手札に戻したとき、スクラップを1得る。', trigger: 'equip_leave', op: 'return_self_once' }],
+    effects: [{ name: '回収袋', text: 'この装備が上書きされたとき、またははがされたとき、この装備を手札に戻す。手札に戻したとき、スクラップを1得る。1試合に1度。', trigger: 'equip_leave', op: 'return_self_once' }],
   }),
   equipment({
     id: 'sagyoto',
@@ -234,7 +234,7 @@ export const SERIES3_CARDS = [
     leaderHp: 27,
     needsTarget: 'ally',
     effects: [{ name: '取り外し', text: '登場したとき、味方1体の装備をはがして墓地へ送る。', trigger: 'on_play', op: 'strip_target_equip' }],
-    leaderEffects: [{ name: '片付け', text: '自分が装備をはがしたとき、1ターンに1度、自分の墓地から装備1枚を手札に戻す。', trigger: 'strip', op: 'return_grave_equip', value: 1, limit: 1 }],
+    leaderEffects: [{ name: '片付け', text: '1ターンに1度、自分が装備をはがしたとき、自分の墓地から装備1枚を手札に戻す。', trigger: 'strip', op: 'return_grave_equip', value: 1, limit: 1 }],
   }),
   character({
     id: 'kubo',
@@ -243,8 +243,8 @@ export const SERIES3_CARDS = [
     atk: 2,
     hp: 2,
     leaderHp: 26,
-    effects: [{ name: '拾い読み', text: '自分の装備が場を離れたとき、1ターンに1度、カードを1枚引く。', trigger: 'ally_equip_leave', op: 'draw', value: 1 }],
-    leaderEffects: [{ name: '拾い読み', text: '自分の装備が場を離れたとき、1ターンに1度、スクラップをさらに1得る。', trigger: 'ally_equip_leave', op: 'gain_scrap', value: 1, limit: 1 }],
+    effects: [{ name: '拾い読み', text: '1ターンに1度、自分の装備が場を離れたとき、カードを1枚引く。', trigger: 'ally_equip_leave', op: 'draw', value: 1 }],
+    leaderEffects: [{ name: '拾い読み', text: '1ターンに1度、自分の装備が場を離れたとき、スクラップをさらに1得る。', trigger: 'ally_equip_leave', op: 'gain_scrap', value: 1, limit: 1 }],
   }),
   character({
     id: 'kikuchi',
@@ -256,7 +256,7 @@ export const SERIES3_CARDS = [
     rarity: 'uncommon',
     needsGraveEquip: true,
     effects: [{ name: '掘り起こし', text: '登場したとき、自分の墓地から装備1枚を手札に戻す。', trigger: 'on_play', op: 'return_grave_equip', value: 1 }],
-    leaderEffects: [{ name: '残り物', text: '自分のターン開始時、墓地に装備があれば、1ターンに1度、スクラップを1得る。', trigger: 'start_turn', op: 'gain_scrap_if_grave_equip', value: 1 }],
+    leaderEffects: [{ name: '残り物', text: '1ターンに1度、自分のターン開始時、墓地に装備があれば、スクラップを1得る。', trigger: 'start_turn', op: 'gain_scrap_if_grave_equip', value: 1 }],
   }),
   character({
     id: 'hamada',
@@ -267,7 +267,7 @@ export const SERIES3_CARDS = [
     leaderHp: 28,
     keywords: ['block'],
     effects: [{ name: '受け皿', text: '味方の装備が場を離れたとき、この人物の体力を1回復する。', trigger: 'ally_equip_leave', op: 'heal_self', value: 1 }],
-    leaderEffects: [{ name: '受け皿', text: '自分の装備が場を離れたとき、1ターンに1度、味方のブロックを持つ人物1体の体力を3回復する。', trigger: 'ally_equip_leave', op: 'heal_block_ally', value: 3, limit: 1 }],
+    leaderEffects: [{ name: '受け皿', text: '1ターンに1度、自分の装備が場を離れたとき、味方のブロックを持つ人物1体の体力を3回復する。', trigger: 'ally_equip_leave', op: 'heal_block_ally', value: 3, limit: 1 }],
   }),
   character({
     id: 'fukushima',
@@ -288,7 +288,7 @@ export const SERIES3_CARDS = [
     leaderHp: 26,
     rarity: 'uncommon',
     effects: [{ name: '付け替え', text: '自分が装備を上書きしたとき、相手リーダーに1ダメージ。', trigger: 'overwrite', op: 'damage_enemy_leader', value: 1 }],
-    leaderEffects: [{ name: '付け替え打ち', text: '自分が装備を上書きしたとき、1ターンに1度、相手リーダーに3ダメージ。', trigger: 'overwrite', op: 'damage_enemy_leader_once', value: 3 }],
+    leaderEffects: [{ name: '付け替え打ち', text: '1ターンに1度、自分が装備を上書きしたとき、相手リーダーに3ダメージ。', trigger: 'overwrite', op: 'damage_enemy_leader_once', value: 3 }],
   }),
   character({
     id: 'onishi',
@@ -300,7 +300,7 @@ export const SERIES3_CARDS = [
     rarity: 'uncommon',
     needsTarget: 'enemy_unit',
     effects: [{ name: '没収', text: '登場したとき、相手の人物1体の装備をはがして墓地へ送る。', trigger: 'on_play', op: 'strip_target_equip' }],
-    leaderEffects: [{ name: '横やり', text: '相手が装備したとき、1ターンに1度、その装備者に2ダメージ。', trigger: 'foe_equip', op: 'damage_played_unit', value: 2 }],
+    leaderEffects: [{ name: '横やり', text: '1ターンに1度、相手が装備したとき、その装備者に2ダメージ。', trigger: 'foe_equip', op: 'damage_played_unit', value: 2 }],
   }),
   character({
     id: 'araki',
@@ -310,8 +310,8 @@ export const SERIES3_CARDS = [
     hp: 2,
     leaderHp: 24,
     rarity: 'rare',
-    effects: [{ name: '追い打ち', text: '攻撃したとき、スクラップが2以上なら、2消費してこのターンの間もう1回攻撃できる。1ターンに1度。', trigger: 'after_attack', op: 'spend_extra_attack', need: 2 }],
-    leaderEffects: [{ name: '追い払い', text: '自分のリーダーが攻撃したとき、スクラップが2以上なら、2消費してよい。そうしたなら、対象が人物なら追加で2ダメージ、リーダーなら自分のリーダーを2回復する。1ターンに1度。', trigger: 'after_attack', op: 'optional_spend_attack', need: 2, value: 2, limit: 1 }],
+    effects: [{ name: '追い打ち', text: '1ターンに1度、攻撃したとき、スクラップが2以上なら、2消費してターン終了時までもう1回攻撃できる。', trigger: 'after_attack', op: 'spend_extra_attack', need: 2 }],
+    leaderEffects: [{ name: '追い払い', text: '1ターンに1度、自身が攻撃したとき、スクラップが2以上なら、2消費してよい。そうしたなら、対象が人物なら追加で2ダメージ、リーダーなら自身を2回復する。', trigger: 'after_attack', op: 'optional_spend_attack', need: 2, value: 2, limit: 1 }],
   }),
   character({
     id: 'kono',
@@ -367,7 +367,7 @@ export const SERIES3_CARDS = [
     leaderHp: 24,
     rarity: 'rare',
     effects: [{ name: '消費打ち', text: 'スクラップを消費するたび、相手リーダーに1ダメージ。1ターンに2度まで。', trigger: 'spend_scrap', op: 'damage_enemy_leader', value: 1, limit: 2 }],
-    leaderEffects: [{ name: '消費一打', text: 'スクラップを消費したとき、1ターンに5度まで、相手リーダーに1ダメージ。', trigger: 'spend_scrap', op: 'damage_enemy_leader', value: 1, limit: 5 }],
+    leaderEffects: [{ name: '消費一打', text: 'スクラップを消費したとき、相手リーダーに1ダメージ。1ターンに5度まで。', trigger: 'spend_scrap', op: 'damage_enemy_leader', value: 1, limit: 5 }],
   }),
   character({
     id: 'kawaguchi',
@@ -447,7 +447,7 @@ export const SERIES3_CARDS = [
     name: '予備があります',
     cost: 3,
     needsHandEquip: true,
-    effects: [{ name: '予備', text: '手札の装備1枚のコストを、このターンの間2下げる。スクラップが3以上なら、代わりに3下げる。', op: 'cut_hand_equip', value: 2, high: 3, need: 3 }],
+    effects: [{ name: '予備', text: '手札の装備1枚のコストを、ターン終了時まで2下げる。スクラップが3以上なら、代わりに3下げる。', op: 'cut_hand_equip', value: 2, high: 3, need: 3 }],
   }),
   speech({
     id: 'tsukurinaoshimasu',
@@ -484,7 +484,7 @@ export const SERIES3_CARDS = [
     name: '資材置き場',
     cost: 2,
     rarity: 'common',
-    effects: [{ name: '置き場', text: 'このフィールドがある間、装備が場を離れたとき、ターンプレイヤーのスクラップをさらに1増やす。1ターンに1度。', trigger: 'equip_leave', op: 'gain_scrap_active_once', value: 1 }],
+    effects: [{ name: '置き場', text: '1ターンに1度、このフィールドがある間、装備が場を離れたとき、ターンプレイヤーのスクラップをさらに1増やす。', trigger: 'equip_leave', op: 'gain_scrap_active_once', value: 1 }],
   }),
   field({
     id: 'sagyodai',
@@ -503,7 +503,7 @@ export const SERIES3_CARDS = [
     id: 'kaitai-genba',
     name: '解体現場',
     cost: 3,
-    effects: [{ name: '解体場', text: 'このフィールドがある間、装備がはがされたとき、今のターンのプレイヤーから見て相手のリーダーに1ダメージ。1ターンに1度。', trigger: 'strip', op: 'damage_enemy_leader', value: 1 }],
+    effects: [{ name: '解体場', text: '1ターンに1度、このフィールドがある間、装備がはがされたとき、今のターンのプレイヤーから見て相手のリーダーに1ダメージ。', trigger: 'strip', op: 'damage_enemy_leader', value: 1 }],
   }),
   field({
     id: 'haihin-kaishu',
@@ -517,7 +517,7 @@ export const SERIES3_CARDS = [
     name: '組み上げ場',
     cost: 4,
     rarity: 'rare',
-    effects: [{ name: '組み上げ場', text: 'このフィールドがある間、スクラップを消費したとき、味方の人物すべての攻撃力をこのターンの間+1する。1ターンに1度。', trigger: 'spend_scrap', op: 'buff_ally_atk', value: 1 }],
+    effects: [{ name: '組み上げ場', text: '1ターンに1度、このフィールドがある間、スクラップを消費したとき、味方の人物すべての攻撃力をターン終了時まで+1する。', trigger: 'spend_scrap', op: 'buff_ally_atk', value: 1 }],
   }),
 ];
 

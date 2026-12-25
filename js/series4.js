@@ -195,7 +195,7 @@ export const SERIES4_CARDS = [
     hp: 3,
     leaderHp: 27,
     effects: [{ name: '着席確認', text: '登場したとき、場にフィールドがあればカードを1枚引く。', trigger: 'on_play', op: 'draw_if_field', value: 1 }],
-    leaderEffects: [{ name: '着席確認', text: '自分のターン開始時、場にフィールドがあれば、このターンのコストを1回復する。1ターンに1度。', trigger: 'start_turn', op: 'gain_cost_if_field', value: 1, limit: 1 }],
+    leaderEffects: [{ name: '着席確認', text: '1ターンに1度、自分のターン開始時、場にフィールドがあれば、このターンのコストを1回復する。', trigger: 'start_turn', op: 'gain_cost_if_field', value: 1, limit: 1 }],
   }),
   character({
     id: 'kondo',
@@ -204,8 +204,8 @@ export const SERIES4_CARDS = [
     atk: 2,
     hp: 2,
     leaderHp: 24,
-    effects: [{ name: '開会', text: '自分がフィールドを出したとき、この人物の攻撃力をこのターンの間+1する。', trigger: 'ally_field', op: 'buff_self_atk', value: 1 }],
-    leaderEffects: [{ name: '開会', text: '自分がフィールドを出したとき、1ターンに1度、カードを1枚引く。', trigger: 'ally_field', op: 'draw', value: 1, limit: 1 }],
+    effects: [{ name: '開会', text: '自分がフィールドを出したとき、この人物の攻撃力をターン終了時まで+1する。', trigger: 'ally_field', op: 'buff_self_atk', value: 1 }],
+    leaderEffects: [{ name: '開会', text: '1ターンに1度、自分がフィールドを出したとき、カードを1枚引く。', trigger: 'ally_field', op: 'draw', value: 1, limit: 1 }],
   }),
   character({
     id: 'sakai-ban',
@@ -226,7 +226,7 @@ export const SERIES4_CARDS = [
     hp: 2,
     leaderHp: 23,
     effects: [{ name: '割り込み', text: '場のフィールドが相手の出したものである間、この人物の攻撃力を+1する。', op: 'atk_if_foe_field', value: 1 }],
-    leaderEffects: [{ name: '割り込み', text: '相手がフィールドを出したとき、1ターンに1度、相手リーダーに1ダメージ。', trigger: 'foe_field', op: 'damage_enemy_leader', value: 1, limit: 1 }],
+    leaderEffects: [{ name: '割り込み', text: '1ターンに1度、相手がフィールドを出したとき、相手リーダーに1ダメージ。', trigger: 'foe_field', op: 'damage_enemy_leader', value: 1, limit: 1 }],
   }),
   character({
     id: 'naito',
@@ -236,7 +236,7 @@ export const SERIES4_CARDS = [
     hp: 4,
     leaderHp: 29,
     effects: [{ name: '閉会手当', text: '自分のターン終了時、場にフィールドがあれば自分のリーダーを1回復する。', trigger: 'end_turn', op: 'heal_leader_if_field', value: 1 }],
-    leaderEffects: [{ name: '閉会手当', text: 'ターン終了時、場のフィールドが自分の出したものなら、自分のリーダーを1回復する。', trigger: 'end_turn', op: 'heal_leader_if_own_field', value: 1 }],
+    leaderEffects: [{ name: '閉会手当', text: 'ターン終了時、場のフィールドが自分の出したものなら、自身を1回復する。', trigger: 'end_turn', op: 'heal_leader_if_own_field', value: 1 }],
   }),
   character({
     id: 'oshima',
@@ -256,7 +256,7 @@ export const SERIES4_CARDS = [
     hp: 5,
     leaderHp: 30,
     effects: [{ name: '設営', text: 'この人物が場にいる間、自分がフィールドを出すコストを1下げる。', op: 'field_cost_cut', value: 1 }],
-    leaderEffects: [{ name: '設営', text: 'リーダーである間、自分がフィールドを出すコストを1下げる。', trigger: 'aura', op: 'field_cost_cut', value: 1 }],
+    leaderEffects: [{ name: '設営', text: '自分がフィールドを出すコストを1下げる。', trigger: 'aura', op: 'field_cost_cut', value: 1 }],
   }),
   character({
     id: 'honda',
@@ -267,7 +267,7 @@ export const SERIES4_CARDS = [
     leaderHp: 24,
     keywords: ['rush'],
     effects: [{ name: '黙々', text: '発言が使えない間、この人物の攻撃力を+1する。', op: 'atk_if_speech_banned', value: 1 }],
-    leaderEffects: [{ name: '黙々', text: '発言が使えない間、自分のリーダーの攻撃力を+1する。', trigger: 'aura', op: 'leader_atk_if_speech_banned', value: 1 }],
+    leaderEffects: [{ name: '黙々', text: '発言が使えない間、自身の攻撃力を+1する。', trigger: 'aura', op: 'leader_atk_if_speech_banned', value: 1 }],
   }),
   character({
     id: 'akiyama',
@@ -276,8 +276,8 @@ export const SERIES4_CARDS = [
     atk: 3,
     hp: 6,
     leaderHp: 31,
-    effects: [{ name: '段取り', text: '登場したとき、手札のフィールド1枚のコストをこのターンの間2下げる。', trigger: 'on_play', op: 'cut_hand_field', value: 2 }],
-    leaderEffects: [{ name: '段取り', text: '自分のターン開始時、手札のフィールド1枚のコストを、このターンの間1下げる。', trigger: 'start_turn', op: 'cut_hand_field', value: 1 }],
+    effects: [{ name: '段取り', text: '登場したとき、手札のフィールド1枚のコストをターン終了時まで2下げる。', trigger: 'on_play', op: 'cut_hand_field', value: 2 }],
+    leaderEffects: [{ name: '段取り', text: '自分のターン開始時、手札のフィールド1枚のコストを、ターン終了時まで1下げる。', trigger: 'start_turn', op: 'cut_hand_field', value: 1 }],
   }),
   character({
     id: 'sugimoto',
@@ -287,7 +287,7 @@ export const SERIES4_CARDS = [
     hp: 5,
     leaderHp: 27,
     effects: [{ name: '差し替え', text: '場のフィールドが上書きされたとき、カードを1枚引く。', trigger: 'field_overwrite', op: 'draw', value: 1 }],
-    leaderEffects: [{ name: '差し替え', text: '場のフィールドが上書きされたとき、1ターンに1度、相手リーダーに2ダメージ。', trigger: 'field_overwrite', op: 'damage_enemy_leader', value: 2, limit: 1 }],
+    leaderEffects: [{ name: '差し替え', text: '1ターンに1度、場のフィールドが上書きされたとき、相手リーダーに2ダメージ。', trigger: 'field_overwrite', op: 'damage_enemy_leader', value: 2, limit: 1 }],
   }),
   character({
     id: 'takagi',
@@ -298,7 +298,7 @@ export const SERIES4_CARDS = [
     leaderHp: 32,
     keywords: ['sturdy'],
     effects: [{ name: '全体出席', text: '全体会議がある間、この人物の攻撃力を+2する。', op: 'atk_if_zentai', value: 2 }],
-    leaderEffects: [{ name: '全体出席', text: '装備が使えない間、自分のリーダーの攻撃力を+1する。', trigger: 'aura', op: 'leader_atk_if_equip_banned', value: 1 }],
+    leaderEffects: [{ name: '全体出席', text: '装備が使えない間、自身の攻撃力を+1する。', trigger: 'aura', op: 'leader_atk_if_equip_banned', value: 1 }],
   }),
   character({
     id: 'yoshikawa',
@@ -342,7 +342,7 @@ export const SERIES4_CARDS = [
     leaderHp: 25,
     keywords: ['stealth'],
     effects: [{ name: '例外指名', text: '指名発言がある間、この人物は指名なしでも攻撃できる。', op: 'ignore_nominate' }],
-    leaderEffects: [{ name: '例外指名', text: '味方の人物が指名されたとき、1ターンに1度、その人物の攻撃力をこのターンの間+1する。', trigger: 'ally_nominated', op: 'buff_nominated', value: 1, limit: 1 }],
+    leaderEffects: [{ name: '例外指名', text: '1ターンに1度、味方の人物が指名されたとき、その人物の攻撃力をターン終了時まで+1する。', trigger: 'ally_nominated', op: 'buff_nominated', value: 1, limit: 1 }],
   }),
   character({
     id: 'ogawa',
@@ -371,7 +371,7 @@ export const SERIES4_CARDS = [
     id: 'giji-susume',
     name: '議事を進めます',
     cost: 2,
-    effects: [{ name: '議事', text: 'このターンの間、場のフィールドの効果を無効にする。', op: 'silence_field' }],
+    effects: [{ name: '議事', text: 'ターン終了時まで、場のフィールドの効果を無効にする。', op: 'silence_field' }],
   }),
   speech({
     id: 'hantai-shimasu',
@@ -400,7 +400,7 @@ export const SERIES4_CARDS = [
     name: '指名します',
     cost: 1,
     needsTarget: 'ally_unit',
-    effects: [{ name: '指名', text: '味方の人物1体の攻撃力を、このターンの間+2する。場にフィールドがあれば、さらに体力をこのターンの間+1する。', op: 'buff_named_if_field', atk: 2, hp: 1 }],
+    effects: [{ name: '指名', text: '味方の人物1体の攻撃力を、ターン終了時まで+2する。場にフィールドがあれば、さらに体力をターン終了時まで+1する。', op: 'buff_named_if_field', atk: 2, hp: 1 }],
   }),
   speech({
     id: 'kaigi-uchikiri',
@@ -437,7 +437,7 @@ export const SERIES4_CARDS = [
     id: 'gicho-kizuchi',
     name: '議長の木槌',
     cost: 2,
-    effects: [{ name: '木槌', text: '装備している間、自分がフィールドを出したとき、装備者の攻撃力をこのターンの間+1する。', trigger: 'ally_field', op: 'buff_self_atk', value: 1 }],
+    effects: [{ name: '木槌', text: '装備している間、自分がフィールドを出したとき、装備者の攻撃力をターン終了時まで+1する。', trigger: 'ally_field', op: 'buff_self_atk', value: 1 }],
   }),
   equipment({
     id: 'haifu-shiryo',
@@ -473,14 +473,14 @@ export const SERIES4_CARDS = [
     id: 'hatsugen-kinshi',
     name: '発言禁止の札',
     cost: 2,
-    effects: [{ name: '禁止札', text: '装備している間、相手が発言を使ったとき、1ターンに1度、装備者の体力を1回復する。', trigger: 'foe_speech', op: 'heal_self', value: 1, limit: 1 }],
+    effects: [{ name: '禁止札', text: '1ターンに1度、装備している間、相手が発言を使ったとき、装備者の体力を1回復する。', trigger: 'foe_speech', op: 'heal_self', value: 1, limit: 1 }],
   }),
   equipment({
     id: 'heikai-bell',
     name: '閉会のベル',
     cost: 4,
     rarity: 'rare',
-    effects: [{ name: '閉会ベル', text: '装備している間、場のフィールドが上書きされたとき、相手リーダーに1ダメージ。1ターンに1度。', trigger: 'field_overwrite', op: 'damage_enemy_leader', value: 1, limit: 1 }],
+    effects: [{ name: '閉会ベル', text: '1ターンに1度、装備している間、場のフィールドが上書きされたとき、相手リーダーに1ダメージ。', trigger: 'field_overwrite', op: 'damage_enemy_leader', value: 1, limit: 1 }],
   }),
 ];
 

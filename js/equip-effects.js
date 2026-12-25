@@ -30,13 +30,13 @@ function namedStatText(card) {
     if (namedAtk) return `装備している間、装備者が助っ人なら、攻撃力を${signed(namedAtk)}する。`;
   }
   if (namedAtk && namedHp && !otherAtk && otherHp) {
-    return `装備している間、装備者の名前に「${mark}」が入っていれば攻撃力と体力を${signed(namedAtk)}し、入っていなければ体力を${signed(otherHp)}する。`;
+    return `装備している間、装備者の体力を${signed(otherHp)}する。名前に「${mark}」が入っていれば、さらに攻撃力を${signed(namedAtk)}する。`;
   }
   if (namedAtk && otherAtk && !namedHp && !otherHp) {
-    return `装備している間、装備者の名前に「${mark}」が入っていれば攻撃力を${signed(namedAtk)}し、入っていなければ攻撃力を${signed(otherAtk)}する。`;
+    return `装備している間、装備者の攻撃力を${signed(otherAtk)}する。名前に「${mark}」が入っていれば、さらに攻撃力を+${namedAtk - otherAtk}する。`;
   }
   if (namedHp && otherHp && !namedAtk && !otherAtk) {
-    return `装備している間、装備者の名前に「${mark}」が入っていれば体力を${signed(namedHp)}し、入っていなければ体力を${signed(otherHp)}する。`;
+    return `装備している間、装備者の体力を${signed(otherHp)}する。名前に「${mark}」が入っていれば、さらに体力を+${namedHp - otherHp}する。`;
   }
   return '';
 }
@@ -45,13 +45,13 @@ function keywordStatText(card) {
   const atk = card.atk || 0;
   const hp = card.hp || 0;
   if (card.keywordMark === 'lethal' && atk && card.keywordAtk) {
-    return `装備している間、装備者の攻撃力を${signed(atk)}する。装備者が必殺を持っていれば、攻撃力をさらに${card.keywordAtk}上げる。`;
+    return `装備している間、装備者の攻撃力を${signed(atk)}する。装備者が必殺を持っていれば、攻撃力をさらに+${card.keywordAtk}する。`;
   }
   if (card.keywordMark === 'block' && card.keywordHp && card.missHp && card.grantSturdyIfKeyword === 'block') {
-    return `装備している間、装備者がブロックを持っていれば体力を${signed(card.keywordHp)}し、堅牢を持つ。ブロックを持っていなければ体力を${signed(card.missHp)}する。`;
+    return `装備している間、装備者の体力を${signed(card.missHp)}する。ブロックを持っていれば、さらに体力を+${card.keywordHp - card.missHp}し、堅牢を持つ。`;
   }
   if (hp && card.blockHp) {
-    return `装備している間、装備者の体力を${signed(hp)}する。装備者がブロックを持っていれば、体力を${signed(card.blockHp)}する。`;
+    return `装備している間、装備者の体力を${signed(hp)}する。ブロックを持っていれば、さらに体力を${signed(card.blockHp)}する。`;
   }
   return '';
 }
@@ -68,7 +68,7 @@ export function equipStatEffects(card) {
   if (card.leaderAtk && card.leaderAtk !== (card.atk || 0)) {
     return [{
       name: '結び',
-      text: `装備している間、装備者がリーダーなら攻撃力を${signed(card.leaderAtk)}し、人物なら攻撃力を${signed(card.atk || 0)}する。`,
+      text: `装備している間、装備者の攻撃力を${signed(card.atk || 0)}する。装備者がリーダーなら、攻撃力を${signed(card.leaderAtk)}する。`,
     }];
   }
   if (card.namedAtk || card.otherAtk || card.namedHp || card.otherHp) {

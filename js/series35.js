@@ -69,7 +69,7 @@ export const SERIES35_CARDS = [
     leaderHp: 26,
     keywords: ['stealth'],
     effects: [{ name: '息継ぎ', text: '登場したとき、潜伏している味方の人物1体の体力を1回復する。', trigger: 'on_play', op: 'heal_stealthed_ally', value: 1 }],
-    leaderEffects: [{ name: '影読み', text: '自分のターン開始時、潜伏している味方の人物がいればカードを1枚引く。1ターンに1度。', trigger: 'start_turn', op: 'draw_if_stealthed_ally', value: 1, limit: 1 }],
+    leaderEffects: [{ name: '影読み', text: '1ターンに1度、自分のターン開始時、潜伏している味方の人物がいればカードを1枚引く。', trigger: 'start_turn', op: 'draw_if_stealthed_ally', value: 1, limit: 1 }],
   }),
   character({
     id: 'kawano',
@@ -80,7 +80,7 @@ export const SERIES35_CARDS = [
     leaderHp: 23,
     leaderAtk: 2,
     keywords: ['stealth', 'rush'],
-    leaderEffects: [{ name: '先走り', text: '味方の潜伏している人物が攻撃したとき、1ターンに1度、その人物の攻撃力をこのターンの間+1する。', trigger: 'ally_stealth_attack', op: 'buff_attacker_atk', value: 1, limit: 1 }],
+    leaderEffects: [{ name: '先走り', text: '1ターンに1度、味方の潜伏している人物が攻撃したとき、その人物の攻撃力をターン終了時まで+1する。', trigger: 'ally_stealth_attack', op: 'buff_attacker_atk', value: 1, limit: 1 }],
   }),
   character({
     id: 'endo',
@@ -91,7 +91,7 @@ export const SERIES35_CARDS = [
     leaderHp: 28,
     keywords: ['stealth'],
     effects: [{ name: '静養', text: '自分のターン終了時、この人物が潜伏していれば自分のリーダーを1回復する。', trigger: 'end_turn', op: 'heal_leader_if_stealthed', value: 1 }],
-    leaderEffects: [{ name: '見送り', text: '味方の人物が潜伏を失ったとき、1ターンに1度、自分のリーダーを2回復する。', trigger: 'ally_stealth_lost', op: 'heal_leader', value: 2, limit: 1 }],
+    leaderEffects: [{ name: '見送り', text: '1ターンに1度、味方の人物が潜伏を失ったとき、自身を2回復する。', trigger: 'ally_stealth_lost', op: 'heal_leader', value: 2, limit: 1 }],
   }),
   character({
     id: 'takeda',
@@ -102,7 +102,7 @@ export const SERIES35_CARDS = [
     leaderHp: 22,
     leaderAtk: 2,
     keywords: ['stealth', 'pierce'],
-    leaderEffects: [{ name: '伏せ打ち', text: 'リーダーである間、潜伏している味方の人物の攻撃力を+1する。', trigger: 'aura', op: 'aura_stealthed_atk', value: 1 }],
+    leaderEffects: [{ name: '伏せ打ち', text: '潜伏している味方の人物の攻撃力を+1する。', trigger: 'aura', op: 'aura_stealthed_atk', value: 1 }],
   }),
   character({
     id: 'uehara',
@@ -112,7 +112,7 @@ export const SERIES35_CARDS = [
     hp: 5,
     leaderHp: 31,
     keywords: ['stealth', 'block'],
-    leaderEffects: [{ name: '見咎め', text: '相手の人物が潜伏を失ったとき、1ターンに1度、その人物に1ダメージ。', trigger: 'foe_stealth_lost', op: 'damage_lost_stealth', value: 1, limit: 1 }],
+    leaderEffects: [{ name: '見咎め', text: '1ターンに1度、相手の人物が潜伏を失ったとき、その人物に1ダメージ。', trigger: 'foe_stealth_lost', op: 'damage_lost_stealth', value: 1, limit: 1 }],
   }),
   character({
     id: 'matsuda',
@@ -134,7 +134,7 @@ export const SERIES35_CARDS = [
     leaderHp: 26,
     leaderAtk: 2,
     keywords: ['stealth', 'drain'],
-    leaderEffects: [{ name: '影の手当', text: '自分のターン終了時、潜伏している味方の人物1体につき自分のリーダーを1回復する。最大2。', trigger: 'end_turn', op: 'heal_per_stealthed', value: 1, max: 2 }],
+    leaderEffects: [{ name: '影の手当', text: '自分のターン終了時、潜伏している味方の人物1体につき自身を1回復する。最大2回。', trigger: 'end_turn', op: 'heal_per_stealthed', value: 1, max: 2 }],
   }),
   character({
     id: 'kojima',
@@ -145,7 +145,7 @@ export const SERIES35_CARDS = [
     leaderHp: 30,
     leaderAtk: 3,
     keywords: ['stealth', 'sturdy'],
-    effects: [{ name: 'あぶり出し', text: '自分のターン終了時、相手の潜伏している人物がいれば、そのうち1体の潜伏を解く。', trigger: 'end_turn', op: 'reveal_foe_stealth', value: 1 }],
+    effects: [{ name: 'あぶり出し', text: '相手のターン終了時、相手の潜伏している人物がいれば、そのうち1体の潜伏を解く。', trigger: 'foe_end_turn', op: 'reveal_foe_stealth', value: 1 }],
     leaderEffects: [{ name: '見張り', text: '相手のターン開始時、相手の潜伏している人物がいれば、そのうち1体の潜伏を解く。', trigger: 'foe_start_turn', op: 'reveal_foe_stealth', value: 1 }],
   }),
   speech({
@@ -153,20 +153,20 @@ export const SERIES35_CARDS = [
     name: '息を潜めて',
     cost: 1,
     needsTarget: 'ally_unit',
-    effects: [{ name: '潜伏付与', text: '味方の人物1体は、次に攻撃するまで潜伏する。', op: 'grant_stealth' }],
+    effects: [{ name: '潜伏付与', text: '味方の人物1体は潜伏を持つ。', op: 'grant_stealth' }],
   }),
   speech({
     id: 'aizu-matsu',
     name: '合図を待つ',
     cost: 2,
-    effects: [{ name: '合図', text: '潜伏している味方の人物すべての攻撃力を、このターンの間+1する。カードを1枚引く。', op: 'buff_stealthed_draw', value: 1 }],
+    effects: [{ name: '合図', text: '潜伏している味方の人物すべての攻撃力を、ターン終了時まで+1する。カードを1枚引く。', op: 'buff_stealthed_draw', value: 1 }],
   }),
   speech({
     id: 'kage-demasu',
     name: '影から出ます',
     cost: 3,
     needsTarget: 'ally_stealthed',
-    effects: [{ name: '飛び出し', text: '潜伏している味方の人物1体は、このターンの間速攻を持つ。その人物の攻撃力をこのターンの間+2する。', op: 'rush_stealthed', value: 2 }],
+    effects: [{ name: '飛び出し', text: '潜伏している味方の人物1体は、ターン終了時まで速攻を持つ。その人物の攻撃力をターン終了時まで+2する。', op: 'rush_stealthed', value: 2 }],
   }),
   speech({
     id: 'mitsukemashita',
@@ -197,7 +197,7 @@ export const SERIES35_CARDS = [
     name: '覆面',
     cost: 2,
     keywords: ['stealth'],
-    effects: [{ name: '覆面', text: '装備している間、装備者は潜伏を持つ。装備者が攻撃すると、その潜伏は解ける。' }],
+    effects: [{ name: '覆面', text: '装備したとき、装備者は潜伏を持つ。装備者が攻撃すると、その潜伏を失う。' }],
   }),
   equipment({
     id: 'shinobi-kutsu',
@@ -221,7 +221,7 @@ export const SERIES35_CARDS = [
     id: 'usugurai',
     name: '薄暗い通路',
     cost: 3,
-    effects: [{ name: '薄暗がり', text: 'このフィールドがある間、出したターンの人物は潜伏を持つ。', op: 'enter_stealth' }],
+    effects: [{ name: '薄暗がり', text: 'このフィールドがある間、人物が登場したとき、相手のターン終了時まで潜伏を持つ。', op: 'enter_stealth' }],
   }),
   field({
     id: 'kanshi-camera',
