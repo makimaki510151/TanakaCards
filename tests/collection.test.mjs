@@ -35,6 +35,7 @@ import {
   APOLOGY_STONES,
   ownedCount,
   PACK_SIZE,
+  DAILY_PACK_SIZE,
   SERIES0_PACK_ID,
   SERIES1_PACK_ID,
   SERIES2_PACK_ID,
@@ -367,6 +368,18 @@ test('同じカードを4枚以上持っていれば、デッキに入れてい�
   assert.equal(validateDeck(decks[0], result.collection).ok, true);
 });
 
+test('デイリーパックは6枚で、先に届いた未開封パックも6枚出る', () => {
+  assert.equal(DAILY_PACK_SIZE, 6);
+  assert.equal(PACKS.find((pack) => pack.id === DAILY_PACK_ID).size, 6);
+  assert.equal(PACKS.find((pack) => pack.id === SERIES0_PACK_ID).size, PACK_SIZE);
+  const collection = loadCollection();
+  collection.packs.push({ uid: 'daily-already-granted', packId: DAILY_PACK_ID, source: 'daily' });
+  saveCollection(collection);
+  const opened = openOwnedPack('daily-already-granted', () => 0);
+  assert.equal(opened.ok, true);
+  assert.equal(opened.pulled.length, 6);
+});
+
 test('デイリーパックは全カードから出る', () => {
   const ids = new Set(allCardIds());
   for (let i = 0; i < 12; i++) {
@@ -374,7 +387,7 @@ test('デイリーパックは全カードから出る', () => {
     collection.packs.push({ uid: `daily-test-${i}`, packId: DAILY_PACK_ID, source: 'daily' });
     saveCollection(collection);
     const result = openOwnedPack(`daily-test-${i}`, () => (i % 10) / 10);
-    assert.equal(result.pulled.length, 4);
+    assert.equal(result.pulled.length, DAILY_PACK_SIZE);
     for (const item of result.pulled) assert.equal(ids.has(item.id), true);
   }
 });

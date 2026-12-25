@@ -12,6 +12,7 @@ export const MAX_DECK_COPIES = 3;
 export const MAX_OWNED = 99;
 export const MAX_COPIES = MAX_DECK_COPIES;
 export const PACK_SIZE = 4;
+export const DAILY_PACK_SIZE = 6;
 export const PACK_COST = 10;
 export const MAX_PACK_OPEN = 10;
 export const DAILY_PACK_ID = 'daily';
@@ -36,7 +37,7 @@ export const PACKS = [
   {
     id: DAILY_PACK_ID,
     name: 'デイリーパック',
-    size: PACK_SIZE,
+    size: DAILY_PACK_SIZE,
     cost: 0,
     pool: 'all',
   },
