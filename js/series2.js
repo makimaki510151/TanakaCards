@@ -1,5 +1,7 @@
 /** 第2弾「喧噪」。パックに入るカードと、喧噪で呼ぶ野次さん。 */
 
+import { withEquipEffects } from './equip-effects.js';
+
 function character(def) {
   return {
     type: 'character',
@@ -28,7 +30,7 @@ function speech(def) {
 }
 
 function equipment(def) {
-  return {
+  const card = {
     type: 'equipment',
     rarity: 'common',
     pack: 'series2',
@@ -41,6 +43,8 @@ function equipment(def) {
     ...def,
     keywords: (def.keywords || []).map((kw) => (typeof kw === 'string' ? { id: kw } : { ...kw })),
   };
+  card.effects = withEquipEffects(card);
+  return card;
 }
 
 function field(def) {
@@ -383,14 +387,14 @@ export const SERIES2_CARDS = [
     name: '取材メモ',
     cost: 1,
     hp: 1,
-    effects: [{ name: '取材', text: '装備している間、装備者の体力を+1する。自分が発言を使ったとき、1ターンに1度、カードを1枚引く。', trigger: 'speech', op: 'draw', value: 1 }],
+    effects: [{ name: '取材', text: '装備している間、自分が発言を使ったとき、1ターンに1度、カードを1枚引く。', trigger: 'speech', op: 'draw', value: 1 }],
   }),
   equipment({
     id: 'kogata-speaker',
     name: '小型スピーカー',
     cost: 2,
     atk: 1,
-    effects: [{ name: '拡声', text: '装備している間、装備者の攻撃力を+1する。自分が発言を使ったとき、1ターンに1度、相手リーダーに1ダメージ。', trigger: 'speech', op: 'damage_enemy_leader', value: 1 }],
+    effects: [{ name: '拡声', text: '装備している間、自分が発言を使ったとき、1ターンに1度、相手リーダーに1ダメージ。', trigger: 'speech', op: 'damage_enemy_leader', value: 1 }],
   }),
   equipment({
     id: 'mimisen',
@@ -420,7 +424,7 @@ export const SERIES2_CARDS = [
     rarity: 'rare',
     atk: 1,
     hp: 1,
-    effects: [{ name: '記者', text: '装備している間、装備者の攻撃力と体力を+1する。自分が発言を使ったとき、装備者の攻撃力をこのターンの間+1する。', trigger: 'speech', op: 'buff_self_atk', value: 1 }],
+    effects: [{ name: '記者', text: '装備している間、自分が発言を使ったとき、装備者の攻撃力をこのターンの間+1する。', trigger: 'speech', op: 'buff_self_atk', value: 1 }],
   }),
 
   field({

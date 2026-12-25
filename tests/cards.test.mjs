@@ -232,6 +232,10 @@ test('耳栓は堅牢を持たず、締めの効果名は効果ごとに分か�
   assert.equal(getCard('anzengutsu').keywords.some((keyword) => keyword.id === 'sturdy'), true);
   assert.equal(getCard('ijou').effects[0].name, '一斉打ち');
   assert.equal(getCard('necktie').effects[0].name, '結び');
+  assert.equal(getCard('necktie').effects[0].text, '装備している間、装備者がリーダーなら攻撃力を+2し、人物なら攻撃力を+1する。');
+  assert.equal(getCard('meishi').effects[0].name, '攻撃力');
+  assert.equal(getCard('meishi').effects[1].name, '肩書き');
+  assert.equal(getCard('suit').effects.map((effect) => effect.name).join('・'), '攻体・正装');
   assert.equal(getCard('shime-gorei').effects[0].name, '号令締め');
   assert.equal(getCard('shime-gorei').effects[0].text, 'ターン終了時、攻撃した人数に応じて相手リーダーに1ダメージ。最大2回。');
   assert.deepEqual(getCard('honjitsu-shime').effects.map((effect) => effect.name), ['締めの一撃', '締めの引き']);

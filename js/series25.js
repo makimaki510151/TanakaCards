@@ -1,5 +1,7 @@
 /** 第2.5弾「必殺」。人物は共通して必殺を持つ。 */
 
+import { withEquipEffects } from './equip-effects.js';
+
 function character(def) {
   return {
     type: 'character',
@@ -28,7 +30,7 @@ function speech(def) {
 }
 
 function equipment(def) {
-  return {
+  const card = {
     type: 'equipment',
     rarity: 'common',
     pack: 'series25',
@@ -41,6 +43,8 @@ function equipment(def) {
     ...def,
     keywords: (def.keywords || []).map((kw) => (typeof kw === 'string' ? { id: kw } : { ...kw })),
   };
+  card.effects = withEquipEffects(card);
+  return card;
 }
 
 function field(def) {
@@ -232,7 +236,7 @@ export const SERIES25_CARDS = [
     atk: 1,
     keywordMark: 'lethal',
     keywordAtk: 1,
-    effects: [{ name: '警棒', text: '装備している間、装備者の攻撃力を+1する。装備者が必殺を持っていれば、攻撃力をさらに1上げる。' }],
+    effects: [],
   }),
 
   field({

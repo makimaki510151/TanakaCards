@@ -65,8 +65,11 @@ function boardUnit(uid, cardId, extra = {}) {
 
 test('解体ハンマーは人物かリーダーを攻撃したとき装備をはがす', () => {
   const card = getCard('kaitai-hammer');
-  assert.equal(card.effects[0].includeLeader, true);
-  assert.match(card.effects[0].text, /人物かリーダー/);
+  const strip = card.effects.find((effect) => effect.op === 'strip_target_equip');
+  assert.equal(strip.includeLeader, true);
+  assert.equal(strip.name, 'はがし');
+  assert.match(strip.text, /人物かリーダー/);
+  assert.equal(card.effects.some((effect) => effect.name === '攻撃力' && effect.text.includes('攻撃力を+2')), true);
 
   let unitHit = match();
   unitHit.turn = 3;
@@ -91,8 +94,13 @@ test('解体ハンマーは人物かリーダーを攻撃したとき装備を�
 
 test('軍手もリーダーを攻撃したとき装備をはがす', () => {
   const card = getCard('gunte');
-  assert.equal(card.effects[0].includeLeader, true);
-  assert.match(card.effects[0].text, /人物かリーダー/);
+  const strip = card.effects.find((effect) => effect.op === 'strip_target_equip');
+  const hammer = getCard('kaitai-hammer').effects.find((effect) => effect.op === 'strip_target_equip');
+  assert.equal(strip.includeLeader, true);
+  assert.equal(strip.name, hammer.name);
+  assert.equal(strip.text, hammer.text);
+  assert.match(strip.text, /人物かリーダー/);
+  assert.equal(card.effects.some((effect) => effect.name === '体力' && effect.text.includes('体力を+1')), true);
 
   let state = match();
   state.turn = 3;
