@@ -16,15 +16,21 @@
       if (!/^\d+$/.test(stamp)) stamp = '';
       var files = [
         './js/main.js',
+        './js/auto-confirm.js',
         './js/battle-layout.js',
         './js/version.js',
         './js/patch-notes.js',
         './js/cards.js',
+        './js/series2.js',
+        './js/series25.js',
+        './js/series3.js',
+        './js/equip-effects.js',
         './js/collection.js',
         './js/mailbox.js',
         './js/engine.js',
         './js/ai.js',
         './js/net.js',
+        './js/friends.js',
         './js/log-text.js',
         './js/sfx.js',
         './js/fx.js'
@@ -811,6 +817,13 @@
     </div>
   </div>
   <div class="toast" id="toast" hidden></div>
-  <script type="module" src="./js/main.js"></script>
+  <script>
+    (function () {
+      var stamp = '';
+      try { stamp = new URL(location.href).searchParams.get('u') || ''; } catch (error) { stamp = ''; }
+      if (!/^\d+$/.test(stamp)) stamp = '';
+      document.write('<script type="module" src="./js/main.js' + (stamp ? '?u=' + stamp : '') + '"><\/script>');
+    })();
+  </script>
 </body>
 </html>
